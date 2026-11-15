@@ -74,6 +74,16 @@ describe('ProviderStore', () => {
     expect(storedModels).not.toBeNull();
   });
 
+  it('adds Terra to existing installations without changing the selected model', () => {
+    const initial = loadProviderStore().getState();
+    localStorage.setItem('athena_models', JSON.stringify(initial.models.filter((model) => model.id !== 'builtin-gpt-6-1-terra')));
+    localStorage.setItem('athena_selected_model', 'builtin-gpt-6-1-sol');
+
+    const updated = loadProviderStore().getState();
+    expect(updated.models.find((model) => model.id === 'builtin-gpt-6-1-terra')?.apiModelId).toBe('gpt-6.1-terra');
+    expect(localStorage.getItem('athena_selected_model')).toBe('builtin-gpt-6-1-sol');
+  });
+
   it('recovers from corrupt storage by re-seeding defaults', () => {
     localStorage.setItem('athena_providers', '{not-json');
     localStorage.setItem('athena_models', '{not-json');

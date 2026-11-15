@@ -38,9 +38,9 @@ const system = (content: string): LlmMessage => ({ role: 'system', content });
 const user = (content: string): LlmMessage => ({ role: 'user', content });
 const asst = (content: string): LlmMessage => ({ role: 'assistant', content });
 
-describe('GPT-6.1 Sol Responses API', () => {
+describe.each(['gpt-6.1-sol', 'gpt-6.1-terra'])('%s Responses API', (apiModelId) => {
   const model = createUserChatModel({
-    apiModelId: 'gpt-6.1-sol',
+    apiModelId,
     supportsTools: true,
     streaming: false,
     reasoningEffort: 'high',
@@ -1805,6 +1805,45 @@ describe('buildPayload — reasoning_effort and tools', () => {
     expect(body.tools).toBeUndefined();
     expect(body.reasoning).toMatchObject({ effort: 'high' });
     Object.defineProperty(globalThis, 'fetch', { value: globalThis.fetch, writable: true });
+  });
+
+  it('sends Terra tool calls through Responses while preserving reasoning effort none', async () => {
+    const model = createUserChatModel({
+      apiModelId: 'gpt-6.1-terra',
+      supportsTools: true,
+      reasoningEffort: 'none',
+      streaming: true,
+    });
+    mockProviderGetState.mockReturnValue({
+      models: [model],
+      getAvailableModels: (): UserChatModel[] => [model],
+      getProviderForModel: (): LlmProvider => ({ ...provider, baseUrl: 'https://api.openai.com/v1/chat/completions' }),
+    });
+    const mockFetch = jest.fn<ReturnType<typeof fetch>, Parameters<typeof fetch>>();
+    Object.defineProperty(globalThis, 'fetch', { value: mockFetch, writable: true });
+    mockFetch.mockResolvedValueOnce({ ok: true, body: streamResponse(true) } as unknown as Response);
+    await orchestrateLlmLoop(model, 0.7, [user('Hi')], (): void => undefined);
+    expect(mockFetch.mock.calls[0][0]).toBe('https://api.openai.com/v1/responses');
+    const body = JSON.parse(String(mockFetch.mock.calls[0][1]?.body)) as Record<string, unknown>;
+    expect(body.reasoning).toMatchObject({ effort: 'none' });
+    expect(body.tools).toBeDefined();
+  });
+
+  it('keeps Terra on Chat Completions for an OpenAI-compatible gateway', async () => {
+    const model = createUserChatModel({ apiModelId: 'gpt-6.1-terra', streaming: true });
+    mockProviderGetState.mockReturnValue({
+      models: [model],
+      getAvailableModels: (): UserChatModel[] => [model],
+      getProviderForModel: (): LlmProvider => provider,
+    });
+    const mockFetch = jest.fn<ReturnType<typeof fetch>, Parameters<typeof fetch>>();
+    Object.defineProperty(globalThis, 'fetch', { value: mockFetch, writable: true });
+    mockFetch.mockResolvedValueOnce({ ok: true, body: streamResponse() } as unknown as Response);
+    await askLlmStream(model, 0.7, [user('Hi')], (): void => undefined);
+    expect(mockFetch.mock.calls[0][0]).toBe(provider.baseUrl);
+    const body = JSON.parse(String(mockFetch.mock.calls[0][1]?.body)) as Record<string, unknown>;
+    expect(body.messages).toBeDefined();
+    expect(body.input).toBeUndefined();
   });
 
   it('clamps reasoning_effort "none" to a supported level for GPT-6.1 Sol without tools', async () => {

@@ -733,7 +733,15 @@ const AnthropicAdapter: IMessageAdapter = {
 };
 
 function usesResponsesApi(provider: LlmProvider, model: ChatModel): boolean {
-  return provider.messageFormat === 'openai' && model.apiModelId === 'gpt-6.1-sol';
+  if (provider.messageFormat !== 'openai') return false;
+  if (model.apiModelId === 'gpt-6.1-sol') return true;
+  if (model.apiModelId !== 'gpt-6.1-terra') return false;
+  try {
+    // Compatible gateways may support Chat Completions but not Responses.
+    return new URL(provider.baseUrl).origin === 'https://api.openai.com';
+  } catch {
+    return false;
+  }
 }
 
 function getRequestUrl(provider: LlmProvider, model: ChatModel): string {

@@ -84,6 +84,21 @@ describe('getPayloadOverrides', () => {
 });
 
 describe('DEFAULT_MODELS', () => {
+  it('configures GPT-6.1 Terra with its standard pricing and capabilities', () => {
+    const terra = DEFAULT_MODELS.find((model) => model.id === 'builtin-gpt-6-1-terra');
+    expect(terra).toMatchObject({
+      apiModelId: 'gpt-6.1-terra', providerId: 'builtin-openai',
+      input: 1, cachedInput: 0.05, output: 5, contextWindow: 1_050_000,
+      streaming: true, supportsTools: true, supportsVision: true, supportsFiles: false,
+      supportsThinking: true, enabled: true,
+      reasoningEfforts: ['none', 'low', 'medium', 'high', 'xhigh', 'max'],
+    });
+    if (!terra) throw new Error('Expected Terra model');
+    expect(resolveReasoningEffort(terra, null)).toBe('medium');
+    expect(resolveReasoningEffort(terra, 'none')).toBe('none');
+    expect(resolveReasoningEffort(terra, 'max')).toBe('max');
+  });
+
   it('has forceTemperature 1.0 for Kimi 2.6', () => {
     const kimi26 = DEFAULT_MODELS.find((m) => m.id === 'builtin-kimi-k2-6');
     expect(kimi26).toBeDefined();
