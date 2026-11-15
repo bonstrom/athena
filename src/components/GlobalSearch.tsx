@@ -196,8 +196,9 @@ export const GlobalSearch = (): JSX.Element => {
           if (filterByMode === 'courses' && t.mode === 'curator') modeTopicIds.add(t.id);
           else if (filterByMode === 'debates' && t.mode === 'debate') modeTopicIds.add(t.id);
           else if (filterByMode === 'checklists' && t.mode === 'checklist') modeTopicIds.add(t.id);
+          else if (filterByMode === 'messages' && (!t.mode || t.mode === 'topic')) modeTopicIds.add(t.id);
         });
-        if (filterByMode === 'courses' || filterByMode === 'debates' || filterByMode === 'checklists') {
+        if (filterByMode === 'courses' || filterByMode === 'debates' || filterByMode === 'checklists' || filterByMode === 'messages') {
           filteredMessages = allMessages.filter((m) => modeTopicIds.has(m.topicId));
         }
       } else {
@@ -428,10 +429,10 @@ export const GlobalSearch = (): JSX.Element => {
           break;
         }
         case 'topics':
-          allResults = await searchTopics(searchQuery);
+          allResults = await searchTopics(searchQuery, 'topics');
           break;
         case 'messages':
-          allResults = await searchMessages(searchQuery);
+          allResults = await searchMessages(searchQuery, 'messages');
           break;
         case 'courses':
           allResults = await searchCourses(searchQuery);

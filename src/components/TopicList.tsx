@@ -123,7 +123,9 @@ export const TopicList = (): JSX.Element => {
     if (sidebarFilter === 'courses') return visible.filter((t) => t.mode === 'curator');
     if (sidebarFilter === 'debates') return visible.filter((t) => t.mode === 'debate');
     if (sidebarFilter === 'checklists') return visible.filter((t) => t.mode === 'checklist');
-    if (sidebarFilter === 'topics') return visible.filter((t) => !t.mode || t.mode === 'topic');
+    if (sidebarFilter === 'topics' || sidebarFilter === 'messages') {
+      return visible.filter((t) => !t.mode || t.mode === 'topic');
+    }
     return visible;
   }, [topics, sidebarFilter, pixelDocuments]);
 

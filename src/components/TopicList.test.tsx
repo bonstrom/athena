@@ -9,6 +9,7 @@ import { useCuratorStore } from '../store/CuratorStore';
 import { useUiStore } from '../store/UiStore';
 import { useNavigate, useParams } from 'react-router-dom';
 import { groupTopicsByDate } from '../utils/groupTopicsByDate';
+import { createTopic } from '../testUtils';
 
 interface TopicLike {
   id: string;
@@ -158,6 +159,27 @@ describe('TopicList', () => {
       expect(mockLoadTopics).toHaveBeenCalledTimes(1);
       expect(mockPreloadTopics).toHaveBeenCalledWith(['t1', 't2']);
     });
+  });
+
+  it.each(['topics', 'messages'])('shows only ordinary conversations in the %s filter', (sidebarFilter) => {
+    const topics = [
+      createTopic({ id: 'legacy', name: 'Legacy conversation' }),
+      createTopic({ id: 'chat', name: 'Conversation', mode: 'topic' }),
+      createTopic({ id: 'checklist', name: 'Checklist', mode: 'checklist' }),
+      createTopic({ id: 'course', name: 'Course', mode: 'curator' }),
+      createTopic({ id: 'debate', name: 'Debate', mode: 'debate' }),
+    ];
+    mockUseTopicStore.mockReturnValue({ ...mockUseTopicStore(), topics, visibleTopicCount: 10 });
+    mockUseUiStore.mockReturnValue({
+      selectedTopicIds: new Set<string>(), selectAllTopics: jest.fn(), clearTopicSelection: jest.fn(), sidebarFilter,
+    });
+    render(<TopicList />);
+
+    expect(screen.getByText('Legacy conversation')).toBeInTheDocument();
+    expect(screen.getByText('Conversation')).toBeInTheDocument();
+    expect(screen.queryByText('Checklist')).not.toBeInTheDocument();
+    expect(screen.queryByText('Course')).not.toBeInTheDocument();
+    expect(screen.queryByText('Debate')).not.toBeInTheDocument();
   });
 
   it('animates newly created topics, but not initial history or loading older topics', () => {
