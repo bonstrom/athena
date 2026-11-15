@@ -1,4 +1,4 @@
-import type { Message, Topic } from '../../database/AthenaDb';
+import type { LlmOperationUsage, Message, Topic } from '../../database/AthenaDb';
 import type { LlmProvider, UserChatModel } from '../../types/provider';
 import { createUserChatModel, createLlmProvider, createTopic, createMessage } from '../../testUtils';
 import * as webSearchService from '../../services/webSearchService';
@@ -98,6 +98,7 @@ const mockDbDelete = jest.fn<Promise<void>, [string]>();
 const mockDbBulkDelete = jest.fn<Promise<void>, [string[]]>();
 const mockDbTransaction = jest.fn<Promise<void>, [string, unknown, () => Promise<void>]>();
 const mockDbSortBy = jest.fn<Promise<Message[]>, [string]>();
+const mockAddOperationUsage = jest.fn<Promise<string>, [LlmOperationUsage]>();
 
 const mockBaseTopic: Topic = createTopic({
   id: 'topic-1',
@@ -181,6 +182,7 @@ jest.mock('../../services/backupService', () => ({
 
 jest.mock('../../services/analyticsRollupService', () => ({
   rollupAnalytics: jest.fn((): Promise<void> => Promise.resolve()),
+  idleDeferredRollup: jest.fn(),
 }));
 
 jest.mock('../../database/AthenaDb', () => ({
@@ -211,6 +213,7 @@ jest.mock('../../database/AthenaDb', () => ({
         }),
       }),
     },
+    llmOperationUsages: { add: (...args: [LlmOperationUsage]): Promise<string> => mockAddOperationUsage(...args) },
     transaction: (mode: string, table: unknown, callback: () => Promise<void>): Promise<void> => mockDbTransaction(mode, table, callback),
 
   },
@@ -288,6 +291,7 @@ describe('ChatStore', () => {
       await callback();
     });
     mockDbAdd.mockResolvedValue('ok');
+    mockAddOperationUsage.mockResolvedValue('operation-1');
     mockDbPut.mockResolvedValue('ok');
     mockDbBulkGet.mockResolvedValue([]);
     mockDbBulkAdd.mockResolvedValue(undefined);
@@ -2733,6 +2737,9 @@ describe('ChatStore', () => {
     await useChatStore.getState().sendMessageStream('Generate an image of a cat', 'topic-1');
 
     expect(generateImage).toHaveBeenCalledWith('Generate an image of a cat', expect.any(AbortSignal));
+    expect(mockAddOperationUsage).toHaveBeenCalledWith(expect.objectContaining({
+      topicId: 'topic-1', operationType: 'media_image', failed: false,
+    }));
     expect(useChatStore.getState().imageGenerationEnabled).toBe(false);
 
     const assistant = (useChatStore.getState().messagesByTopic['topic-1'] ?? []).find((m) => m.type === 'assistant');
@@ -2752,6 +2759,9 @@ describe('ChatStore', () => {
     await useChatStore.getState().sendMessageStream('Generate an image', 'topic-1');
 
     expect(generateImage).toHaveBeenCalled();
+    expect(mockAddOperationUsage).toHaveBeenCalledWith(expect.objectContaining({
+      topicId: 'topic-1', operationType: 'media_image', failed: true,
+    }));
 
     const assistant = (useChatStore.getState().messagesByTopic['topic-1'] ?? []).find((m) => m.type === 'assistant');
     expect(assistant?.failed).toBe(true);
@@ -2775,6 +2785,9 @@ describe('ChatStore', () => {
     await useChatStore.getState().sendMessageStream('Generate some music', 'topic-1');
 
     expect(generateMusic).toHaveBeenCalledWith('Generate some music', expect.any(AbortSignal));
+    expect(mockAddOperationUsage).toHaveBeenCalledWith(expect.objectContaining({
+      topicId: 'topic-1', operationType: 'media_music', failed: false,
+    }));
     expect(useChatStore.getState().musicGenerationEnabled).toBe(false);
 
     const assistant = (useChatStore.getState().messagesByTopic['topic-1'] ?? []).find((m) => m.type === 'assistant');
@@ -2792,6 +2805,10 @@ describe('ChatStore', () => {
     generateMusic.mockRejectedValueOnce(new Error('Music generation API error'));
 
     await useChatStore.getState().sendMessageStream('Generate music', 'topic-1');
+
+    expect(mockAddOperationUsage).toHaveBeenCalledWith(expect.objectContaining({
+      topicId: 'topic-1', operationType: 'media_music', failed: true,
+    }));
 
     const assistant = (useChatStore.getState().messagesByTopic['topic-1'] ?? []).find((m) => m.type === 'assistant');
     expect(assistant?.failed).toBe(true);

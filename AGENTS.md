@@ -257,6 +257,7 @@ Time-based usage tracking via daily `AnalyticsSnapshot` records. The rollup serv
 
 ## Testing
 
+- Keep successful tests quiet, especially `CuratorView.test.tsx` and `ChatStore.test.ts`: fix incomplete mocks (including usage tracking and analytics rollup) or scope suppression to explicitly expected logs. Do not globally silence unexpected warnings or hide failures.
 - Jest via `react-scripts test` (CRA defaults). All Jest config in `package.json` `jest` key. No separate `jest.config.*` file.
 - **Manual mocks** in `src/__mocks__/`:
   - ESM packages: `react-markdown.js`, `remark-gfm.js`, `remark-math.js`, `rehype-katex.js`, `react-syntax-highlighter.js`, `react-syntax-highlighter-dist.js`
