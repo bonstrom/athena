@@ -24,6 +24,7 @@ jest.mock('react-markdown', () => ({
     children?: string;
     components?: {
       pre?: (props: { children?: React.ReactNode }) => React.ReactElement;
+      a?: React.ComponentType<React.ComponentPropsWithoutRef<'a'> & { node?: unknown }>;
     };
   }): React.ReactElement => {
     const preRenderer = components?.pre;
@@ -34,6 +35,11 @@ jest.mock('react-markdown', () => ({
         {segments.map((segment, index) => {
           const match = /^```([\w+-]+)?\n([\s\S]*?)```$/s.exec(segment);
           if (!match || !preRenderer) {
+            const link = /^\[([^\]]+)\]\(([^)]+)\)$/.exec(segment);
+            if (link) {
+              const Anchor = components?.a ?? 'a';
+              return <Anchor key={`link-${String(index)}`} href={link[2]}>{link[1]}</Anchor>;
+            }
             return <span key={`text-${String(index)}`}>{segment}</span>;
           }
 
@@ -57,7 +63,8 @@ jest.mock('../store/AuthStore', () => ({
   }),
 }));
 
-const { default: MarkdownWithCode } = jest.requireActual<typeof import('./MarkdownWithCode')>('./MarkdownWithCode');
+const { default: MarkdownWithCode, MarkdownAnchor, externalLinkProps } =
+  jest.requireActual<typeof import('./MarkdownWithCode')>('./MarkdownWithCode');
 
 describe('MarkdownWithCode', () => {
   beforeEach(() => {
@@ -490,5 +497,78 @@ Some text after.`;
     render(<MarkdownWithCode>{'```svg\n<svg><circle r="40" /></svg>\n```'}</MarkdownWithCode>);
 
     expect(screen.queryByRole('button', { name: 'Edit SVG' })).not.toBeInTheDocument();
+  });
+
+  describe('links', () => {
+    it.each([
+      ['https://example.com/page'],
+      ['http://example.com'],
+      ['//example.com/page'],
+      ['  https://example.com  '],
+    ])('opens the external URL %s in a new tab so an installed PWA stays put', (href: string): void => {
+      expect(externalLinkProps(href)).toEqual({ target: '_blank', rel: 'noopener noreferrer' });
+    });
+
+    it.each([['#/chat/abc'], ['/settings'], ['./docs'], ['mailto:someone@example.com'], [''], [undefined]])(
+      'keeps the in-app destination %s in the current browsing context',
+      (href: string | undefined): void => {
+        expect(externalLinkProps(href)).toEqual({});
+      },
+    );
+
+    it('keeps absolute links to the app shell in the current context, but opens other paths and origins', (): void => {
+      const originalUrl = window.location.href;
+      window.history.replaceState(null, '', '/athena/#/chat/current');
+      try {
+        const origin = window.location.origin;
+        expect(externalLinkProps(`${origin}/athena/#/chat/abc`)).toEqual({});
+        expect(externalLinkProps(`${origin}/athena#/settings`)).toEqual({});
+        expect(externalLinkProps(`${origin}/other`)).toEqual({ target: '_blank', rel: 'noopener noreferrer' });
+        expect(externalLinkProps('https://example.com/athena/#/chat/abc')).toEqual({
+          target: '_blank',
+          rel: 'noopener noreferrer',
+        });
+      } finally {
+        window.history.replaceState(null, '', originalUrl);
+      }
+    });
+
+    it('passes the anchor renderer to react-markdown', (): void => {
+      const { rerender } = render(<MarkdownWithCode>{'[external](https://example.com)'}</MarkdownWithCode>);
+      expect(screen.getByRole('link', { name: 'external' })).toHaveAttribute('target', '_blank');
+      expect(screen.getByRole('link', { name: 'external' })).toHaveAttribute('rel', 'noopener noreferrer');
+
+      rerender(<MarkdownWithCode>{'[internal](#/chat/abc)'}</MarkdownWithCode>);
+      expect(screen.getByRole('link', { name: 'internal' })).not.toHaveAttribute('target');
+    });
+
+    it('renders external anchors with target and rel, keeping in-app anchors untouched', (): void => {
+      const { container } = render(
+        <>
+          <MarkdownAnchor href="https://example.com">external</MarkdownAnchor>
+          <MarkdownAnchor href="#/chat/abc">internal</MarkdownAnchor>
+        </>,
+      );
+
+      const external = screen.getByText('external');
+      expect(external).toHaveAttribute('href', 'https://example.com');
+      expect(external).toHaveAttribute('target', '_blank');
+      expect(external).toHaveAttribute('rel', 'noopener noreferrer');
+
+      const internal = screen.getByText('internal');
+      expect(internal).not.toHaveAttribute('target');
+      expect(internal).not.toHaveAttribute('rel');
+      expect(container.querySelectorAll('a')).toHaveLength(2);
+    });
+
+    it('does not forward the react-markdown node prop to the DOM', (): void => {
+      const { container } = render(
+        <MarkdownAnchor href="https://example.com" {...({ node: { type: 'element' } } as { node: unknown })}>
+          external
+        </MarkdownAnchor>,
+      );
+
+      expect(container.querySelector('a')).not.toHaveAttribute('node');
+    });
   });
 });

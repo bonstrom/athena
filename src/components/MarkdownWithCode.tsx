@@ -728,6 +728,38 @@ function preprocessMarkdown(content: string): string {
   return result.join('\n');
 }
 
+/**
+ * Ask for a new browsing context for external web URLs. Installed PWA behavior
+ * varies by browser and platform; this does not guarantee a default-browser
+ * handoff. Links to the current app shell and non-web links keep normal behavior.
+ */
+export function externalLinkProps(href: string | undefined): { target?: string; rel?: string } {
+  if (typeof href !== 'string') return {};
+  const value = href.trim();
+  if (!/^(?:https?:)?\/\//i.test(value)) return {};
+  try {
+    const url = new URL(value, window.location.href);
+    const normalizePath = (path: string): string => path.replace(/\/+$/, '') || '/';
+    if (url.origin === window.location.origin && normalizePath(url.pathname) === normalizePath(window.location.pathname)) {
+      return {};
+    }
+  } catch {
+    return {};
+  }
+  return { target: '_blank', rel: 'noopener noreferrer' };
+}
+
+export const MarkdownAnchor: React.FC<React.ComponentPropsWithoutRef<'a'> & { node?: unknown }> = ({
+  href,
+  children,
+  node: _node,
+  ...props
+}) => (
+  <a href={href} {...externalLinkProps(href)} {...props}>
+    {children}
+  </a>
+);
+
 const MarkdownWithCode: React.FC<MarkdownProps> = memo(function MarkdownWithCode({
   children,
   fontSize = 16,
@@ -765,6 +797,8 @@ const MarkdownWithCode: React.FC<MarkdownProps> = memo(function MarkdownWithCode
           </Typography>
         </li>
       ),
+
+      a: MarkdownAnchor,
 
       pre({ children }: React.ComponentPropsWithoutRef<'pre'>): React.ReactElement {
         const codeElement = Children.only(children) as React.ReactElement<{
