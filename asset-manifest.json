@@ -1,7 +1,7 @@
 {
   "files": {
     "main.css": "/athena/static/css/main.1f82c103.css",
-    "main.js": "/athena/static/js/main.d09e64c2.js",
+    "main.js": "/athena/static/js/main.4409a229.js",
     "static/js/9954.f6aba899.chunk.js": "/athena/static/js/9954.f6aba899.chunk.js",
     "static/js/4454.71b1ae80.chunk.js": "/athena/static/js/4454.71b1ae80.chunk.js",
     "static/js/7395.2f8bf512.chunk.js": "/athena/static/js/7395.2f8bf512.chunk.js",
@@ -198,7 +198,7 @@
     "static/media/KaTeX_Size3-Regular.woff2": "/athena/static/media/KaTeX_Size3-Regular.e1951519f6f0596f7356.woff2",
     "index.html": "/athena/index.html",
     "main.1f82c103.css.map": "/athena/static/css/main.1f82c103.css.map",
-    "main.d09e64c2.js.map": "/athena/static/js/main.d09e64c2.js.map",
+    "main.4409a229.js.map": "/athena/static/js/main.4409a229.js.map",
     "9954.f6aba899.chunk.js.map": "/athena/static/js/9954.f6aba899.chunk.js.map",
     "4454.71b1ae80.chunk.js.map": "/athena/static/js/4454.71b1ae80.chunk.js.map",
     "7395.2f8bf512.chunk.js.map": "/athena/static/js/7395.2f8bf512.chunk.js.map",
@@ -264,6 +264,6 @@
   },
   "entrypoints": [
     "static/css/main.1f82c103.css",
-    "static/js/main.d09e64c2.js"
+    "static/js/main.4409a229.js"
   ]
 }
