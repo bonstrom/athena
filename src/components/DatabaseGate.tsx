@@ -30,7 +30,7 @@ const DatabaseGate: React.FC<{ children: React.ReactNode }> = ({ children }) => 
 
   useEffect(() => {
     openDatabase();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+     
   }, []);
 
   const retry = (): void => {

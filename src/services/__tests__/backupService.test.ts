@@ -94,7 +94,7 @@ interface BackupServiceLike {
 function loadBackupService(): BackupServiceLike {
   let service!: BackupServiceLike;
   jest.isolateModules(() => {
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
     const loaded = require('../../services/backupService') as { BackupService: BackupServiceLike };
     service = loaded.BackupService;
   });

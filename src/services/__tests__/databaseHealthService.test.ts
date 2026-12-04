@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/explicit-function-return-type, unused-imports/no-unused-vars */
+ 
 import type { Topic, Message, LearningCycle, LearningDay } from '../../database/AthenaDb';
 import { createTopic, createMessage } from '../../testUtils';
 

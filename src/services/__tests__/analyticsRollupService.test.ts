@@ -62,7 +62,7 @@ jest.mock('../../database/AthenaDb', () => ({
     },
     transaction: (mode: string, tables: unknown[], scope: () => Promise<unknown>): Promise<unknown> => mockTransaction(mode, tables, scope),
   },
-  AnalyticsSnapshot: {} as unknown,
+  AnalyticsSnapshot: {},
 }));
 
 const mockModels: UserChatModel[] = [];

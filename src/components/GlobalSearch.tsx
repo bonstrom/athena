@@ -168,7 +168,7 @@ export const GlobalSearch = (): JSX.Element => {
     return fuseResults.slice(0, MAX_SEARCH_RESULTS).map((r) => ({
       id: `topic-${r.item.id}`,
       topicId: r.item.id,
-      type: 'topic' as SearchResultType,
+      type: 'topic',
       title: r.item.name,
       date: r.item.updatedOn,
     }));
@@ -338,7 +338,7 @@ export const GlobalSearch = (): JSX.Element => {
       ...topicResults.slice(0, MAX_SEARCH_RESULTS).map((r) => ({
         ...r,
         id: `debate-topic-${r.topicId}`,
-        type: 'debate' as SearchResultType,
+        type: 'debate' as const,
       })),
     );
 
@@ -347,7 +347,7 @@ export const GlobalSearch = (): JSX.Element => {
       const debateMsgResults = await searchMessages(searchQuery, 'debates');
       const marked = debateMsgResults.slice(0, remaining).map((r) => ({
         ...r,
-        type: 'debate' as SearchResultType,
+        type: 'debate' as const,
       }));
       debateResults.push(...marked);
     }
@@ -392,7 +392,7 @@ export const GlobalSearch = (): JSX.Element => {
       .map((result) => ({
         id: `checklist-topic-${result.item.topicId}`,
         topicId: result.item.topicId,
-        type: 'checklist' as SearchResultType,
+        type: 'checklist',
         title: result.item.title,
         snippet: buildSnippet(result.item.content, result.matches?.[0]?.indices[0], SEARCH_SNIPPET_LENGTH),
         date: result.item.date,
@@ -480,7 +480,7 @@ export const GlobalSearch = (): JSX.Element => {
   };
 
   const handleBlur = (e: React.FocusEvent<HTMLDivElement>): void => {
-    if (e.currentTarget.contains(e.relatedTarget as Node)) return;
+    if (e.currentTarget.contains(e.relatedTarget)) return;
     setSidebarFilter('all');
   };
 

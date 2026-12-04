@@ -1,4 +1,4 @@
-import type { Fork, Message, MessageType, PredefinedPrompt, Topic } from '../database/AthenaDb';
+import type { Fork, Message, PredefinedPrompt, Topic } from '../database/AthenaDb';
 import type { LlmProvider, UserChatModel } from '../types/provider';
 
 export function createMessage(overrides?: Partial<Message>): Message {
@@ -6,7 +6,7 @@ export function createMessage(overrides?: Partial<Message>): Message {
     id: 'msg-1',
     topicId: 'topic-1',
     forkId: 'main',
-    type: 'user' as MessageType,
+    type: 'user',
     content: 'Hello',
     isDeleted: false,
     includeInContext: false,

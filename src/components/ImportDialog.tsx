@@ -44,7 +44,7 @@ const ImportDialog: React.FC<ImportDialogProps> = ({ open, file, onClose, onComp
     setError(null);
     try {
       if (mode === 'merge') {
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-call
+         
         await BackupService.mergeBackup(file);
       } else {
         await BackupService.restoreBackup(file);

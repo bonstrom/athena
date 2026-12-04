@@ -1,9 +1,0 @@
-node_modules/
-build/
-dist/
-coverage/
-__mocks__/
-*.min.*
-*.bundle.*
-*.generated.*
-public/

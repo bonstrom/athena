@@ -141,7 +141,7 @@ function parseToolUsage(rawResponse: string | undefined): Record<string, { calls
         const resultStr = trObj.result;
         if (typeof toolName !== 'string') continue;
 
-        // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
+         
         result[toolName] = result[toolName] ?? { calls: 0, successCount: 0, errors: [] };
         result[toolName].calls++;
         if (typeof resultStr !== 'string' || !resultStr.startsWith('Error')) {
@@ -160,8 +160,8 @@ function parseToolUsage(rawResponse: string | undefined): Record<string, { calls
     // rawResponse may not be valid JSON (e.g. older messages)
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
-  return result as Record<string, { calls: number; successCount: number; errors: string[] }>;
+   
+  return result;
 }
 
 type PopulatedSnapshot = AnalyticsSnapshot & {
@@ -249,7 +249,7 @@ function applyContribution(snapshot: PopulatedSnapshot, contribution: RecordCont
   }
 
   if (contribution.providerName !== null) {
-    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
+     
     const pStat = snapshot.providerStats[contribution.providerName] ?? { cost: 0, tokens: 0, messageCount: 0 };
     pStat.cost += sign * contribution.totalCost;
     pStat.tokens += sign * (contribution.promptTokens + contribution.completionTokens);
@@ -258,7 +258,7 @@ function applyContribution(snapshot: PopulatedSnapshot, contribution: RecordCont
   }
 
   for (const [toolName, stats] of Object.entries(contribution.toolUsage)) {
-    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
+     
     const existing = snapshot.toolStats[toolName] ?? { calls: 0, successCount: 0, errors: [] as string[] };
     existing.calls += sign * stats.calls;
     existing.successCount += sign * stats.successCount;

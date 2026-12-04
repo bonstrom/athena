@@ -23,7 +23,7 @@ function loadUiStore(): UiStoreLike {
   let loadedStore!: UiStoreLike;
 
   jest.isolateModules(() => {
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
     loadedStore = (require('../UiStore') as { useUiStore: UiStoreLike }).useUiStore;
   });
 

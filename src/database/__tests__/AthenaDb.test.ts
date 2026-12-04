@@ -75,7 +75,7 @@ interface TopicV19Like extends TopicLike {
 
 function loadAthenaDbModule(): void {
   jest.isolateModules(() => {
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
     require('../AthenaDb');
   });
 }

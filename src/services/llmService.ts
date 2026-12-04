@@ -555,7 +555,7 @@ const OpenAiAdapter: IMessageAdapter = {
     return {
       role: 'assistant',
       content: result.content || null,
-      reasoning_content: result.reasoning || (provider.requiresReasoningFallback ? 'Thinking process hidden or not provided.' : undefined), // eslint-disable-line @typescript-eslint/prefer-nullish-coalescing
+      reasoning_content: result.reasoning || (provider.requiresReasoningFallback ? 'Thinking process hidden or not provided.' : undefined),  
       tool_calls: result.toolCalls?.map((tc) => ({ id: tc.id, type: tc.type, function: tc.function })),
     };
   },
@@ -1032,7 +1032,7 @@ function buildPayload(
     model: resolvedModel.apiModelId,
     messages: finalMessages.map((m) => ({
       role: m.role,
-      content: m.content as string | (LlmContentPart & { type: 'text' | 'image_url' })[] | AnthropicContentBlock[] | null,
+      content: m.content,
       ...(m.role === 'assistant' && m.reasoning_content && { reasoning_content: m.reasoning_content }),
       ...(m.role !== 'assistant' && m.reasoning_content !== undefined && { reasoning_content: m.reasoning_content }),
       ...(m.tool_calls && { tool_calls: m.tool_calls }),

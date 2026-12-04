@@ -9,7 +9,7 @@ describe('summaryScheduler', () => {
 
   it('does nothing when no handler has been registered', () => {
     jest.isolateModules(() => {
-      // eslint-disable-next-line @typescript-eslint/no-var-requires
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
       const scheduler = require('../summaryScheduler') as SchedulerModule;
       expect(() => scheduler.requestLazySummary('msg-none', 'content')).not.toThrow();
     });

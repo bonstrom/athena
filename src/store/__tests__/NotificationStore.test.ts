@@ -20,7 +20,7 @@ function loadNotificationStore(): NotificationStoreLike {
   let loadedStore!: NotificationStoreLike;
 
   jest.isolateModules(() => {
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
     loadedStore = (require('../NotificationStore') as { useNotificationStore: NotificationStoreLike }).useNotificationStore;
   });
 

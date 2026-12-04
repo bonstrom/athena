@@ -563,7 +563,7 @@ Some text after.`;
 
     it('does not forward the react-markdown node prop to the DOM', (): void => {
       const { container } = render(
-        <MarkdownAnchor href="https://example.com" {...({ node: { type: 'element' } } as { node: unknown })}>
+        <MarkdownAnchor href="https://example.com" {...({ node: { type: 'element' } })}>
           external
         </MarkdownAnchor>,
       );

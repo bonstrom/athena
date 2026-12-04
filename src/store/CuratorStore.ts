@@ -198,7 +198,7 @@ export const useCuratorStore = create<CuratorState>((set, get) => ({
 
   addPickedQuestion: async (categoryId: string, question: string): Promise<void> => {
     const questions = await get().getPickedQuestions();
-    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
+     
     const list = questions[categoryId] ?? [];
     if (!list.includes(question)) {
       list.push(question);

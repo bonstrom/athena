@@ -35,16 +35,16 @@ describe('TTS Lifecycle', () => {
 
     // Mock Audio
     audioInstance = {
-      play: jest.fn().mockResolvedValue(undefined) as unknown as jest.Mock<Promise<void>>,
-      pause: jest.fn() as unknown as jest.Mock<void>,
-      addEventListener: jest.fn() as unknown as jest.Mock<void, [string, EventListener]>,
-      removeEventListener: jest.fn() as unknown as jest.Mock<void>,
+      play: jest.fn<Promise<void>, []>().mockResolvedValue(undefined),
+      pause: jest.fn<undefined, []>(),
+      addEventListener: jest.fn<undefined, [string, EventListener]>(),
+      removeEventListener: jest.fn<undefined, []>(),
       src: '',
-      load: jest.fn() as unknown as jest.Mock<void>,
-      removeAttribute: jest.fn() as unknown as jest.Mock<void>,
+      load: jest.fn<undefined, []>(),
+      removeAttribute: jest.fn<undefined, []>(),
     };
 
-    global.Audio = jest.fn().mockImplementation(() => audioInstance) as unknown as typeof Audio;
+    global.Audio = jest.fn().mockImplementation(() => audioInstance);
     global.URL.createObjectURL = jest.fn(() => 'blob:mock-url');
     global.URL.revokeObjectURL = jest.fn();
   });

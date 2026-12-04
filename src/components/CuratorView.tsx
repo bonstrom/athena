@@ -761,7 +761,7 @@ const CuratorView = ({ topic, messages }: CuratorViewProps): JSX.Element => {
         }
 
         if (parsed !== null && typeof parsed === 'object') {
-          const generatedPart = normalizePart(parsed as RawPart, partNum - 1, outlinePart.hookArchetype);
+          const generatedPart = normalizePart(parsed, partNum - 1, outlinePart.hookArchetype);
 
           const freshParts = useCuratorStore.getState().getPartsForCycle(cycleId);
           const updatedParts = freshParts.map((d) => ({
@@ -908,7 +908,7 @@ const CuratorView = ({ topic, messages }: CuratorViewProps): JSX.Element => {
     setCustomQuestion('');
 
     const picked = await getPickedQuestions();
-    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
+     
     const alreadyPicked = picked[category.id] ?? [];
     const exclusionLines = alreadyPicked.length > 0
       ? `\n\nDo NOT suggest any of these questions that were already picked in this category:\n${alreadyPicked.map(q => `- ${q}`).join('\n')}\n\nSuggest NEW questions that have NOT been suggested before.`
@@ -994,7 +994,7 @@ const CuratorView = ({ topic, messages }: CuratorViewProps): JSX.Element => {
     const existingQuestion = slot.card?.question;
 
     void getPickedQuestions().then((picked) => {
-      // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
+       
       const alreadyPicked = picked[selectedCategoryId] ?? [];
       const allExcluded = existingQuestion ? [...alreadyPicked, existingQuestion] : alreadyPicked;
       const exclusionLines = allExcluded.length > 0
@@ -1060,7 +1060,7 @@ const CuratorView = ({ topic, messages }: CuratorViewProps): JSX.Element => {
     suggestionAbortRefs.current = [];
 
     void getPickedQuestions().then((picked) => {
-      // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
+       
       const alreadyPicked = picked[selectedCategoryId] ?? [];
       const currentQuestions = (suggestionSlots ?? [])
         .map((s) => s.card?.question)
@@ -1577,7 +1577,7 @@ const CuratorView = ({ topic, messages }: CuratorViewProps): JSX.Element => {
           {displayParts.length > 0 && (
             <Box px={2} pt={1.5} pb={1} sx={{ borderBottom: `1px solid ${theme.palette.divider}`, flexShrink: 0 }}>
               <Typography variant="subtitle2" fontWeight="bold" gutterBottom>
-                {/* eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing */}
+                { }
                 {topic.name || activeCycle?.topicName || completedCycle?.topicName}
               </Typography>
               <Box display="flex" alignItems="center" justifyContent="space-between" mb={0.5}>
