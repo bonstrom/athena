@@ -89,7 +89,7 @@
     "typecheck": "tsc -p tsconfig.json",
     "check": "npm run typecheck && npm run lint && npm test -- --ci",
     "pretty": "prettier --write \"./**/*.{ts,tsx}\"",
-    "lint": "eslint .",
+    "lint": "eslint . --max-warnings 0",
     "lint:fix": "npm run lint -- --fix"
   },
   "jest": {

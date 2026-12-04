@@ -236,8 +236,7 @@ describe('ChatStore', () => {
   let consoleDebugSpy: jest.SpiedFunction<typeof console.debug>;
 
   beforeEach(() => {
-    consoleDebugSpy = jest.spyOn(console, 'debug').mockImplementation((...args: unknown[]): void => {
-      void args;
+    consoleDebugSpy = jest.spyOn(console, 'debug').mockImplementation((..._args: unknown[]): void => {
     });
 
     jest.clearAllMocks();
@@ -319,8 +318,7 @@ describe('ChatStore', () => {
     'STR-02 releases request ownership after %s setup fails',
     async (path) => {
       // These failure paths are expected to log; keep the test output clean.
-      const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation((...args: unknown[]): void => {
-        void args;
+      const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation((..._args: unknown[]): void => {
       });
       try {
         if (path === 'context') mockGetTopicContext.mockRejectedValueOnce(new Error('Context unavailable'));

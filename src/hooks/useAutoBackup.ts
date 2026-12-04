@@ -31,7 +31,7 @@ export const useAutoBackup = (intervalMinutes = 30): void => {
       intervalMinutes * 60 * 1000,
     );
 
-    return () => {
+    return (): void => {
       if (timerRef.current) clearInterval(timerRef.current);
       if (mountTimeoutRef.current) clearTimeout(mountTimeoutRef.current);
     };

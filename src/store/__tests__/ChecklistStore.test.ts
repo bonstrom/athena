@@ -12,10 +12,7 @@ let mockTopicActiveTabIds = new Map<string, string>();
 const mockAskLlm = jest.fn();
 const mockOrchestrateLlmLoop = jest.fn();
 const mockAddNotification = jest.fn(
-  (title: string, message?: string, severity?: 'success' | 'info' | 'warning' | 'error'): undefined => {
-    void title;
-    void message;
-    void severity;
+  (_title: string, _message?: string, _severity?: 'success' | 'info' | 'warning' | 'error'): undefined => {
     return undefined;
   },
 );

@@ -64,7 +64,7 @@ const ChatView: React.FC = () => {
         setError('Failed to load messages. Please try again or reload the page.');
       });
 
-    return () => {
+    return (): void => {
       cancelled = true;
       const chatState = useChatStore.getState();
       if (chatState.sending) {

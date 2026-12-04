@@ -129,6 +129,17 @@ const MERMAID_DEBOUNCE_MS = 300;
 const MERMAID_RESOURCE_TAG = /<\s*(?:img|image|input|feimage|iframe|object|embed|video|audio|source|link|style)\b/i;
 const MERMAID_EXTERNAL_URL = /(?:src|srcset|href|xlink:href)\s*=\s*["']?\s*(?:[a-z][a-z0-9+.-]*:|\/\/)/i;
 
+/** Text of a fenced code block's children (react-markdown passes a string; arrays are joined without commas). */
+function codeText(children: React.ReactNode): string {
+  if (typeof children === 'string' || typeof children === 'number') {
+    return String(children);
+  }
+  if (Array.isArray(children)) {
+    return children.map((child: React.ReactNode) => codeText(child)).join('');
+  }
+  return '';
+}
+
 function decodeResourceEntities(value: string): string {
   return value
     .replace(/&#x([0-9a-f]+);/gi, (_match, hex: string): string => {
@@ -227,7 +238,7 @@ const MermaidDiagram: React.FC<MermaidProps> = ({ children }) => {
       void renderDiagram();
     }, MERMAID_DEBOUNCE_MS);
 
-    return () => {
+    return (): void => {
       cancelled = true;
       if (debounceRef.current) {
         clearTimeout(debounceRef.current);
@@ -808,7 +819,7 @@ const MarkdownWithCode: React.FC<MarkdownProps> = memo(function MarkdownWithCode
         const className = codeElement.props.className ?? '';
         const match = /language-([\w+-]+)/.exec(className);
         const language = match ? match[1] : '';
-        const codeString = String(codeElement.props.children ?? '').replace(/\n$/, '');
+        const codeString = codeText(codeElement.props.children).replace(/\n$/, '');
 
         if (language === 'mermaid' && !disableMermaid) {
           return <MermaidDiagram key={codeString}>{codeString}</MermaidDiagram>;

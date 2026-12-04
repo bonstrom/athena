@@ -9,6 +9,7 @@ jest.mock('../../store/ProviderStore', () => ({
 }));
 
 import { executeWebSearch, executeFetch, hasWebSearchApiKey } from '../webSearchService';
+import { requestBodyText } from '../../testUtils';
 
 const deepseekProvider: LlmProvider = {
   id: 'builtin-deepseek',
@@ -91,7 +92,7 @@ describe('webSearchService', () => {
     const requestInit = mockFetch.mock.calls[0][1];
     const headers = requestInit?.headers as Record<string, string>;
     expect(headers.Authorization).toBe('Bearer deepseek-key');
-    const body = JSON.parse(String(mockFetch.mock.calls[0][1]?.body)) as Record<string, unknown>;
+    const body = JSON.parse(requestBodyText(mockFetch.mock.calls[0][1])) as Record<string, unknown>;
     expect(body).toMatchObject({ query: 'DeepSeek V4', count: 3, need_content: false });
 
     expect(response.billable).toBe(true);

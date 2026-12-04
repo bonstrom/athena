@@ -11,9 +11,7 @@ let lastBulkAddedMessages: Message[] = [];
 
 const mockAuthGetState = jest.fn();
 const mockHasAnyApiKey = jest.fn<boolean, []>();
-const mockAddNotification = jest.fn((title: string, message?: string): undefined => {
-  void title;
-  void message;
+const mockAddNotification = jest.fn((_title: string, _message?: string): undefined => {
   return undefined;
 });
 const mockTopicsToArray = jest.fn<Promise<Topic[]>, []>();
@@ -1177,11 +1175,9 @@ describe('TopicStore actions', () => {
   let consoleDebugSpy: jest.SpiedFunction<typeof console.debug>;
 
   beforeEach(() => {
-    consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation((...args: unknown[]): void => {
-      void args;
+    consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation((..._args: unknown[]): void => {
     });
-    consoleDebugSpy = jest.spyOn(console, 'debug').mockImplementation((...args: unknown[]): void => {
-      void args;
+    consoleDebugSpy = jest.spyOn(console, 'debug').mockImplementation((..._args: unknown[]): void => {
     });
 
     mockDbMessages = [];

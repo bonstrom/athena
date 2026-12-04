@@ -12,7 +12,7 @@ import { BackupService } from '../backupService';
 function readBlobText(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
-    reader.onload = (): void => resolve(String(reader.result));
+    reader.onload = (): void => resolve(typeof reader.result === 'string' ? reader.result : '');
     reader.onerror = (): void => reject(reader.error);
     reader.readAsText(blob);
   });

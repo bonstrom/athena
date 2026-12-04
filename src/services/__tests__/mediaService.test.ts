@@ -64,9 +64,7 @@ describe('mediaService', () => {
     class OversizedBlob {
       public readonly size: number;
 
-      public constructor(parts: BlobPart[], options?: BlobPropertyBag) {
-        void parts;
-        void options;
+      public constructor(_parts: BlobPart[], _options?: BlobPropertyBag) {
         this.size = 10 * 1024 * 1024 + 1;
       }
     }

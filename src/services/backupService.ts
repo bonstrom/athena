@@ -379,7 +379,7 @@ export const BackupService = {
       const root = await navigator.storage.getDirectory();
       const fileHandle = await root.getFileHandle(OPFS_FILE_NAME);
       return await fileHandle.getFile();
-    } catch (error) {
+    } catch {
       return null;
     }
   },

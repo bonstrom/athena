@@ -132,8 +132,7 @@ describe('MessageBubble', () => {
   beforeEach(() => {
     jest.clearAllMocks();
 
-    mockWriteText = jest.fn((text: string): Promise<void> => {
-      void text;
+    mockWriteText = jest.fn((_text: string): Promise<void> => {
       return Promise.resolve();
     });
 

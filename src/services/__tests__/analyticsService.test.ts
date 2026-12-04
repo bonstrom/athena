@@ -803,7 +803,7 @@ describe('exportAnalytics / importAnalytics backward compatibility', () => {
     const [blob] = createObjectURLMock.mock.calls[0];
     const text = await new Promise<string>((resolve, reject) => {
       const reader = new FileReader();
-      reader.onload = (): void => resolve(String(reader.result));
+      reader.onload = (): void => resolve(typeof reader.result === 'string' ? reader.result : '');
       reader.onerror = (): void => reject(reader.error ?? new Error('Failed to read exported analytics blob.'));
       reader.readAsText(blob);
     });

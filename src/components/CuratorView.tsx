@@ -877,7 +877,7 @@ const CuratorView = ({ topic, messages }: CuratorViewProps): JSX.Element => {
       }, 100);
     })();
 
-    return () => {
+    return (): void => {
       controller.abort();
       clearInterval(genTimerRef.current);
     };
@@ -889,14 +889,14 @@ const CuratorView = ({ topic, messages }: CuratorViewProps): JSX.Element => {
         setGenerationError('The LLM did not return structured data. Try again or pick a different topic.');
         setGeneratingPhase('idle');
       }, 5000);
-      return () => clearTimeout(timer);
+      return (): void => clearTimeout(timer);
     }
   }, [sending, generatingPhase]);
 
   useEffect(() => {
     if (generationError) {
       const timer = setTimeout(() => setGenerationError(''), 8000);
-      return () => clearTimeout(timer);
+      return (): void => clearTimeout(timer);
     }
   }, [generationError]);
 

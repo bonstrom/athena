@@ -26,7 +26,7 @@ import {
 import { calculateCostUSD } from '../../components/ModelSelector';
 import { estimateTokens } from '../estimateTokens';
 import { LlmProvider, UserChatModel } from '../../types/provider';
-import { createUserChatModel } from '../../testUtils';
+import { createUserChatModel, requestBodyText } from '../../testUtils';
 
 const mockEstimateTokens = estimateTokens as jest.MockedFunction<typeof estimateTokens>;
 const mockCalculateCostUSD = calculateCostUSD as jest.MockedFunction<typeof calculateCostUSD>;
@@ -135,7 +135,7 @@ describe.each(['gpt-6.1-sol', 'gpt-6.1-terra'])('%s Responses API', (apiModelId)
       { toolChoice: 'required' },
     );
     expect(mockFetch).toHaveBeenNthCalledWith(1, 'https://api.openai.com/v1/responses', expect.anything());
-    const first: unknown = JSON.parse(String(mockFetch.mock.calls[0][1]?.body));
+    const first: unknown = JSON.parse(requestBodyText(mockFetch.mock.calls[0][1]));
     expect(first).toMatchObject({
       store: false,
       reasoning: { effort: 'high' },
@@ -144,7 +144,7 @@ describe.each(['gpt-6.1-sol', 'gpt-6.1-terra'])('%s Responses API', (apiModelId)
     });
     expect(first).not.toHaveProperty('messages');
     expect(first).not.toHaveProperty('reasoning_effort');
-    const second: unknown = JSON.parse(String(mockFetch.mock.calls[1][1]?.body));
+    const second: unknown = JSON.parse(requestBodyText(mockFetch.mock.calls[1][1]));
     expect(second).toMatchObject({
       input: [
         user('Check the task'),
@@ -185,11 +185,9 @@ describe.each(['gpt-6.1-sol', 'gpt-6.1-terra'])('%s Responses API', (apiModelId)
           { type: 'response.completed', response: response(finalOutput) },
         ]),
       );
-    const onToken = jest.fn((token: string): void => {
-      void token;
+    const onToken = jest.fn((_token: string): void => {
     });
-    const onReasoning = jest.fn((token: string): void => {
-      void token;
+    const onReasoning = jest.fn((_token: string): void => {
     });
     const execute = jest.fn((): Promise<string> => Promise.resolve('success'));
     const result = await orchestrateLlmLoop(
@@ -210,7 +208,7 @@ describe.each(['gpt-6.1-sol', 'gpt-6.1-terra'])('%s Responses API', (apiModelId)
     expect(result.finalContent).toBe('Updated.');
     expect(result.totalCachedTokens).toBe(4);
     expect(result.lastResult.completionTokensDetails).toEqual({ reasoning_tokens: 3 });
-    const second: unknown = JSON.parse(String(mockFetch.mock.calls[1][1]?.body));
+    const second: unknown = JSON.parse(requestBodyText(mockFetch.mock.calls[1][1]));
     expect(second).toMatchObject({
       input: [
         user('Check'),
@@ -242,7 +240,7 @@ describe.each(['gpt-6.1-sol', 'gpt-6.1-terra'])('%s Responses API', (apiModelId)
         ],
       },
     ]);
-    const body: unknown = JSON.parse(String(mockFetch.mock.calls[0][1]?.body));
+    const body: unknown = JSON.parse(requestBodyText(mockFetch.mock.calls[0][1]));
     expect(body).toMatchObject({
       max_output_tokens: 5000,
       input: [
@@ -385,8 +383,7 @@ describe('orchestrateLlmLoop — tool calls', () => {
   }
 
   beforeEach(() => {
-    consoleWarnSpy = jest.spyOn(console, 'warn').mockImplementation((...args: unknown[]): void => {
-      void args;
+    consoleWarnSpy = jest.spyOn(console, 'warn').mockImplementation((..._args: unknown[]): void => {
     });
 
     mockEstimateTokens.mockReturnValue({ promptTokens: 0, completionTokens: 0, totalTokens: 0 });
@@ -556,7 +553,7 @@ describe('orchestrateLlmLoop — tool calls', () => {
         undefined,
         (): Promise<string> => Promise.resolve('Result'),
       );
-      const body: unknown = JSON.parse(String(mockFetch.mock.calls[1][1]?.body));
+      const body: unknown = JSON.parse(requestBodyText(mockFetch.mock.calls[1][1]));
       if (!body || typeof body !== 'object' || !('messages' in body) || !Array.isArray(body.messages))
         throw new Error('Missing wire messages');
       const messages: unknown[] = body.messages;
@@ -747,8 +744,8 @@ describe('orchestrateLlmLoop — tool calls', () => {
     );
 
     expect(mockFetch).toHaveBeenCalledTimes(2);
-    const firstBody = JSON.parse(String(mockFetch.mock.calls[0][1]?.body)) as Record<string, unknown>;
-    const secondBody = JSON.parse(String(mockFetch.mock.calls[1][1]?.body)) as Record<string, unknown>;
+    const firstBody = JSON.parse(requestBodyText(mockFetch.mock.calls[0][1])) as Record<string, unknown>;
+    const secondBody = JSON.parse(requestBodyText(mockFetch.mock.calls[1][1])) as Record<string, unknown>;
     expect(firstBody.thinking).toEqual({ type: 'disabled' });
     expect(firstBody.tool_choice).toBe('required');
     expect(secondBody.thinking).toEqual({ type: 'disabled' });
@@ -1084,8 +1081,7 @@ describe('orchestrateLlmLoop — tool calls', () => {
       );
 
     const onExecuteTool = jest.fn((): Promise<string> => Promise.resolve('Y'.repeat(600)));
-    const onToolLog = jest.fn((log: string): void => {
-      void log;
+    const onToolLog = jest.fn((_log: string): void => {
     });
 
     await orchestrateLlmLoop(
@@ -1231,8 +1227,7 @@ describe('orchestrateLlmLoop — tool calls', () => {
     );
 
     const onScratchpadUpdate = jest.fn((): Promise<void> => Promise.resolve());
-    const onToolLog = jest.fn((log: string): void => {
-      void log;
+    const onToolLog = jest.fn((_log: string): void => {
     });
 
     const result = await orchestrateLlmLoop(
@@ -1283,7 +1278,7 @@ describe('orchestrateLlmLoop — tool calls', () => {
 
     const requestInit = mockFetch.mock.calls[0][1];
     expect(requestInit).toBeDefined();
-    const body = JSON.parse(String(requestInit?.body)) as { messages: { role: string; content: string | null }[] };
+    const body = JSON.parse(requestBodyText(requestInit)) as { messages: { role: string; content: string | null }[] };
 
     expect(body.messages).toEqual([
       { role: 'system', content: 'sys instructions' },
@@ -1393,7 +1388,7 @@ describe('askLlm — non-streaming API calls', () => {
     const { askLlm } = await import('../llmService');
     await askLlm(model, 0.7, [user('Hi')]);
 
-    const body = JSON.parse(String(mockFetch.mock.calls[0][1]?.body)) as {
+    const body = JSON.parse(requestBodyText(mockFetch.mock.calls[0][1])) as {
       messages: { role: string; content: string | null }[];
     };
     expect(body.messages[0]).toEqual({ role: 'system', content: 'Be concise.' });
@@ -1417,7 +1412,7 @@ describe('askLlm — non-streaming API calls', () => {
     const { askLlm } = await import('../llmService');
     await askLlm(model, 0.7, [user('Hi')], undefined, undefined, { includeCustomInstructions: false });
 
-    const body = JSON.parse(String(mockFetch.mock.calls[0][1]?.body)) as {
+    const body = JSON.parse(requestBodyText(mockFetch.mock.calls[0][1])) as {
       messages: { role: string; content: string | null }[];
     };
     expect(body.messages[0]).toEqual({ role: 'user', content: 'Hi' });
@@ -1469,8 +1464,7 @@ describe('askLlmStream — streaming API calls', () => {
             },
           }),
         } as Response);
-        const onToken = jest.fn((token: string): void => {
-          void token;
+        const onToken = jest.fn((_token: string): void => {
         });
         const result = await askLlmStream(model, 0.7, [user('Hi')], onToken);
         expect({ split, content: result.content }).toEqual({ split, content: text });
@@ -1507,8 +1501,7 @@ describe('askLlmStream — streaming API calls', () => {
           model,
           0.7,
           [user('Hi')],
-          jest.fn((token: string): void => {
-            void token;
+          jest.fn((_token: string): void => {
           }),
         ),
       ).rejects.toThrow();
@@ -1614,8 +1607,7 @@ describe('askLlmStream — streaming API calls', () => {
       },
     } as unknown as Response);
 
-    const onToken = jest.fn((token: string): void => {
-      void token;
+    const onToken = jest.fn((_token: string): void => {
     });
 
     const { askLlmStream } = await import('../llmService');
@@ -1634,8 +1626,7 @@ describe('askLlmStream — streaming API calls', () => {
   });
 
   it('reassembles SSE data lines split across reader chunks', async () => {
-    const consoleWarnSpy = jest.spyOn(console, 'warn').mockImplementation((...args: unknown[]): void => {
-      void args;
+    const consoleWarnSpy = jest.spyOn(console, 'warn').mockImplementation((..._args: unknown[]): void => {
     });
 
     const mockFetch = jest.fn<ReturnType<typeof fetch>, Parameters<typeof fetch>>();
@@ -1674,8 +1665,7 @@ describe('askLlmStream — streaming API calls', () => {
       },
     } as unknown as Response);
 
-    const onToken = jest.fn((token: string): void => {
-      void token;
+    const onToken = jest.fn((_token: string): void => {
     });
 
     const { askLlmStream } = await import('../llmService');
@@ -1751,7 +1741,7 @@ describe('buildPayload — reasoning_effort and tools', () => {
       /* noop */
     });
 
-    const body = JSON.parse(String(mockFetch.mock.calls[0][1]?.body)) as Record<string, unknown>;
+    const body = JSON.parse(requestBodyText(mockFetch.mock.calls[0][1])) as Record<string, unknown>;
     expect(body.reasoning_effort).toBe('none');
     expect(body.tools).toBeDefined();
     Object.defineProperty(globalThis, 'fetch', { value: globalThis.fetch, writable: true });
@@ -1774,7 +1764,7 @@ describe('buildPayload — reasoning_effort and tools', () => {
     Object.defineProperty(globalThis, 'fetch', { value: mockFetch, writable: true });
     mockFetch.mockResolvedValueOnce({ ok: true, body: streamResponse() } as unknown as Response);
     await askLlmStream(model, 0.7, [user('Hi')], (): void => undefined);
-    const body = JSON.parse(String(mockFetch.mock.calls[0][1]?.body)) as Record<string, unknown>;
+    const body = JSON.parse(requestBodyText(mockFetch.mock.calls[0][1])) as Record<string, unknown>;
     expect(body.reasoning_effort).toBe('medium');
   });
 
@@ -1800,7 +1790,7 @@ describe('buildPayload — reasoning_effort and tools', () => {
       /* noop */
     });
 
-    const body = JSON.parse(String(mockFetch.mock.calls[0][1]?.body)) as Record<string, unknown>;
+    const body = JSON.parse(requestBodyText(mockFetch.mock.calls[0][1])) as Record<string, unknown>;
     expect(body.tools).toBeUndefined();
     expect(body.reasoning).toMatchObject({ effort: 'high' });
     Object.defineProperty(globalThis, 'fetch', { value: globalThis.fetch, writable: true });
@@ -1823,7 +1813,7 @@ describe('buildPayload — reasoning_effort and tools', () => {
     mockFetch.mockResolvedValueOnce({ ok: true, body: streamResponse(true) } as unknown as Response);
     await orchestrateLlmLoop(model, 0.7, [user('Hi')], (): void => undefined);
     expect(mockFetch.mock.calls[0][0]).toBe('https://api.openai.com/v1/responses');
-    const body = JSON.parse(String(mockFetch.mock.calls[0][1]?.body)) as Record<string, unknown>;
+    const body = JSON.parse(requestBodyText(mockFetch.mock.calls[0][1])) as Record<string, unknown>;
     expect(body.reasoning).toMatchObject({ effort: 'none' });
     expect(body.tools).toBeDefined();
   });
@@ -1840,7 +1830,7 @@ describe('buildPayload — reasoning_effort and tools', () => {
     mockFetch.mockResolvedValueOnce({ ok: true, body: streamResponse() } as unknown as Response);
     await askLlmStream(model, 0.7, [user('Hi')], (): void => undefined);
     expect(mockFetch.mock.calls[0][0]).toBe(provider.baseUrl);
-    const body = JSON.parse(String(mockFetch.mock.calls[0][1]?.body)) as Record<string, unknown>;
+    const body = JSON.parse(requestBodyText(mockFetch.mock.calls[0][1])) as Record<string, unknown>;
     expect(body.messages).toBeDefined();
     expect(body.input).toBeUndefined();
   });
@@ -1866,7 +1856,7 @@ describe('buildPayload — reasoning_effort and tools', () => {
       /* noop */
     });
 
-    const body = JSON.parse(String(mockFetch.mock.calls[0][1]?.body)) as Record<string, unknown>;
+    const body = JSON.parse(requestBodyText(mockFetch.mock.calls[0][1])) as Record<string, unknown>;
     expect(body.reasoning).toMatchObject({ effort: 'low' });
     expect(body.tools).toBeUndefined();
     Object.defineProperty(globalThis, 'fetch', { value: globalThis.fetch, writable: true });
@@ -1893,7 +1883,7 @@ describe('buildPayload — reasoning_effort and tools', () => {
       /* noop */
     });
 
-    const body = JSON.parse(String(mockFetch.mock.calls[0][1]?.body)) as Record<string, unknown>;
+    const body = JSON.parse(requestBodyText(mockFetch.mock.calls[0][1])) as Record<string, unknown>;
     expect(body.tools).toBeDefined();
     expect(body.reasoning_effort).toBe('high');
     Object.defineProperty(globalThis, 'fetch', { value: globalThis.fetch, writable: true });
@@ -1920,7 +1910,7 @@ describe('buildPayload — reasoning_effort and tools', () => {
       /* noop */
     });
 
-    const body = JSON.parse(String(mockFetch.mock.calls[0][1]?.body)) as Record<string, unknown>;
+    const body = JSON.parse(requestBodyText(mockFetch.mock.calls[0][1])) as Record<string, unknown>;
     expect(body.tools).toBeDefined();
     expect(body.reasoning_effort).toBe('high');
     Object.defineProperty(globalThis, 'fetch', { value: globalThis.fetch, writable: true });
@@ -1974,7 +1964,7 @@ describe('buildPayload — thinking modes', () => {
       /* noop */
     });
 
-    const body = JSON.parse(String(mockFetch.mock.calls[0][1]?.body)) as Record<string, unknown>;
+    const body = JSON.parse(requestBodyText(mockFetch.mock.calls[0][1])) as Record<string, unknown>;
     expect(body.thinking).toEqual({ type: 'enabled' });
     Object.defineProperty(globalThis, 'fetch', { value: globalThis.fetch, writable: true });
   });
@@ -2025,7 +2015,7 @@ describe('buildPayload — thinking modes', () => {
       { toolChoice: 'required' },
     );
 
-    const body = JSON.parse(String(mockFetch.mock.calls[0][1]?.body)) as Record<string, unknown>;
+    const body = JSON.parse(requestBodyText(mockFetch.mock.calls[0][1])) as Record<string, unknown>;
     expect(body.thinking).toEqual({ type: 'disabled' });
     expect(body.tool_choice).toBe('required');
     Object.defineProperty(globalThis, 'fetch', { value: globalThis.fetch, writable: true });
@@ -2070,7 +2060,7 @@ describe('buildPayload — thinking modes', () => {
       [{ type: 'function', function: { name: 'web_search', description: 'search' } }],
     );
 
-    const body = JSON.parse(String(mockFetch.mock.calls[0][1]?.body)) as Record<string, unknown>;
+    const body = JSON.parse(requestBodyText(mockFetch.mock.calls[0][1])) as Record<string, unknown>;
     expect(body.thinking).toEqual({ type: 'enabled' });
     Object.defineProperty(globalThis, 'fetch', { value: globalThis.fetch, writable: true });
   });
@@ -2123,7 +2113,7 @@ describe('buildPayload — Anthropic adapter output_config', () => {
       /* noop */
     });
 
-    const body = JSON.parse(String(mockFetch.mock.calls[0][1]?.body)) as Record<string, unknown>;
+    const body = JSON.parse(requestBodyText(mockFetch.mock.calls[0][1])) as Record<string, unknown>;
     expect(body.output_config).toEqual({ effort: 'high' });
     Object.defineProperty(globalThis, 'fetch', { value: globalThis.fetch, writable: true });
   });
@@ -2164,7 +2154,7 @@ describe('buildPayload — Anthropic adapter output_config', () => {
       [{ type: 'builtin_function', function: { name: 'test', description: 'test' } }],
     );
 
-    const body = JSON.parse(String(mockFetch.mock.calls[0][1]?.body)) as Record<string, unknown>;
+    const body = JSON.parse(requestBodyText(mockFetch.mock.calls[0][1])) as Record<string, unknown>;
     expect(body.output_config).toEqual({ effort: 'high' });
     Object.defineProperty(globalThis, 'fetch', { value: globalThis.fetch, writable: true });
   });
@@ -2209,7 +2199,7 @@ describe('buildPayload — Anthropic adapter output_config', () => {
       [{ type: 'builtin_function', function: { name: 'test', description: 'test' } }],
     );
 
-    const body = JSON.parse(String(mockFetch.mock.calls[0][1]?.body)) as Record<string, unknown>;
+    const body = JSON.parse(requestBodyText(mockFetch.mock.calls[0][1])) as Record<string, unknown>;
     expect(body.output_config).toEqual({ effort: 'none' });
     Object.defineProperty(globalThis, 'fetch', { value: globalThis.fetch, writable: true });
   });
@@ -2364,7 +2354,7 @@ describe('resolveModelAndProvider — fallback and error paths', () => {
       /* noop */
     });
 
-    const body = JSON.parse(String(mockFetch.mock.calls[0][1]?.body)) as Record<string, unknown>;
+    const body = JSON.parse(requestBodyText(mockFetch.mock.calls[0][1])) as Record<string, unknown>;
     expect(body.model).toBe('fallback-api');
     expect(consoleWarnSpy).toHaveBeenCalledWith(expect.stringContaining('not found'));
     consoleWarnSpy.mockRestore();
@@ -2442,7 +2432,7 @@ describe('buildPayload — Anthropic max_tokens default', () => {
       /* noop */
     });
 
-    const body = JSON.parse(String(mockFetch.mock.calls[0][1]?.body)) as Record<string, unknown>;
+    const body = JSON.parse(requestBodyText(mockFetch.mock.calls[0][1])) as Record<string, unknown>;
     expect(body.max_tokens).toBe(4096);
     Object.defineProperty(globalThis, 'fetch', { value: globalThis.fetch, writable: true });
   });
@@ -2476,7 +2466,7 @@ describe('buildPayload — Anthropic max_tokens default', () => {
       /* noop */
     });
 
-    const body = JSON.parse(String(mockFetch.mock.calls[0][1]?.body)) as Record<string, unknown>;
+    const body = JSON.parse(requestBodyText(mockFetch.mock.calls[0][1])) as Record<string, unknown>;
     expect(body.max_tokens).toBe(32768);
     Object.defineProperty(globalThis, 'fetch', { value: globalThis.fetch, writable: true });
   });
@@ -2573,8 +2563,7 @@ describe('getMoonshotBalance', () => {
   });
 
   it('returns null and logs when fetching the balance throws', async () => {
-    const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation((...args: unknown[]): void => {
-      void args;
+    const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation((..._args: unknown[]): void => {
     });
     const mockFetch = jest.fn<ReturnType<typeof fetch>, Parameters<typeof fetch>>();
     Object.defineProperty(globalThis, 'fetch', { value: mockFetch, writable: true });
@@ -2675,8 +2664,7 @@ describe('getDeepSeekBalance', () => {
     const previousEnv = process.env;
     process.env = { ...previousEnv, NODE_ENV: 'development' };
 
-    const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation((...args: unknown[]): void => {
-      void args;
+    const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation((..._args: unknown[]): void => {
     });
     const mockFetch = jest.fn<ReturnType<typeof fetch>, Parameters<typeof fetch>>();
     Object.defineProperty(globalThis, 'fetch', { value: mockFetch, writable: true });
@@ -2758,7 +2746,7 @@ describe('askLlm — temperature resolution', () => {
     await askLlm(model, 0.7, [user('Hi')]);
 
     const requestInit = mockFetch.mock.calls[0][1];
-    const body = JSON.parse(String(requestInit?.body)) as { temperature: number };
+    const body = JSON.parse(requestBodyText(requestInit)) as { temperature: number };
     expect(body.temperature).toBe(1.0);
   });
 
@@ -2788,7 +2776,7 @@ describe('askLlm — temperature resolution', () => {
     });
 
     const requestInit = mockFetch.mock.calls[0][1];
-    const body = JSON.parse(String(requestInit?.body)) as { temperature: number };
+    const body = JSON.parse(requestBodyText(requestInit)) as { temperature: number };
     expect(body.temperature).toBe(1.0);
   });
 });
@@ -2838,8 +2826,7 @@ describe('generateMinimaxImage', () => {
 
 describe('generateMinimaxMusic', () => {
   beforeEach(() => {
-    jest.spyOn(console, 'debug').mockImplementation((...args: unknown[]): void => {
-      void args;
+    jest.spyOn(console, 'debug').mockImplementation((..._args: unknown[]): void => {
     });
     mockProviderGetState.mockReturnValue({
       providers: [{ id: 'builtin-minimax', apiKeyEncrypted: 'minimax-key' }],
