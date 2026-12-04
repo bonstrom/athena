@@ -14,7 +14,6 @@ afterEach(() => {
   jest.useRealTimers();
 });
 
-
 /** Returns an ISO string N days before NOW at noon UTC */
 function daysAgo(n: number): string {
   const d = new Date(NOW);

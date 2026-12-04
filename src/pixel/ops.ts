@@ -74,8 +74,7 @@ export function rebuildActiveColorIds(document: PixelDocument): string[] {
  */
 export function normalizePixelDocument(document: PixelDocument): PixelDocument {
   const rawColumns = (document as { paletteColumns?: unknown }).paletteColumns;
-  const paletteColumns =
-    typeof rawColumns === 'number' ? clampPaletteColumns(rawColumns) : DEFAULT_PALETTE_COLUMNS;
+  const paletteColumns = typeof rawColumns === 'number' ? clampPaletteColumns(rawColumns) : DEFAULT_PALETTE_COLUMNS;
 
   const existing = (document as { activeColorIds?: unknown }).activeColorIds;
   if (Array.isArray(existing)) {
@@ -103,9 +102,7 @@ export function cloneDocument(document: PixelDocument): PixelDocument {
   return {
     ...document,
     palette: document.palette.map((color) => ({ ...color })),
-    layers: document.layers.map(
-      (layer): PixelLayer => ({ ...layer, pixels: [...layer.pixels] }),
-    ),
+    layers: document.layers.map((layer): PixelLayer => ({ ...layer, pixels: [...layer.pixels] })),
   };
 }
 
@@ -214,10 +211,7 @@ interface ParsedStamp {
   height: number;
 }
 
-function parseStampRows(
-  rows: string[] | number[][],
-  document: PixelDocument,
-): { stamp?: ParsedStamp; error?: string } {
+function parseStampRows(rows: string[] | number[][], document: PixelDocument): { stamp?: ParsedStamp; error?: string } {
   if (!Array.isArray(rows) || rows.length === 0) {
     return { error: 'stamp rows must be a non-empty array' };
   }
@@ -544,10 +538,7 @@ function executeOp(
           const fromX = x - op.dx;
           const fromY = y - op.dy;
           const insideArea =
-            fromX >= area.x &&
-            fromX < area.x + area.width &&
-            fromY >= area.y &&
-            fromY < area.y + area.height;
+            fromX >= area.x && fromX < area.x + area.width && fromY >= area.y && fromY < area.y + area.height;
           pixels[y * width + x] = insideArea ? source[fromY * width + fromX] : TRANSPARENT;
         }
       }
@@ -563,11 +554,7 @@ function executeOp(
  * seventh operation is invalid leaves the document completely untouched. On
  * success the returned document has a bumped revision.
  */
-export function applyOps(
-  document: PixelDocument,
-  ops: PixelOp[],
-  options: ApplyOpsOptions = {},
-): ApplyOpsResult {
+export function applyOps(document: PixelDocument, ops: PixelOp[], options: ApplyOpsOptions = {}): ApplyOpsResult {
   const errors: PixelOpError[] = [];
 
   if (!Array.isArray(ops) || ops.length === 0) {

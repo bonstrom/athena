@@ -555,7 +555,9 @@ export const DEFAULT_MODELS: UserChatModel[] = [
  * Resolves the reasoning effort levels a model accepts, falling back to the shipped
  * built-in definition when a persisted model predates the `reasoningEfforts` field.
  */
-export function getReasoningEfforts(model: Pick<UserChatModel, 'id' | 'apiModelId' | 'reasoningEfforts'>): ReasoningEffort[] | undefined {
+export function getReasoningEfforts(
+  model: Pick<UserChatModel, 'id' | 'apiModelId' | 'reasoningEfforts'>,
+): ReasoningEffort[] | undefined {
   if (model.reasoningEfforts) return model.reasoningEfforts;
   const def = DEFAULT_MODELS.find((m) => m.id === model.id || m.apiModelId === model.apiModelId);
   return def?.reasoningEfforts;

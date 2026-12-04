@@ -1,3 +1,3 @@
 module.exports = function remarkGfm() {
-  return function() {};
+  return function () {};
 };

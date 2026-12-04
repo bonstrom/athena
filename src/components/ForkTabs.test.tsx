@@ -71,7 +71,9 @@ function mockTopicStoreReturn(topic: TopicLike): void {
 describe('ForkTabs', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    mockUseChatStore.mockReturnValue({ fetchMessages: (...args: [string, string?]): Promise<void> => mockFetchMessages(...args) });
+    mockUseChatStore.mockReturnValue({
+      fetchMessages: (...args: [string, string?]): Promise<void> => mockFetchMessages(...args),
+    });
     mockUseAuthStore.mockReturnValue({ chatFontSize: 16 });
   });
 
@@ -121,7 +123,13 @@ describe('ForkTabs', () => {
     });
     mockTopicStoreReturn(topic);
     mockUseTopicStore.getState.mockReturnValue({
-      topics: [{ ...topic, activeForkId: 'main', forks: [{ id: 'main', name: 'Main', createdOn: topic.forks?.[0].createdOn ?? '' }] }],
+      topics: [
+        {
+          ...topic,
+          activeForkId: 'main',
+          forks: [{ id: 'main', name: 'Main', createdOn: topic.forks?.[0].createdOn ?? '' }],
+        },
+      ],
     });
 
     render(<ForkTabs topicId="topic-1" />);

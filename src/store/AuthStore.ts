@@ -78,7 +78,13 @@ interface AuthState {
 }
 
 export const useAuthStore = create<AuthState>((set) => {
-  for (const key of ['llmSuggestionEnabled', 'llmModelSelected', 'llmModelDownloadStatus', 'askUserEnabled', 'ragEnabled']) {
+  for (const key of [
+    'llmSuggestionEnabled',
+    'llmModelSelected',
+    'llmModelDownloadStatus',
+    'askUserEnabled',
+    'ragEnabled',
+  ]) {
     localStorage.removeItem(key);
   }
   for (const key of ['summaryModel', 'replyPredictionModel']) {
@@ -87,7 +93,7 @@ export const useAuthStore = create<AuthState>((set) => {
   const userName = localStorage.getItem('userName') ?? '';
   const storedBackupInterval = Number(localStorage.getItem('backupInterval') ?? '30');
   const storedCustomInstructions = localStorage.getItem('customInstructions') ?? '';
-   
+
   const storedScratchpadRules = localStorage.getItem('scratchpadRules') ?? DEFAULT_SCRATCHPAD_RULES;
   const storedChatWidth = (localStorage.getItem('chatWidth') as 'sm' | 'md' | 'lg' | 'full' | null) ?? 'lg';
   const storedChatFontSize = Number(localStorage.getItem('chatFontSize') ?? '16');
@@ -116,7 +122,7 @@ export const useAuthStore = create<AuthState>((set) => {
     deviceId: getDeviceId(),
     backupInterval: storedBackupInterval,
     customInstructions: storedCustomInstructions,
-     
+
     scratchpadRules: storedScratchpadRules,
     chatWidth: storedChatWidth,
     chatFontSize: storedChatFontSize,

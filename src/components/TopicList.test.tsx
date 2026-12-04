@@ -60,7 +60,9 @@ jest.mock('../store/UiStore', () => ({
 }));
 
 jest.mock('./TopicListItem', () => ({
-  TopicListItem: ({ topic }: { topic: TopicLike }): React.ReactElement => <div data-testid="topic-item">{topic.name}</div>,
+  TopicListItem: ({ topic }: { topic: TopicLike }): React.ReactElement => (
+    <div data-testid="topic-item">{topic.name}</div>
+  ),
 }));
 
 jest.mock('../store/TopicStore', () => ({
@@ -113,7 +115,11 @@ describe('TopicList', () => {
     mockDeleteTopics.mockImplementation((): Promise<void> => Promise.resolve());
     mockUseNavigate.mockReturnValue(mockNavigate);
     mockUseParams.mockReturnValue({ topicId: undefined });
-    mockUseUiStore.mockReturnValue({ selectedTopicIds: new Set<string>(), selectAllTopics: jest.fn(), clearTopicSelection: jest.fn() });
+    mockUseUiStore.mockReturnValue({
+      selectedTopicIds: new Set<string>(),
+      selectAllTopics: jest.fn(),
+      clearTopicSelection: jest.fn(),
+    });
     mockUseCuratorStore.getState.mockReturnValue({
       getUnfinishedTopicIds: (): Promise<Set<string>> => Promise.resolve(new Set()),
     });
@@ -142,7 +148,9 @@ describe('TopicList', () => {
       }),
     );
 
-    mockUseAuthStore.mockImplementation((selector: (state: AuthSelectorState) => unknown): unknown => selector({ topicPreloadCount: 2 }));
+    mockUseAuthStore.mockImplementation((selector: (state: AuthSelectorState) => unknown): unknown =>
+      selector({ topicPreloadCount: 2 }),
+    );
 
     mockGroupTopicsByDate.mockImplementation((items) => [
       {
@@ -171,7 +179,10 @@ describe('TopicList', () => {
     ];
     mockUseTopicStore.mockReturnValue({ ...mockUseTopicStore(), topics, visibleTopicCount: 10 });
     mockUseUiStore.mockReturnValue({
-      selectedTopicIds: new Set<string>(), selectAllTopics: jest.fn(), clearTopicSelection: jest.fn(), sidebarFilter,
+      selectedTopicIds: new Set<string>(),
+      selectAllTopics: jest.fn(),
+      clearTopicSelection: jest.fn(),
+      sidebarFilter,
     });
     render(<TopicList />);
 
@@ -223,7 +234,10 @@ describe('TopicList', () => {
     try {
       const state = mockUseTopicStore();
       const { rerender } = render(<TopicList />);
-      mockUseTopicStore.mockReturnValue({ ...state, topics: state.topics.filter((topic) => !removedIds.includes(topic.id)) });
+      mockUseTopicStore.mockReturnValue({
+        ...state,
+        topics: state.topics.filter((topic) => !removedIds.includes(topic.id)),
+      });
       rerender(<TopicList />);
       const removed = screen.getByText('Topic 1').closest('li');
       expect(removed).not.toHaveAttribute('aria-hidden');
@@ -284,7 +298,10 @@ describe('TopicList', () => {
   });
 
   describe('bulk delete', () => {
-    function renderWithSelection(selectedIds: string[]): { mockClearTopicSelection: jest.Mock; mockSelectAllTopics: jest.Mock } {
+    function renderWithSelection(selectedIds: string[]): {
+      mockClearTopicSelection: jest.Mock;
+      mockSelectAllTopics: jest.Mock;
+    } {
       const mockClearTopicSelection = jest.fn();
       const mockSelectAllTopics = jest.fn();
       mockUseUiStore.mockReturnValue({

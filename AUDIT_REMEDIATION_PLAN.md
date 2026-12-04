@@ -7,15 +7,15 @@ targeted tests**. The CRA → Vite migration (item 7) is tracked separately and 
 
 ## Verified root causes
 
-| # | Finding | Evidence |
-|---|---|---|
-| 1 | Cost/cache double-counted | `ChatStore.ts:1199-1220` sets `totalCost`, `cachedTokens`, `cacheCreationTokens` on **both** `userPatch` and `assistantPatch`. `analyticsService.ts:137-139` and `analyticsRollupService.ts:188` sum every message → 2×. |
-| 2 | Rollup not concurrency-safe | `rollupAnalytics()` (`analyticsRollupService.ts:152`) has no in-flight guard; marker lives in `localStorage` (`:28-35`) separate from Dexie writes (`:222-228`). |
-| 3 | Tool-loop cache pricing uses final iteration only | `llmService.ts:1329-1331` accumulates prompt/completion tokens, but `ChatStore.ts:1149/1197-1198` price/record cache from `lastResult` only. |
-| 4 | Restore proceeds without safety backup | `backupService.ts:83-88` swallows `exportDB` failure and continues into `importInto`. `autoBackupInProgress` (`:33`) only guards auto-backup. |
-| 5a | Fork deletion not atomic | `TopicStore.ts:651-666` updates topic, then separately deletes messages (two commits). |
-| 5b | Migration failures lack recovery UX | `AthenaDb.ts` migrations rethrow; `ErrorBoundary.tsx` only catches render errors, not async DB open failures. |
-| 6 | Blank Suspense | `App.tsx:30` `<Suspense>` has no `fallback`. |
+| #   | Finding                                           | Evidence                                                                                                                                                                                                                 |
+| --- | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 1   | Cost/cache double-counted                         | `ChatStore.ts:1199-1220` sets `totalCost`, `cachedTokens`, `cacheCreationTokens` on **both** `userPatch` and `assistantPatch`. `analyticsService.ts:137-139` and `analyticsRollupService.ts:188` sum every message → 2×. |
+| 2   | Rollup not concurrency-safe                       | `rollupAnalytics()` (`analyticsRollupService.ts:152`) has no in-flight guard; marker lives in `localStorage` (`:28-35`) separate from Dexie writes (`:222-228`).                                                         |
+| 3   | Tool-loop cache pricing uses final iteration only | `llmService.ts:1329-1331` accumulates prompt/completion tokens, but `ChatStore.ts:1149/1197-1198` price/record cache from `lastResult` only.                                                                             |
+| 4   | Restore proceeds without safety backup            | `backupService.ts:83-88` swallows `exportDB` failure and continues into `importInto`. `autoBackupInProgress` (`:33`) only guards auto-backup.                                                                            |
+| 5a  | Fork deletion not atomic                          | `TopicStore.ts:651-666` updates topic, then separately deletes messages (two commits).                                                                                                                                   |
+| 5b  | Migration failures lack recovery UX               | `AthenaDb.ts` migrations rethrow; `ErrorBoundary.tsx` only catches render errors, not async DB open failures.                                                                                                            |
+| 6   | Blank Suspense                                    | `App.tsx:30` `<Suspense>` has no `fallback`.                                                                                                                                                                             |
 
 Debate (`DebateStore.ts:156-171`) is **not** affected by #1 — it already writes cost on a single
 assistant message per side.
@@ -102,6 +102,7 @@ npm run test:coverage   # full pass before committing
 ### What to test, per item
 
 #### Item 1 — Analytics ownership
+
 - **`analyticsService.test.ts`** (extend or add): a user message with `totalCost`/`cachedTokens`
   set does not contribute to `computeLocalStats()` totals; an assistant message with the same
   values contributes exactly once. Assert `totalCost`, `totalCachedTokens`,
@@ -113,6 +114,7 @@ npm run test:coverage   # full pass before committing
   snapshot whose `cost` equals only the assistant total.
 
 #### Item 2 — Rollup serialization + transactional marker
+
 - **`analyticsRollupService.test.ts`**: fire two `rollupAnalytics()` calls concurrently
   (`Promise.all`); assert the second reuses the in-flight run (e.g. underlying
   `messages.where` called once) and snapshots are not double-incremented.
@@ -122,6 +124,7 @@ npm run test:coverage   # full pass before committing
   `userSettings` source.
 
 #### Item 3 — Tool-loop cache accumulation
+
 - **`llmService.test.ts`**: a model that issues tool calls across ≥2 iterations, each returning
   `cached_tokens`/`cache_creation_tokens`; assert `orchestrateLlmLoop` returns
   `totalCachedTokens`/`totalCacheCreationTokens` equal to the **sum** across iterations (not the
@@ -130,6 +133,7 @@ npm run test:coverage   # full pass before committing
   `calculateCostSEK` mock receives summed cache values).
 
 #### Item 4 — Backup fail-closed + serialization
+
 - **`backupService.test.ts`**: when `exportDB` (safety backup) rejects, `restoreBackup` throws and
   `importInto` is **never** called.
 - Serialization: start `downloadBackup` and `mergeBackup` concurrently; assert the second waits
@@ -137,6 +141,7 @@ npm run test:coverage   # full pass before committing
   concurrently with `performAutoBackup`.
 
 #### Item 5 — Fork atomicity + startup recovery
+
 - **`TopicStore.test.ts`**: `deleteFork` performs topic update + message delete within a single
   `athenaDb.transaction` (assert both tables are touched by one transaction; simulate a throw in
   the delete and assert the topic update is rolled back).
@@ -144,6 +149,7 @@ npm run test:coverage   # full pass before committing
   `<DatabaseRecovery>` screen; retry re-attempts open.
 
 #### Item 6 — Suspense fallback
+
 - **`App.test.tsx`**: assert the `Suspense` boundary has a `fallback` (render and check the
   loading indicator renders before lazy routes resolve).
 

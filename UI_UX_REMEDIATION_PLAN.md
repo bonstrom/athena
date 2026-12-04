@@ -5,6 +5,7 @@ Remediation of the product-design findings from the final review. Locked scope: 
 remaining secondary workflow items (17–19) are deferred to a follow-up pass.
 
 ## Locked decisions
+
 - **Home becomes a full empty-composer** — no more "doorway" hero or duplicated Recent Topics.
 - **Confirmations use a shared MUI dialog** (replacing `window.confirm`).
 

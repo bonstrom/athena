@@ -93,7 +93,8 @@ describe('mediaService', () => {
       }
     }
 
-    (globalThis as unknown as { FileReader: typeof FileReader }).FileReader = FailingFileReader as unknown as typeof FileReader;
+    (globalThis as unknown as { FileReader: typeof FileReader }).FileReader =
+      FailingFileReader as unknown as typeof FileReader;
 
     await expect(generateMusic('Calm piano music')).rejects.toThrow('Failed to read generated audio blob.');
 

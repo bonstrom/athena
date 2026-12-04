@@ -28,9 +28,13 @@ const topics = [
   createTopic({ id: 'debate', name: 'Needle debate', mode: 'debate' }),
   createTopic({ id: 'deleted', name: 'Needle deleted', isDeleted: true }),
 ];
-const messages = topics.map((topic) => createMessage({
-  id: `message-${topic.id}`, topicId: topic.id, content: 'needle in message',
-}));
+const messages = topics.map((topic) =>
+  createMessage({
+    id: `message-${topic.id}`,
+    topicId: topic.id,
+    content: 'needle in message',
+  }),
+);
 const mockDb = athenaDb as unknown as {
   topics: { toCollection: jest.Mock; bulkGet: jest.Mock };
   messages: { toCollection: jest.Mock };
@@ -46,10 +50,14 @@ describe('GlobalSearch mode filtering', () => {
     jest.useFakeTimers();
     jest.mocked(useNavigate).mockReturnValue(jest.fn());
     mockDb.topics.toCollection.mockReturnValue({
-      filter: (predicate: (topic: Topic) => boolean) => ({ toArray: (): Promise<Topic[]> => Promise.resolve(topics.filter(predicate)) }),
+      filter: (predicate: (topic: Topic) => boolean) => ({
+        toArray: (): Promise<Topic[]> => Promise.resolve(topics.filter(predicate)),
+      }),
     });
     mockDb.messages.toCollection.mockReturnValue({
-      filter: (predicate: (message: Message) => boolean) => ({ toArray: (): Promise<Message[]> => Promise.resolve(messages.filter(predicate)) }),
+      filter: (predicate: (message: Message) => boolean) => ({
+        toArray: (): Promise<Message[]> => Promise.resolve(messages.filter(predicate)),
+      }),
     });
     mockDb.topics.bulkGet.mockResolvedValue(topics);
     mockDb.learningCycles.toArray.mockResolvedValue([]);
@@ -65,11 +73,16 @@ describe('GlobalSearch mode filtering', () => {
 
   it.each(['topics', 'messages'])('excludes other modes from %s search', async (sidebarFilter) => {
     mockUiStore.mockReturnValue({
-      isMobile: false, closeDrawer: jest.fn(), sidebarFilter, setSidebarFilter: jest.fn(),
+      isMobile: false,
+      closeDrawer: jest.fn(),
+      sidebarFilter,
+      setSidebarFilter: jest.fn(),
     });
     render(<GlobalSearch />);
     fireEvent.change(screen.getByLabelText('Search'), { target: { value: 'needle' } });
-    act(() => { jest.advanceTimersByTime(350); });
+    act(() => {
+      jest.advanceTimersByTime(350);
+    });
 
     await waitFor(() => expect(screen.getByText('Needle legacy')).toBeInTheDocument());
     expect(screen.getByText('Needle chat')).toBeInTheDocument();
@@ -81,11 +94,16 @@ describe('GlobalSearch mode filtering', () => {
 
   it('keeps checklist and other modes searchable in All', async () => {
     mockUiStore.mockReturnValue({
-      isMobile: false, closeDrawer: jest.fn(), sidebarFilter: 'all', setSidebarFilter: jest.fn(),
+      isMobile: false,
+      closeDrawer: jest.fn(),
+      sidebarFilter: 'all',
+      setSidebarFilter: jest.fn(),
     });
     render(<GlobalSearch />);
     fireEvent.change(screen.getByLabelText('Search'), { target: { value: 'needle' } });
-    act(() => { jest.advanceTimersByTime(350); });
+    act(() => {
+      jest.advanceTimersByTime(350);
+    });
 
     await waitFor(() => expect(screen.getAllByText('Needle checklist').length).toBeGreaterThan(0));
     expect(screen.getAllByText('Needle chat').length).toBeGreaterThan(0);

@@ -1,11 +1,7 @@
 import { athenaDb } from '../database/AthenaDb';
 import type { LlmOperationType, LlmOperationUsage } from '../database/AthenaDb';
 import { useProviderStore } from '../store/ProviderStore';
-import {
-  getLegacyBuiltInAttribution,
-  getProviderAttribution,
-  UserChatModel,
-} from '../types/provider';
+import { getLegacyBuiltInAttribution, getProviderAttribution, UserChatModel } from '../types/provider';
 import type { LlmProvider } from '../types/provider';
 import { idleDeferredRollup } from './analyticsRollupService';
 
@@ -35,10 +31,7 @@ export interface OperationUsageInput {
  * Build a persistable operation-usage record. Attribution prefers the
  * model's configured provider and falls back to the built-in alias map.
  */
-export function buildOperationUsage(
-  input: OperationUsageInput,
-  providers: LlmProvider[],
-): LlmOperationUsage {
+export function buildOperationUsage(input: OperationUsageInput, providers: LlmProvider[]): LlmOperationUsage {
   const apiModelId = input.model?.apiModelId ?? input.apiModelId;
   const attribution =
     (input.model ? getProviderAttribution(input.model.providerId, providers) : null) ??

@@ -108,11 +108,11 @@ const CopyButton: React.FC<{ text: string }> = ({ text }) => {
         color: (theme) => (theme.palette.mode === 'dark' ? 'rgba(255, 255, 255, 0.6)' : 'rgba(0, 0, 0, 0.5)'),
         '&:hover': {
           color: (theme) => (theme.palette.mode === 'dark' ? 'white' : 'black'),
-          backgroundColor: (theme) => (theme.palette.mode === 'dark' ? 'rgba(255, 255, 255, 0.1)' : 'rgba(0, 0, 0, 0.05)'),
+          backgroundColor: (theme) =>
+            theme.palette.mode === 'dark' ? 'rgba(255, 255, 255, 0.1)' : 'rgba(0, 0, 0, 0.05)',
         },
         zIndex: 1,
-      }}
-    >
+      }}>
       {copied ? <Check fontSize="small" /> : <ContentCopy fontSize="small" />}
     </IconButton>
   );
@@ -260,8 +260,7 @@ const MermaidDiagram: React.FC<MermaidProps> = ({ children }) => {
           color: 'error.contrastText',
           fontSize: '0.875rem',
           fontFamily: 'monospace',
-        }}
-      >
+        }}>
         {error}
       </Box>
     );
@@ -495,19 +494,29 @@ const SvgDiagram: React.FC<SvgDiagramProps> = ({ children, onEditSvg }) => {
   return (
     <Box sx={{ my: 2 }}>
       <Box sx={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 0.5, mb: 0.5 }}>
-        <ToggleButtonGroup value={background} exclusive size="small" onChange={handleBackgroundChange}>
+        <ToggleButtonGroup
+          value={background}
+          exclusive
+          size="small"
+          onChange={handleBackgroundChange}>
           <Tooltip title="Light background">
-            <ToggleButton value="light" aria-label="Light background">
+            <ToggleButton
+              value="light"
+              aria-label="Light background">
               <LightMode fontSize="small" />
             </ToggleButton>
           </Tooltip>
           <Tooltip title="Dark background">
-            <ToggleButton value="dark" aria-label="Dark background">
+            <ToggleButton
+              value="dark"
+              aria-label="Dark background">
               <DarkMode fontSize="small" />
             </ToggleButton>
           </Tooltip>
           <Tooltip title="Transparent background">
-            <ToggleButton value="transparent" aria-label="Transparent background">
+            <ToggleButton
+              value="transparent"
+              aria-label="Transparent background">
               <CheckBoxOutlineBlank fontSize="small" />
             </ToggleButton>
           </Tooltip>
@@ -521,10 +530,10 @@ const SvgDiagram: React.FC<SvgDiagramProps> = ({ children, onEditSvg }) => {
               sx={{
                 color: 'text.secondary',
                 '&:hover': {
-                  bgcolor: (theme) => (theme.palette.mode === 'dark' ? 'rgba(255, 255, 255, 0.1)' : 'rgba(0, 0, 0, 0.05)'),
+                  bgcolor: (theme) =>
+                    theme.palette.mode === 'dark' ? 'rgba(255, 255, 255, 0.1)' : 'rgba(0, 0, 0, 0.05)',
                 },
-              }}
-            >
+              }}>
               <Edit fontSize="small" />
             </IconButton>
           </Tooltip>
@@ -603,7 +612,8 @@ function escapeCurrencyInProse(text: string): string {
   let result = '';
   for (let i = 0; i < text.length; i++) {
     const char = text[i];
-    const isCurrencyDollar = char === '$' && text[i - 1] !== '$' && text[i - 1] !== '\\' && !protectedIndexes.has(i) && /\d/.test(text[i + 1]);
+    const isCurrencyDollar =
+      char === '$' && text[i - 1] !== '$' && text[i - 1] !== '\\' && !protectedIndexes.has(i) && /\d/.test(text[i + 1]);
     result += isCurrencyDollar ? '\\$' : char;
   }
   return result;
@@ -751,7 +761,10 @@ export function externalLinkProps(href: string | undefined): { target?: string; 
   try {
     const url = new URL(value, window.location.href);
     const normalizePath = (path: string): string => path.replace(/\/+$/, '') || '/';
-    if (url.origin === window.location.origin && normalizePath(url.pathname) === normalizePath(window.location.pathname)) {
+    if (
+      url.origin === window.location.origin &&
+      normalizePath(url.pathname) === normalizePath(window.location.pathname)
+    ) {
       return {};
     }
   } catch {
@@ -766,7 +779,10 @@ export const MarkdownAnchor: React.FC<React.ComponentPropsWithoutRef<'a'> & { no
   node: _node,
   ...props
 }) => (
-  <a href={href} {...externalLinkProps(href)} {...props}>
+  <a
+    href={href}
+    {...externalLinkProps(href)}
+    {...props}>
     {children}
   </a>
 );
@@ -782,28 +798,40 @@ const MarkdownWithCode: React.FC<MarkdownProps> = memo(function MarkdownWithCode
   const markdownComponents: Components = useMemo(
     () => ({
       p: ({ children }) => (
-        <Typography variant="body2" sx={{ lineHeight: 1.4, mb: 1, fontSize: `${fontSize}px` }} component="p">
+        <Typography
+          variant="body2"
+          sx={{ lineHeight: 1.4, mb: 1, fontSize: `${fontSize}px` }}
+          component="p">
           {children}
         </Typography>
       ),
       h1: ({ children }) => (
-        <Typography variant="h5" sx={{ fontWeight: 'bold', mt: 2, mb: 1, fontSize: `${fontSize * 1.5}px` }}>
+        <Typography
+          variant="h5"
+          sx={{ fontWeight: 'bold', mt: 2, mb: 1, fontSize: `${fontSize * 1.5}px` }}>
           {children}
         </Typography>
       ),
       h2: ({ children }) => (
-        <Typography variant="h6" sx={{ fontWeight: 'bold', mt: 1.5, mb: 1, fontSize: `${fontSize * 1.3}px` }}>
+        <Typography
+          variant="h6"
+          sx={{ fontWeight: 'bold', mt: 1.5, mb: 1, fontSize: `${fontSize * 1.3}px` }}>
           {children}
         </Typography>
       ),
       h3: ({ children }) => (
-        <Typography variant="subtitle1" sx={{ fontWeight: 'bold', mt: 1, mb: 0.5, fontSize: `${fontSize * 1.1}px` }}>
+        <Typography
+          variant="subtitle1"
+          sx={{ fontWeight: 'bold', mt: 1, mb: 0.5, fontSize: `${fontSize * 1.1}px` }}>
           {children}
         </Typography>
       ),
       li: ({ children }) => (
         <li style={{ marginBottom: '0.25em', lineHeight: 1.4, fontSize: `${fontSize}px` }}>
-          <Typography variant="body2" component="span" sx={{ fontSize: 'inherit' }}>
+          <Typography
+            variant="body2"
+            component="span"
+            sx={{ fontSize: 'inherit' }}>
             {children}
           </Typography>
         </li>
@@ -826,7 +854,9 @@ const MarkdownWithCode: React.FC<MarkdownProps> = memo(function MarkdownWithCode
         }
         if (language === 'svg' && !disableSvg) {
           return (
-            <SvgDiagram key={codeString} onEditSvg={onEditSvg}>
+            <SvgDiagram
+              key={codeString}
+              onEditSvg={onEditSvg}>
               {codeString}
             </SvgDiagram>
           );
@@ -839,7 +869,8 @@ const MarkdownWithCode: React.FC<MarkdownProps> = memo(function MarkdownWithCode
           prolog: { ...oneDark.prolog, color: '#7f8ea3' },
         };
         const lightSyntaxStyle = oneLight as Record<string, CSSProperties>;
-        const syntaxStyle: Record<string, CSSProperties> = theme.palette.mode === 'dark' ? darkSyntaxStyle : lightSyntaxStyle;
+        const syntaxStyle: Record<string, CSSProperties> =
+          theme.palette.mode === 'dark' ? darkSyntaxStyle : lightSyntaxStyle;
 
         return (
           <Box
@@ -850,8 +881,7 @@ const MarkdownWithCode: React.FC<MarkdownProps> = memo(function MarkdownWithCode
               fontSize: `${Math.max(12, fontSize - 2)}px`,
               borderRadius: 1,
               '&:hover .copy-button': { opacity: 1 },
-            }}
-          >
+            }}>
             <CopyButton text={codeString} />
             {language ? (
               <SyntaxHighlighter
@@ -864,8 +894,7 @@ const MarkdownWithCode: React.FC<MarkdownProps> = memo(function MarkdownWithCode
                   margin: 0,
                   lineHeight: '1.4',
                 }}
-                wrapLongLines={false}
-              >
+                wrapLongLines={false}>
                 {codeString}
               </SyntaxHighlighter>
             ) : (
@@ -879,8 +908,7 @@ const MarkdownWithCode: React.FC<MarkdownProps> = memo(function MarkdownWithCode
                   lineHeight: '1.4',
                   fontFamily: 'monospace',
                   backgroundColor: theme.palette.mode === 'dark' ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.04)',
-                }}
-              >
+                }}>
                 {codeString}
               </Box>
             )}
@@ -890,14 +918,25 @@ const MarkdownWithCode: React.FC<MarkdownProps> = memo(function MarkdownWithCode
 
       table({ children: tableChildren }): React.ReactElement {
         return (
-          <Box role="region" aria-label="Table" tabIndex={0} sx={{ maxWidth: '100%', overflowX: 'auto', my: 2 }}>
-            <Box component="table" sx={{ borderCollapse: 'collapse', width: '100%', minWidth: 320 }}>
+          <Box
+            role="region"
+            aria-label="Table"
+            tabIndex={0}
+            sx={{ maxWidth: '100%', overflowX: 'auto', my: 2 }}>
+            <Box
+              component="table"
+              sx={{ borderCollapse: 'collapse', width: '100%', minWidth: 320 }}>
               {tableChildren}
             </Box>
           </Box>
         );
       },
-      code({ className, children, node: _node, ...props }: React.ComponentPropsWithoutRef<'code'> & { node?: unknown }): React.ReactElement {
+      code({
+        className,
+        children,
+        node: _node,
+        ...props
+      }: React.ComponentPropsWithoutRef<'code'> & { node?: unknown }): React.ReactElement {
         return (
           <code
             className={className}
@@ -908,8 +947,7 @@ const MarkdownWithCode: React.FC<MarkdownProps> = memo(function MarkdownWithCode
               borderRadius: 4,
               fontSize: `${Math.max(12, fontSize - 2)}px`,
             }}
-            {...props}
-          >
+            {...props}>
             {children}
           </code>
         );
@@ -924,15 +962,24 @@ const MarkdownWithCode: React.FC<MarkdownProps> = memo(function MarkdownWithCode
         minWidth: 0,
         overflowWrap: 'break-word',
         wordBreak: 'normal',
-        '& th, & td': { px: 1.5, py: 1, textAlign: 'left', verticalAlign: 'top', borderBottom: 1, borderColor: 'divider' },
+        '& th, & td': {
+          px: 1.5,
+          py: 1,
+          textAlign: 'left',
+          verticalAlign: 'top',
+          borderBottom: 1,
+          borderColor: 'divider',
+        },
         '& th': {
           fontWeight: 600,
           bgcolor: (theme) => alpha(theme.palette.primary.main, theme.palette.mode === 'dark' ? 0.16 : 0.08),
         },
         '& tr:last-child td': { borderBottom: 0 },
-      }}
-    >
-      <ReactMarkdown remarkPlugins={[remarkGfm, remarkMath]} rehypePlugins={[rehypeKatex]} components={markdownComponents}>
+      }}>
+      <ReactMarkdown
+        remarkPlugins={[remarkGfm, remarkMath]}
+        rehypePlugins={[rehypeKatex]}
+        components={markdownComponents}>
         {preprocessMarkdown(children)}
       </ReactMarkdown>
     </Box>

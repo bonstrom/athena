@@ -10,16 +10,24 @@ export const SidebarHeader = (): JSX.Element => {
   const { selectedModel, setSelectedModel } = useChatStore();
 
   return (
-    <Box display="flex" flexDirection="column" px={2} pt={2} pb={1} gap={1}>
-      <Box display="flex" alignItems="center" justifyContent="space-between">
+    <Box
+      display="flex"
+      flexDirection="column"
+      px={2}
+      pt={2}
+      pb={1}
+      gap={1}>
+      <Box
+        display="flex"
+        alignItems="center"
+        justifyContent="space-between">
         <Box
           sx={{
             display: 'flex',
             alignItems: 'center',
             gap: 1,
             userSelect: 'none',
-          }}
-        >
+          }}>
           <Box
             component="img"
             src={`${process.env.PUBLIC_URL ?? ''}/icons/android-chrome-192x192.png`}
@@ -30,19 +38,27 @@ export const SidebarHeader = (): JSX.Element => {
             }}
           />
 
-          <Typography variant="h6" noWrap sx={{ fontSize: 24, fontWeight: 600 }}>
+          <Typography
+            variant="h6"
+            noWrap
+            sx={{ fontSize: 24, fontWeight: 600 }}>
             Athena
           </Typography>
         </Box>
 
         {isMobile && (
-          <IconButton aria-label="Close sidebar" onClick={closeDrawer}>
+          <IconButton
+            aria-label="Close sidebar"
+            onClick={closeDrawer}>
             <CloseIcon />
           </IconButton>
         )}
       </Box>
 
-      <ModelSelector selectedModel={selectedModel} onChange={setSelectedModel} />
+      <ModelSelector
+        selectedModel={selectedModel}
+        onChange={setSelectedModel}
+      />
     </Box>
   );
 };

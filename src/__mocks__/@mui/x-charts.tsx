@@ -20,7 +20,8 @@ function renderAxisLabels(xAxis: ReadonlyArray<MockAxis> | undefined): React.Rea
 const MockBarChart: React.FC<MockChartProps> = ({ xAxis }) => React.createElement('div', null, renderAxisLabels(xAxis));
 MockBarChart.displayName = 'BarChart';
 
-const MockLineChart: React.FC<MockChartProps> = ({ xAxis }) => React.createElement('div', null, renderAxisLabels(xAxis));
+const MockLineChart: React.FC<MockChartProps> = ({ xAxis }) =>
+  React.createElement('div', null, renderAxisLabels(xAxis));
 MockLineChart.displayName = 'LineChart';
 
 const MockPieChart: React.FC = () => React.createElement('div', null);

@@ -18,7 +18,12 @@ interface ChatStoreSlice {
   regenerateResponse: (id: string) => Promise<void>;
   switchMessageVersion: (parentMessageId: string, versionId: string) => Promise<void>;
   maybeSummarize: (id: string, content: string, force?: boolean) => Promise<void>;
-  editSvgInMessage: (messageId: string, svgSource: string, instruction: string, onReasoning?: (partial: string) => void) => Promise<void>;
+  editSvgInMessage: (
+    messageId: string,
+    svgSource: string,
+    instruction: string,
+    onReasoning?: (partial: string) => void,
+  ) => Promise<void>;
   summarizingMessageIds: Set<string>;
   failedSummaryMessageIds: Set<string>;
 }
@@ -51,11 +56,20 @@ type ProviderStoreHookMock = jest.Mock<unknown> & {
 
 jest.mock('./MarkdownWithCode', () => ({
   __esModule: true,
-  default: ({ children, onEditSvg }: { children: string; onEditSvg?: (svgSource: string) => void }): React.ReactElement => (
+  default: ({
+    children,
+    onEditSvg,
+  }: {
+    children: string;
+    onEditSvg?: (svgSource: string) => void;
+  }): React.ReactElement => (
     <div data-testid="markdown-content">
       {children}
       {onEditSvg && (
-        <button type="button" aria-label="Edit SVG" onClick={(): void => onEditSvg('<svg></svg>')}>
+        <button
+          type="button"
+          aria-label="Edit SVG"
+          onClick={(): void => onEditSvg('<svg></svg>')}>
           edit-svg
         </button>
       )}
@@ -173,7 +187,11 @@ describe('MessageBubble', () => {
   });
 
   it('renders message content with resolved model label', () => {
-    renderWithTheme(<MessageBubble message={createMessage({ type: 'assistant', content: 'Hello from assistant', model: 'model-1' })} />);
+    renderWithTheme(
+      <MessageBubble
+        message={createMessage({ type: 'assistant', content: 'Hello from assistant', model: 'model-1' })}
+      />,
+    );
 
     expect(screen.getByText('Model One')).toBeInTheDocument();
     expect(screen.getByTestId('markdown-content')).toHaveTextContent('Hello from assistant');
@@ -181,7 +199,14 @@ describe('MessageBubble', () => {
 
   it('renders a clarifying question with a distinct label', () => {
     renderWithTheme(
-      <MessageBubble message={createMessage({ type: 'assistant', content: 'Which framework?', model: 'model-1', isClarification: true })} />,
+      <MessageBubble
+        message={createMessage({
+          type: 'assistant',
+          content: 'Which framework?',
+          model: 'model-1',
+          isClarification: true,
+        })}
+      />,
     );
 
     expect(screen.getByText('Question for you')).toBeInTheDocument();
@@ -399,7 +424,9 @@ describe('MessageBubble', () => {
   it('passes message.id to speakText when Read aloud is clicked', () => {
     mockSpeakText.mockResolvedValue(undefined);
 
-    renderWithTheme(<MessageBubble message={createMessage({ id: 'msg-42', type: 'assistant', content: 'Hello world' })} />);
+    renderWithTheme(
+      <MessageBubble message={createMessage({ id: 'msg-42', type: 'assistant', content: 'Hello world' })} />,
+    );
 
     fireEvent.click(screen.getByRole('button', { name: 'Read aloud' }));
 
@@ -413,7 +440,9 @@ describe('MessageBubble', () => {
       isMobile: false,
     });
 
-    renderWithTheme(<MessageBubble message={createMessage({ id: 'msg-42', type: 'assistant', content: 'Hello world' })} />);
+    renderWithTheme(
+      <MessageBubble message={createMessage({ id: 'msg-42', type: 'assistant', content: 'Hello world' })} />,
+    );
 
     fireEvent.click(screen.getByRole('button', { name: 'Stop speech' }));
 
@@ -457,9 +486,7 @@ describe('MessageBubble', () => {
       dateFormat: 'sv-SE',
       currency: 'USD',
     });
-    selectorize(mockUseChatStore, 
-      createChatStore({ maybeSummarize }),
-    );
+    selectorize(mockUseChatStore, createChatStore({ maybeSummarize }));
 
     renderWithTheme(
       <MessageBubble
@@ -486,9 +513,7 @@ describe('MessageBubble', () => {
       dateFormat: 'sv-SE',
       currency: 'USD',
     });
-    selectorize(mockUseChatStore, 
-      createChatStore({ summarizingMessageIds: new Set(['msg-sum-progress']) }),
-    );
+    selectorize(mockUseChatStore, createChatStore({ summarizingMessageIds: new Set(['msg-sum-progress']) }));
 
     renderWithTheme(
       <MessageBubble
@@ -514,9 +539,7 @@ describe('MessageBubble', () => {
       dateFormat: 'sv-SE',
       currency: 'USD',
     });
-    selectorize(mockUseChatStore, 
-      createChatStore({ failedSummaryMessageIds: new Set(['msg-sum-failed']) }),
-    );
+    selectorize(mockUseChatStore, createChatStore({ failedSummaryMessageIds: new Set(['msg-sum-failed']) }));
 
     renderWithTheme(
       <MessageBubble
@@ -567,9 +590,7 @@ describe('MessageBubble', () => {
 
   it('disables summary regeneration in the popup while it is running', () => {
     selectorize(mockUseChatStore, createChatStore({ summarizingMessageIds: new Set(['msg-summary-busy']) }));
-    renderWithTheme(
-      <MessageBubble message={createMessage({ id: 'msg-summary-busy', summary: 'Existing summary' })} />,
-    );
+    renderWithTheme(<MessageBubble message={createMessage({ id: 'msg-summary-busy', summary: 'Existing summary' })} />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Message details' }));
 
@@ -579,12 +600,17 @@ describe('MessageBubble', () => {
 
   it('allows retrying a failed regeneration from the summary popup', () => {
     const maybeSummarize = jest.fn((): Promise<void> => Promise.resolve());
-    selectorize(mockUseChatStore, createChatStore({
-      maybeSummarize,
-      failedSummaryMessageIds: new Set(['msg-summary-retry']),
-    }));
+    selectorize(
+      mockUseChatStore,
+      createChatStore({
+        maybeSummarize,
+        failedSummaryMessageIds: new Set(['msg-summary-retry']),
+      }),
+    );
     renderWithTheme(
-      <MessageBubble message={createMessage({ id: 'msg-summary-retry', content: 'Original message', summary: 'Existing summary' })} />,
+      <MessageBubble
+        message={createMessage({ id: 'msg-summary-retry', content: 'Original message', summary: 'Existing summary' })}
+      />,
     );
 
     expect(screen.queryByLabelText('Summary failed — click to retry')).not.toBeInTheDocument();
@@ -784,9 +810,7 @@ describe('MessageBubble', () => {
 
   it('calls switchMessageVersion when navigating versions', () => {
     const switchMessageVersion = jest.fn((): Promise<void> => Promise.resolve());
-    selectorize(mockUseChatStore, 
-      createChatStore({ switchMessageVersion }),
-    );
+    selectorize(mockUseChatStore, createChatStore({ switchMessageVersion }));
 
     const versions = [
       createMessage({ id: 'v1', type: 'assistant', content: 'Version 1', parentMessageId: 'u-1' }),
@@ -1018,9 +1042,7 @@ describe('MessageBubble', () => {
 
   it('calls regenerateResponse from menu', () => {
     const regenerateResponse = jest.fn((): Promise<void> => Promise.resolve());
-    selectorize(mockUseChatStore, 
-      createChatStore({ regenerateResponse }),
-    );
+    selectorize(mockUseChatStore, createChatStore({ regenerateResponse }));
 
     renderWithTheme(
       <MessageBubble
@@ -1176,13 +1198,9 @@ describe('MessageBubble', () => {
 
   it('shows notification when togglePin fails', async () => {
     const addNotification = jest.fn();
-    const updateMessageContext = jest.fn(
-      (): Promise<void> => Promise.reject(new Error('Update failed')),
-    );
+    const updateMessageContext = jest.fn((): Promise<void> => Promise.reject(new Error('Update failed')));
     selectorize(mockUseNotificationStore, { addNotification });
-    selectorize(mockUseChatStore, 
-      createChatStore({ updateMessageContext }),
-    );
+    selectorize(mockUseChatStore, createChatStore({ updateMessageContext }));
 
     renderWithTheme(
       <MessageBubble
@@ -1196,18 +1214,13 @@ describe('MessageBubble', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Keep for future replies' }));
 
     await waitFor(() => {
-      expect(addNotification).toHaveBeenCalledWith(
-        'Failed to update context pin',
-        'Update failed',
-      );
+      expect(addNotification).toHaveBeenCalledWith('Failed to update context pin', 'Update failed');
     });
   });
 
   it('shows notification when copy fails', async () => {
     const addNotification = jest.fn();
-    const mockFailingWriteText = jest.fn(
-      (): Promise<void> => Promise.reject(new Error('Clipboard unavailable')),
-    );
+    const mockFailingWriteText = jest.fn((): Promise<void> => Promise.reject(new Error('Clipboard unavailable')));
     Object.defineProperty(navigator, 'clipboard', {
       writable: true,
       value: { writeText: mockFailingWriteText },
@@ -1231,9 +1244,7 @@ describe('MessageBubble', () => {
 
   it('shows notification when fork fails', async () => {
     const addNotification = jest.fn();
-    const forkTopic = jest.fn(
-      (): Promise<void> => Promise.reject(new Error('Fork failed')),
-    );
+    const forkTopic = jest.fn((): Promise<void> => Promise.reject(new Error('Fork failed')));
     selectorize(mockUseNotificationStore, { addNotification });
     selectorize(mockUseTopicStore, { forkTopic });
 
@@ -1253,10 +1264,7 @@ describe('MessageBubble', () => {
     fireEvent.click(screen.getByText('Branch from this message'));
 
     await waitFor(() => {
-      expect(addNotification).toHaveBeenCalledWith(
-        'Failed to fork conversation',
-        'Fork failed',
-      );
+      expect(addNotification).toHaveBeenCalledWith('Failed to fork conversation', 'Fork failed');
     });
   });
 
@@ -1284,9 +1292,7 @@ describe('MessageBubble', () => {
 
   it('shows notification when delete fails', async () => {
     const addNotification = jest.fn();
-    const deleteMessage = jest.fn(
-      (): Promise<void> => Promise.reject(new Error('Delete failed')),
-    );
+    const deleteMessage = jest.fn((): Promise<void> => Promise.reject(new Error('Delete failed')));
     selectorize(mockUseNotificationStore, { addNotification });
     selectorize(mockUseChatStore, createChatStore({ deleteMessage }));
 
@@ -1307,10 +1313,7 @@ describe('MessageBubble', () => {
     fireEvent.click(deleteBtn);
 
     await waitFor(() => {
-      expect(addNotification).toHaveBeenCalledWith(
-        'Failed to delete message',
-        'Delete failed',
-      );
+      expect(addNotification).toHaveBeenCalledWith('Failed to delete message', 'Delete failed');
     });
   });
 
@@ -1417,7 +1420,9 @@ describe('MessageBubble', () => {
     const editSvgInMessage = jest.fn((): Promise<void> => Promise.resolve());
     selectorize(mockUseChatStore, createChatStore({ editSvgInMessage }));
 
-    renderWithTheme(<MessageBubble message={createMessage({ id: 'msg-svg', type: 'assistant', content: 'Diagram' })} />);
+    renderWithTheme(
+      <MessageBubble message={createMessage({ id: 'msg-svg', type: 'assistant', content: 'Diagram' })} />,
+    );
 
     fireEvent.click(screen.getByRole('button', { name: 'Edit SVG' }));
 
@@ -1436,7 +1441,9 @@ describe('MessageBubble', () => {
     selectorize(mockUseNotificationStore, { addNotification });
     selectorize(mockUseChatStore, createChatStore({ editSvgInMessage }));
 
-    renderWithTheme(<MessageBubble message={createMessage({ id: 'msg-svg', type: 'assistant', content: 'Diagram' })} />);
+    renderWithTheme(
+      <MessageBubble message={createMessage({ id: 'msg-svg', type: 'assistant', content: 'Diagram' })} />,
+    );
 
     fireEvent.click(screen.getByRole('button', { name: 'Edit SVG' }));
     fireEvent.change(screen.getByPlaceholderText(/Make the circle bigger/i), { target: { value: 'change' } });
@@ -1453,7 +1460,9 @@ describe('MessageBubble', () => {
     const updateMessage = jest.fn((): Promise<void> => Promise.resolve());
     selectorize(mockUseChatStore, createChatStore({ updateMessage }));
 
-    renderWithTheme(<MessageBubble message={createMessage({ id: 'msg-edit', type: 'assistant', content: 'Original text' })} />);
+    renderWithTheme(
+      <MessageBubble message={createMessage({ id: 'msg-edit', type: 'assistant', content: 'Original text' })} />,
+    );
 
     fireEvent.click(screen.getByLabelText('More actions'));
     fireEvent.click(screen.getByText('Edit'));
@@ -1474,7 +1483,9 @@ describe('MessageBubble', () => {
     selectorize(mockUseNotificationStore, { addNotification });
     selectorize(mockUseChatStore, createChatStore({ updateMessage }));
 
-    renderWithTheme(<MessageBubble message={createMessage({ id: 'msg-edit', type: 'assistant', content: 'Original' })} />);
+    renderWithTheme(
+      <MessageBubble message={createMessage({ id: 'msg-edit', type: 'assistant', content: 'Original' })} />,
+    );
 
     fireEvent.click(screen.getByLabelText('More actions'));
     fireEvent.click(screen.getByText('Edit'));

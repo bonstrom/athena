@@ -294,7 +294,9 @@ describe('Settings page', () => {
     fireEvent.change(screen.getByLabelText('User Name'), { target: { value: '  New User  ' } });
     fireEvent.click(screen.getByRole('tab', { name: /data/i }));
 
-    fireEvent.change(screen.getByLabelText('Custom Instructions (System Prompt)'), { target: { value: '  New instructions  ' } });
+    fireEvent.change(screen.getByLabelText('Custom Instructions (System Prompt)'), {
+      target: { value: '  New instructions  ' },
+    });
     fireEvent.change(screen.getByLabelText(/Scratchpad Rules/i), { target: { value: '  New scratchpad rules  ' } });
 
     fireEvent.click(screen.getByRole('button', { name: 'Save Instructions' }));
@@ -493,7 +495,9 @@ describe('Settings page', () => {
 
     render(<Settings />);
 
-    expect(screen.getByText((content, element) => element?.tagName === 'LABEL' && content.trim() === 'Voice')).toBeInTheDocument();
+    expect(
+      screen.getByText((content, element) => element?.tagName === 'LABEL' && content.trim() === 'Voice'),
+    ).toBeInTheDocument();
   });
 
   it('voice selector calls setTtsVoiceId on change', () => {
@@ -525,7 +529,13 @@ describe('Settings page', () => {
     mockUseProviderStore.mockReturnValue({
       providers: [
         { ...DEFAULT_PROVIDERS[0], apiKeyEncrypted: '' },
-        { ...DEFAULT_PROVIDERS[0], id: 'custom-provider', name: 'Custom Provider', isBuiltIn: false, apiKeyEncrypted: '' },
+        {
+          ...DEFAULT_PROVIDERS[0],
+          id: 'custom-provider',
+          name: 'Custom Provider',
+          isBuiltIn: false,
+          apiKeyEncrypted: '',
+        },
       ],
     });
     render(<Settings />);
@@ -674,7 +684,7 @@ describe('Settings page', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Reset Rules' }));
 
     const textarea = screen.getByLabelText(/Scratchpad Rules/i);
-     
+
     const textareaEl = textarea as HTMLTextAreaElement;
     expect(textareaEl.value).toBe(DEFAULT_SCRATCHPAD_RULES);
   });
@@ -834,7 +844,11 @@ describe('Settings page', () => {
     fireEvent.click(screen.getByRole('tab', { name: /data/i }));
 
     const input = screen.getByTestId<HTMLInputElement>('analytics-import-input');
-    Object.defineProperty(input, 'value', { value: 'C:\\fakepath\\analytics.json', writable: true, configurable: true });
+    Object.defineProperty(input, 'value', {
+      value: 'C:\\fakepath\\analytics.json',
+      writable: true,
+      configurable: true,
+    });
     const file = new File(['{"format":"athena-analytics-v2"}'], 'analytics.json', { type: 'application/json' });
     fireEvent.change(input, { target: { files: [file] } });
 

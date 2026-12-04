@@ -9,10 +9,7 @@ export async function validateJsonFile(file: Blob): Promise<void> {
   parser.onToken = ({ token }): void => {
     // Discarding object properties can otherwise make a trailing comma look
     // like an empty object to the parser.
-    if (
-      previousToken === TokenType.COMMA &&
-      (token === TokenType.RIGHT_BRACE || token === TokenType.RIGHT_BRACKET)
-    ) {
+    if (previousToken === TokenType.COMMA && (token === TokenType.RIGHT_BRACE || token === TokenType.RIGHT_BRACKET)) {
       throw new Error('Trailing comma in JSON.');
     }
     previousToken = token;

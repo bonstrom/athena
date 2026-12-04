@@ -92,7 +92,10 @@ interface ChecklistItemArgument {
 }
 
 function isChecklistItemArguments(value: unknown): value is ChecklistItemArgument[] {
-  return Array.isArray(value) && value.every((entry) => isRecord(entry) && typeof entry.content === 'string' && isOptionalString(entry.details));
+  return (
+    Array.isArray(value) &&
+    value.every((entry) => isRecord(entry) && typeof entry.content === 'string' && isOptionalString(entry.details))
+  );
 }
 
 function requireUpdated(count: number, recordType: string): void {
@@ -153,8 +156,16 @@ interface ChecklistState {
   renameGroup: (groupId: string, title: string) => Promise<boolean>;
   deleteGroup: (groupId: string) => Promise<boolean>;
   reorderGroup: (fromIndex: number, toIndex: number) => Promise<void>;
-  addItem: (groupId: string, content: string, details?: string, createdBy?: 'user' | 'assistant') => Promise<ChecklistItem | null>;
-  updateItem: (itemId: string, patch: Partial<Pick<ChecklistItem, 'content' | 'details' | 'checked'>>) => Promise<boolean>;
+  addItem: (
+    groupId: string,
+    content: string,
+    details?: string,
+    createdBy?: 'user' | 'assistant',
+  ) => Promise<ChecklistItem | null>;
+  updateItem: (
+    itemId: string,
+    patch: Partial<Pick<ChecklistItem, 'content' | 'details' | 'checked'>>,
+  ) => Promise<boolean>;
   toggleItem: (itemId: string) => Promise<boolean>;
   deleteItem: (itemId: string) => Promise<boolean>;
   reorderItem: (groupId: string, fromIndex: number, toIndex: number) => Promise<void>;
@@ -201,7 +212,9 @@ export const useChecklistStore = create<ChecklistState>((set, get) => {
         await athenaDb.checklistTabs.add(mainTab);
         tabs = [mainTab];
       }
-      activeTabId = tabs.some((tab) => tab.id === topic.activeChecklistTabId) ? (topic.activeChecklistTabId ?? tabs[0].id) : tabs[0].id;
+      activeTabId = tabs.some((tab) => tab.id === topic.activeChecklistTabId)
+        ? (topic.activeChecklistTabId ?? tabs[0].id)
+        : tabs[0].id;
       if (topic.activeChecklistTabId !== activeTabId) {
         await athenaDb.topics.update(topicId, { activeChecklistTabId: activeTabId });
       }
@@ -209,10 +222,13 @@ export const useChecklistStore = create<ChecklistState>((set, get) => {
     return { tabs, activeTabId };
   };
 
-  const loadTabContent = async (tabId: string): Promise<{ groups: ChecklistGroup[]; items: ChecklistItem[]; history: ChecklistHistoryEntry[] }> => {
+  const loadTabContent = async (
+    tabId: string,
+  ): Promise<{ groups: ChecklistGroup[]; items: ChecklistItem[]; history: ChecklistHistoryEntry[] }> => {
     const groups = sortGroups(await athenaDb.checklistGroups.where('tabId').equals(tabId).toArray());
     const groupIds = groups.map((group) => group.id);
-    const items = groupIds.length > 0 ? sortItems(await athenaDb.checklistItems.where('groupId').anyOf(groupIds).toArray()) : [];
+    const items =
+      groupIds.length > 0 ? sortItems(await athenaDb.checklistItems.where('groupId').anyOf(groupIds).toArray()) : [];
     const history = await athenaDb.checklistHistory.where('tabId').equals(tabId).sortBy('seq');
     return { groups, items, history };
   };
@@ -251,7 +267,10 @@ export const useChecklistStore = create<ChecklistState>((set, get) => {
     };
   };
 
-  const persistItemUpdate = (itemId: string, patch: Partial<Pick<ChecklistItem, 'content' | 'details' | 'checked'>>): Promise<number> => {
+  const persistItemUpdate = (
+    itemId: string,
+    patch: Partial<Pick<ChecklistItem, 'content' | 'details' | 'checked'>>,
+  ): Promise<number> => {
     const previous = itemUpdateQueues.get(itemId) ?? Promise.resolve(1);
     const operation = previous.catch(() => 0).then(() => athenaDb.checklistItems.update(itemId, patch));
     itemUpdateQueues.set(itemId, operation);
@@ -275,7 +294,9 @@ export const useChecklistStore = create<ChecklistState>((set, get) => {
     rawResponse?: string,
   ): Promise<void> => {
     const promptTokensDetails =
-      cachedTokens > 0 || cacheCreationTokens > 0 ? { cached_tokens: cachedTokens, cache_creation_tokens: cacheCreationTokens } : undefined;
+      cachedTokens > 0 || cacheCreationTokens > 0
+        ? { cached_tokens: cachedTokens, cache_creation_tokens: cacheCreationTokens }
+        : undefined;
     const peakMultiplier = getRecordedPeakMultiplier(model);
     const attribution = getProviderAttributionForModel(model);
     await athenaDb.transaction('rw', [athenaDb.topics, athenaDb.llmOperationUsages], async () => {
@@ -344,7 +365,11 @@ export const useChecklistStore = create<ChecklistState>((set, get) => {
     switch (toolName) {
       case 'add_checklist_group': {
         const args = parseArgs(argsJson);
-        if (!args || typeof args.title !== 'string' || (args.items !== undefined && !isChecklistItemArguments(args.items)))
+        if (
+          !args ||
+          typeof args.title !== 'string' ||
+          (args.items !== undefined && !isChecklistItemArguments(args.items))
+        )
           return 'Error: invalid arguments.';
         if (!args.title.trim()) return 'Error: missing title.';
         const group: ChecklistGroup = {
@@ -369,16 +394,20 @@ export const useChecklistStore = create<ChecklistState>((set, get) => {
             createdBy: 'assistant',
           });
         }
-        await athenaDb.transaction('rw', [athenaDb.topics, athenaDb.checklistGroups, athenaDb.checklistItems], async () => {
-          await requireTopic(topicId);
-          const persistedGroups = await athenaDb.checklistGroups
-            .where('tabId')
-            .equals(group.tabId ?? '')
-            .toArray();
-          group.sortOrder = nextSortOrder(persistedGroups);
-          await athenaDb.checklistGroups.add(group);
-          if (createdItems.length > 0) await athenaDb.checklistItems.bulkAdd(createdItems);
-        });
+        await athenaDb.transaction(
+          'rw',
+          [athenaDb.topics, athenaDb.checklistGroups, athenaDb.checklistItems],
+          async () => {
+            await requireTopic(topicId);
+            const persistedGroups = await athenaDb.checklistGroups
+              .where('tabId')
+              .equals(group.tabId ?? '')
+              .toArray();
+            group.sortOrder = nextSortOrder(persistedGroups);
+            await athenaDb.checklistGroups.add(group);
+            if (createdItems.length > 0) await athenaDb.checklistItems.bulkAdd(createdItems);
+          },
+        );
         publishToolChange((state) => ({
           groups: [...state.groups, group],
           items: [...state.items, ...createdItems],
@@ -389,7 +418,8 @@ export const useChecklistStore = create<ChecklistState>((set, get) => {
 
       case 'rename_checklist_group': {
         const args = parseArgs(argsJson);
-        if (!args || typeof args.groupId !== 'string' || typeof args.title !== 'string') return 'Error: invalid arguments.';
+        if (!args || typeof args.groupId !== 'string' || typeof args.title !== 'string')
+          return 'Error: invalid arguments.';
         const target = args.groupId ? resolveById(topicGroups, args.groupId) : undefined;
         if (!target) return 'Error: group not found.';
         if (!args.title.trim()) return 'Error: missing title.';
@@ -420,12 +450,18 @@ export const useChecklistStore = create<ChecklistState>((set, get) => {
 
       case 'reorder_checklist_groups': {
         const args = parseArgs(argsJson);
-        if (!args || typeof args.groupId !== 'string' || typeof args.toIndex !== 'number' || !Number.isInteger(args.toIndex))
+        if (
+          !args ||
+          typeof args.groupId !== 'string' ||
+          typeof args.toIndex !== 'number' ||
+          !Number.isInteger(args.toIndex)
+        )
           return 'Error: invalid arguments.';
         const target = resolveById(topicGroups, args.groupId);
         if (!target) return 'Error: group not found.';
         const orderedGroups = sortGroups(topicGroups);
-        if (args.toIndex < 0 || args.toIndex >= orderedGroups.length) return 'Error: destination index is out of range.';
+        if (args.toIndex < 0 || args.toIndex >= orderedGroups.length)
+          return 'Error: destination index is out of range.';
         const fromIndex = orderedGroups.findIndex((group) => group.id === target.id);
         const next = [...orderedGroups];
         const [moved] = next.splice(fromIndex, 1);
@@ -446,7 +482,12 @@ export const useChecklistStore = create<ChecklistState>((set, get) => {
 
       case 'add_checklist_item': {
         const args = parseArgs(argsJson);
-        if (!args || typeof args.groupId !== 'string' || typeof args.content !== 'string' || !isOptionalString(args.details))
+        if (
+          !args ||
+          typeof args.groupId !== 'string' ||
+          typeof args.content !== 'string' ||
+          !isOptionalString(args.details)
+        )
           return 'Error: invalid arguments.';
         const target = args.groupId ? resolveById(topicGroups, args.groupId) : undefined;
         if (!target) return 'Error: group not found.';
@@ -460,16 +501,20 @@ export const useChecklistStore = create<ChecklistState>((set, get) => {
           sortOrder: 0,
           createdBy: 'assistant',
         };
-        await athenaDb.transaction('rw', [athenaDb.topics, athenaDb.checklistGroups, athenaDb.checklistItems], async () => {
-          await requireTopic(topicId);
-          const persistedGroup = await athenaDb.checklistGroups.get(target.id);
-          if (!persistedGroup || persistedGroup.topicId !== topicId) {
-            throw new DOMException('Checklist group no longer exists', 'AbortError');
-          }
-          const persistedItems = await athenaDb.checklistItems.where('groupId').equals(target.id).toArray();
-          item.sortOrder = nextSortOrder(persistedItems);
-          await athenaDb.checklistItems.add(item);
-        });
+        await athenaDb.transaction(
+          'rw',
+          [athenaDb.topics, athenaDb.checklistGroups, athenaDb.checklistItems],
+          async () => {
+            await requireTopic(topicId);
+            const persistedGroup = await athenaDb.checklistGroups.get(target.id);
+            if (!persistedGroup || persistedGroup.topicId !== topicId) {
+              throw new DOMException('Checklist group no longer exists', 'AbortError');
+            }
+            const persistedItems = await athenaDb.checklistItems.where('groupId').equals(target.id).toArray();
+            item.sortOrder = nextSortOrder(persistedItems);
+            await athenaDb.checklistItems.add(item);
+          },
+        );
         publishToolChange((state) => ({ items: [...state.items, item] }));
         await touchTopic(topicId);
         return `Added item [${shortId(item.id)}] "${item.content}" to group [${shortId(target.id)}].`;
@@ -494,7 +539,9 @@ export const useChecklistStore = create<ChecklistState>((set, get) => {
         if (Object.keys(patch).length === 0) return 'Error: nothing to update.';
         const updated = await persistItemUpdate(target.id, patch);
         if (updated === 0) return 'Error: item no longer exists.';
-        publishToolChange((state) => ({ items: state.items.map((i) => (i.id === target.id ? { ...i, ...patch } : i)) }));
+        publishToolChange((state) => ({
+          items: state.items.map((i) => (i.id === target.id ? { ...i, ...patch } : i)),
+        }));
         await touchTopic(topicId);
         return `Updated item [${shortId(target.id)}].`;
       }
@@ -512,7 +559,12 @@ export const useChecklistStore = create<ChecklistState>((set, get) => {
 
       case 'reorder_checklist_items': {
         const args = parseArgs(argsJson);
-        if (!args || typeof args.itemId !== 'string' || typeof args.toIndex !== 'number' || !Number.isInteger(args.toIndex))
+        if (
+          !args ||
+          typeof args.itemId !== 'string' ||
+          typeof args.toIndex !== 'number' ||
+          !Number.isInteger(args.toIndex)
+        )
           return 'Error: invalid arguments.';
         const target = resolveById(topicItems, args.itemId);
         if (!target) return 'Error: item not found.';
@@ -540,7 +592,12 @@ export const useChecklistStore = create<ChecklistState>((set, get) => {
 
       case 'set_checklist_item_order': {
         const args = parseArgs(argsJson);
-        if (!args || typeof args.groupId !== 'string' || !Array.isArray(args.itemIds) || !args.itemIds.every((id) => typeof id === 'string'))
+        if (
+          !args ||
+          typeof args.groupId !== 'string' ||
+          !Array.isArray(args.itemIds) ||
+          !args.itemIds.every((id) => typeof id === 'string')
+        )
           return 'Error: invalid arguments.';
         const target = args.groupId ? resolveById(topicGroups, args.groupId) : undefined;
         if (!target) return 'Error: group not found.';
@@ -552,7 +609,8 @@ export const useChecklistStore = create<ChecklistState>((set, get) => {
           if (resolved.some((existing) => existing.id === found.id)) return `Error: duplicate item ID ${id}.`;
           resolved.push(found);
         }
-        if (resolved.length !== groupItems.length) return `Error: expected ${groupItems.length} item ID(s) for this group but got ${resolved.length}.`;
+        if (resolved.length !== groupItems.length)
+          return `Error: expected ${groupItems.length} item ID(s) for this group but got ${resolved.length}.`;
         const reordered = resolved.map((item, index) => ({ ...item, sortOrder: index }));
         await athenaDb.transaction('rw', athenaDb.checklistItems, async () => {
           for (const item of reordered) {
@@ -569,7 +627,8 @@ export const useChecklistStore = create<ChecklistState>((set, get) => {
 
       case 'add_checklist_items': {
         const args = parseArgs(argsJson);
-        if (!args || typeof args.groupId !== 'string' || !isChecklistItemArguments(args.items)) return 'Error: invalid arguments.';
+        if (!args || typeof args.groupId !== 'string' || !isChecklistItemArguments(args.items))
+          return 'Error: invalid arguments.';
         const target = args.groupId ? resolveById(topicGroups, args.groupId) : undefined;
         if (!target) return 'Error: group not found.';
         const createdItems: ChecklistItem[] = [];
@@ -587,19 +646,23 @@ export const useChecklistStore = create<ChecklistState>((set, get) => {
           });
         }
         if (createdItems.length === 0) return 'Error: no valid items provided.';
-        await athenaDb.transaction('rw', [athenaDb.topics, athenaDb.checklistGroups, athenaDb.checklistItems], async () => {
-          await requireTopic(topicId);
-          const persistedGroup = await athenaDb.checklistGroups.get(target.id);
-          if (!persistedGroup || persistedGroup.topicId !== topicId) {
-            throw new DOMException('Checklist group no longer exists', 'AbortError');
-          }
-          const persistedItems = await athenaDb.checklistItems.where('groupId').equals(target.id).toArray();
-          let order = nextSortOrder(persistedItems);
-          for (const item of createdItems) {
-            item.sortOrder = order++;
-          }
-          await athenaDb.checklistItems.bulkAdd(createdItems);
-        });
+        await athenaDb.transaction(
+          'rw',
+          [athenaDb.topics, athenaDb.checklistGroups, athenaDb.checklistItems],
+          async () => {
+            await requireTopic(topicId);
+            const persistedGroup = await athenaDb.checklistGroups.get(target.id);
+            if (!persistedGroup || persistedGroup.topicId !== topicId) {
+              throw new DOMException('Checklist group no longer exists', 'AbortError');
+            }
+            const persistedItems = await athenaDb.checklistItems.where('groupId').equals(target.id).toArray();
+            let order = nextSortOrder(persistedItems);
+            for (const item of createdItems) {
+              item.sortOrder = order++;
+            }
+            await athenaDb.checklistItems.bulkAdd(createdItems);
+          },
+        );
         publishToolChange((state) => ({ items: [...state.items, ...createdItems] }));
         await touchTopic(topicId);
         return `Added ${createdItems.length} item(s) to group [${shortId(target.id)}].`;
@@ -607,7 +670,8 @@ export const useChecklistStore = create<ChecklistState>((set, get) => {
 
       case 'delete_checklist_items': {
         const args = parseArgs(argsJson);
-        if (!args || !Array.isArray(args.itemIds) || !args.itemIds.every((id) => typeof id === 'string')) return 'Error: invalid arguments.';
+        if (!args || !Array.isArray(args.itemIds) || !args.itemIds.every((id) => typeof id === 'string'))
+          return 'Error: invalid arguments.';
         const resolved: ChecklistItem[] = [];
         for (const id of args.itemIds) {
           const found = resolveById(topicItems, id);
@@ -732,7 +796,13 @@ export const useChecklistStore = create<ChecklistState>((set, get) => {
           requireUpdated(await athenaDb.topics.update(topicId, { activeChecklistTabId: tab.id }), 'Topic');
         });
         if (get().activeTopicId === topicId) {
-          set((state) => ({ tabs: sortTabs([...state.tabs, tab]), activeTabId: tab.id, groups: [], items: [], history: [] }));
+          set((state) => ({
+            tabs: sortTabs([...state.tabs, tab]),
+            activeTabId: tab.id,
+            groups: [],
+            items: [],
+            history: [],
+          }));
         }
         await touchTopic(topicId);
         return tab;
@@ -779,14 +849,23 @@ export const useChecklistStore = create<ChecklistState>((set, get) => {
       try {
         await athenaDb.transaction(
           'rw',
-          [athenaDb.topics, athenaDb.checklistTabs, athenaDb.checklistGroups, athenaDb.checklistItems, athenaDb.checklistHistory],
+          [
+            athenaDb.topics,
+            athenaDb.checklistTabs,
+            athenaDb.checklistGroups,
+            athenaDb.checklistItems,
+            athenaDb.checklistHistory,
+          ],
           async () => {
             const groupIds = await athenaDb.checklistGroups.where('tabId').equals(tabId).primaryKeys();
             if (groupIds.length > 0) await athenaDb.checklistItems.where('groupId').anyOf(groupIds).delete();
             await athenaDb.checklistGroups.where('tabId').equals(tabId).delete();
             await athenaDb.checklistHistory.where('tabId').equals(tabId).delete();
             await athenaDb.checklistTabs.delete(tabId);
-            requireUpdated(await athenaDb.topics.update(activeTopicId, { activeChecklistTabId: nextActiveTabId }), 'Topic');
+            requireUpdated(
+              await athenaDb.topics.update(activeTopicId, { activeChecklistTabId: nextActiveTabId }),
+              'Topic',
+            );
           },
         );
         if (get().activeTopicId === activeTopicId) {
@@ -941,7 +1020,12 @@ export const useChecklistStore = create<ChecklistState>((set, get) => {
       }
     },
 
-    addItem: async (groupId: string, content: string, details?: string, createdBy: 'user' | 'assistant' = 'user'): Promise<ChecklistItem | null> => {
+    addItem: async (
+      groupId: string,
+      content: string,
+      details?: string,
+      createdBy: 'user' | 'assistant' = 'user',
+    ): Promise<ChecklistItem | null> => {
       if (get().editing) return null;
       const trimmed = content.trim();
       if (!trimmed) return null;
@@ -958,16 +1042,20 @@ export const useChecklistStore = create<ChecklistState>((set, get) => {
         };
         let ownerTopicId: string | null = null;
         let ownerTabId: string | null = null;
-        await athenaDb.transaction('rw', [athenaDb.topics, athenaDb.checklistGroups, athenaDb.checklistItems], async () => {
-          const group = await athenaDb.checklistGroups.get(groupId);
-          if (!group) throw new DOMException('Checklist group no longer exists', 'AbortError');
-          await requireTopic(group.topicId);
-          ownerTopicId = group.topicId;
-          ownerTabId = group.tabId ?? null;
-          const persistedItems = await athenaDb.checklistItems.where('groupId').equals(groupId).toArray();
-          item.sortOrder = nextSortOrder(persistedItems);
-          await athenaDb.checklistItems.add(item);
-        });
+        await athenaDb.transaction(
+          'rw',
+          [athenaDb.topics, athenaDb.checklistGroups, athenaDb.checklistItems],
+          async () => {
+            const group = await athenaDb.checklistGroups.get(groupId);
+            if (!group) throw new DOMException('Checklist group no longer exists', 'AbortError');
+            await requireTopic(group.topicId);
+            ownerTopicId = group.topicId;
+            ownerTabId = group.tabId ?? null;
+            const persistedItems = await athenaDb.checklistItems.where('groupId').equals(groupId).toArray();
+            item.sortOrder = nextSortOrder(persistedItems);
+            await athenaDb.checklistItems.add(item);
+          },
+        );
         if (get().activeTopicId === ownerTopicId && get().activeTabId === ownerTabId) {
           set((state) => ({ items: [...state.items, item] }));
         }
@@ -1030,7 +1118,9 @@ export const useChecklistStore = create<ChecklistState>((set, get) => {
         if (itemIntentVersions.get(itemId) === intentVersion) {
           set((state) => ({
             items: state.items.map((item) =>
-              item.id === itemId && item.checked === persistedDesiredChecked ? { ...item, checked: persistedPreviousChecked } : item,
+              item.id === itemId && item.checked === persistedDesiredChecked
+                ? { ...item, checked: persistedPreviousChecked }
+                : item,
             ),
           }));
         }
@@ -1106,17 +1196,20 @@ export const useChecklistStore = create<ChecklistState>((set, get) => {
         if (get().activeTopicId !== topicId || get().activeTabId !== tabId) return;
         const existingGroups = await athenaDb.checklistGroups.where('tabId').equals(tabId).toArray();
         if (existingGroups.length > 0) return;
-        const result = await trackOperationFailure({ topicId, operationType: 'checklist_generate', model }, askLlm(
-          model,
-          0.7,
-          [
-            { role: 'system', content: CHECKLIST_GENERATION_PROMPT },
-            { role: 'user', content: trimmed },
-          ],
-          undefined,
-          undefined,
-          { includeCustomInstructions: false },
-        ));
+        const result = await trackOperationFailure(
+          { topicId, operationType: 'checklist_generate', model },
+          askLlm(
+            model,
+            0.7,
+            [
+              { role: 'system', content: CHECKLIST_GENERATION_PROMPT },
+              { role: 'user', content: trimmed },
+            ],
+            undefined,
+            undefined,
+            { includeCustomInstructions: false },
+          ),
+        );
 
         await recordOperationUsage(
           topicId,
@@ -1187,24 +1280,33 @@ export const useChecklistStore = create<ChecklistState>((set, get) => {
           });
         });
 
-        await athenaDb.transaction('rw', [athenaDb.topics, athenaDb.checklistTabs, athenaDb.checklistGroups, athenaDb.checklistItems], async () => {
-          await requireTopic(topicId);
-          const persistedTab = await athenaDb.checklistTabs.get(tabId);
-          if (!persistedTab || persistedTab.topicId !== topicId) throw new DOMException('Checklist tab no longer exists', 'AbortError');
-          const persistedGroups = await athenaDb.checklistGroups.where('tabId').equals(tabId).toArray();
-          if (persistedGroups.length > 0) {
-            throw new DOMException('Checklist is no longer empty', 'AbortError');
-          }
-          if (groups.length > 0) await athenaDb.checklistGroups.bulkAdd(groups);
-          if (items.length > 0) await athenaDb.checklistItems.bulkAdd(items);
-        });
+        await athenaDb.transaction(
+          'rw',
+          [athenaDb.topics, athenaDb.checklistTabs, athenaDb.checklistGroups, athenaDb.checklistItems],
+          async () => {
+            await requireTopic(topicId);
+            const persistedTab = await athenaDb.checklistTabs.get(tabId);
+            if (!persistedTab || persistedTab.topicId !== topicId)
+              throw new DOMException('Checklist tab no longer exists', 'AbortError');
+            const persistedGroups = await athenaDb.checklistGroups.where('tabId').equals(tabId).toArray();
+            if (persistedGroups.length > 0) {
+              throw new DOMException('Checklist is no longer empty', 'AbortError');
+            }
+            if (groups.length > 0) await athenaDb.checklistGroups.bulkAdd(groups);
+            if (items.length > 0) await athenaDb.checklistItems.bulkAdd(items);
+          },
+        );
 
         set({ groups: sortGroups(groups), items: sortItems(items) });
         await touchTopic(topicId);
 
         // Record the generation prompt and its result in the instruction history.
         await addHistoryEntry(topicId, 'user', trimmed);
-        await addHistoryEntry(topicId, 'assistant', `Created a checklist with ${groups.length} section(s) and ${items.length} task(s).`);
+        await addHistoryEntry(
+          topicId,
+          'assistant',
+          `Created a checklist with ${groups.length} section(s) and ${items.length} task(s).`,
+        );
 
         // Name the topic if it still has the default name (e.g. "New Checklist")
         void useTopicStore.getState().generateTopicName(topicId, trimmed);
@@ -1223,7 +1325,10 @@ export const useChecklistStore = create<ChecklistState>((set, get) => {
 
       const model: ChatModel = useChatStore.getState().selectedModel;
       if (!model.supportsTools) {
-        notifyError('Model does not support checklist editing', new Error('Select a model with tool support to edit checklists.'));
+        notifyError(
+          'Model does not support checklist editing',
+          new Error('Select a model with tool support to edit checklists.'),
+        );
         return;
       }
 
@@ -1276,55 +1381,61 @@ export const useChecklistStore = create<ChecklistState>((set, get) => {
           { role: 'user', content: trimmed },
         ];
 
-        const result = await trackOperationFailure({ topicId, operationType: 'checklist_edit', model }, orchestrateLlmLoop(
-          model,
-          0.2,
-          messages,
-          (token: string): void => {
-            if (ownsEdit()) set((state) => ({ streamingContent: state.streamingContent + token }));
-          },
-          undefined,
-          undefined,
-          async (toolName: string, argsJson: string, iteration?: number): Promise<string> => {
-            let toolResult: string;
-            const isStructural = STRUCTURAL_CHECKLIST_TOOLS.has(toolName);
-            if (isStructural && iteration !== undefined && structuralMutationIteration === iteration) {
-              toolResult = 'Error: only one structural checklist change is allowed per tool round; retry after reviewing the refreshed checklist.';
-            } else {
-              try {
-                toolResult = await executeChecklistTool(toolName, argsJson, topicId);
-              } catch (err) {
-                unresolvedToolErrors.set(toolName, err instanceof Error ? err.message : String(err));
-                throw err;
+        const result = await trackOperationFailure(
+          { topicId, operationType: 'checklist_edit', model },
+          orchestrateLlmLoop(
+            model,
+            0.2,
+            messages,
+            (token: string): void => {
+              if (ownsEdit()) set((state) => ({ streamingContent: state.streamingContent + token }));
+            },
+            undefined,
+            undefined,
+            async (toolName: string, argsJson: string, iteration?: number): Promise<string> => {
+              let toolResult: string;
+              const isStructural = STRUCTURAL_CHECKLIST_TOOLS.has(toolName);
+              if (isStructural && iteration !== undefined && structuralMutationIteration === iteration) {
+                toolResult =
+                  'Error: only one structural checklist change is allowed per tool round; retry after reviewing the refreshed checklist.';
+              } else {
+                try {
+                  toolResult = await executeChecklistTool(toolName, argsJson, topicId);
+                } catch (err) {
+                  unresolvedToolErrors.set(toolName, err instanceof Error ? err.message : String(err));
+                  throw err;
+                }
+                if (isStructural && iteration !== undefined && !toolResult.startsWith('Error:')) {
+                  structuralMutationIteration = iteration;
+                }
               }
-              if (isStructural && iteration !== undefined && !toolResult.startsWith('Error:')) {
-                structuralMutationIteration = iteration;
+              if (toolResult.startsWith('Error:')) {
+                unresolvedToolErrors.set(toolName, toolResult.slice('Error:'.length).trim());
+              } else {
+                completedToolMutations++;
+                unresolvedToolErrors.delete(toolName);
               }
-            }
-            if (toolResult.startsWith('Error:')) {
-              unresolvedToolErrors.set(toolName, toolResult.slice('Error:'.length).trim());
-            } else {
-              completedToolMutations++;
-              unresolvedToolErrors.delete(toolName);
-            }
-            const currentGroups = get().groups.filter((group) => group.topicId === topicId);
-            const currentGroupIds = new Set(currentGroups.map((group) => group.id));
-            const currentItems = get().items.filter((item) => currentGroupIds.has(item.groupId));
-            const status = toolResult.startsWith('Error:') ? toolResult : `Success: ${toolResult}`;
-            return `${status}\nCURRENT CHECKLIST JSON after this tool call:\n${serializeChecklistToolState(currentGroups, currentItems)}`;
-          },
-          (log: string): void => {
-            if (ownsEdit()) set((state) => ({ toolLog: state.toolLog + log }));
-          },
-          CHECKLIST_TOOLS,
-          editController.signal,
-          { includeCustomInstructions: false, toolChoice: 'required', disableThinking: true },
-          false,
-        ));
+              const currentGroups = get().groups.filter((group) => group.topicId === topicId);
+              const currentGroupIds = new Set(currentGroups.map((group) => group.id));
+              const currentItems = get().items.filter((item) => currentGroupIds.has(item.groupId));
+              const status = toolResult.startsWith('Error:') ? toolResult : `Success: ${toolResult}`;
+              return `${status}\nCURRENT CHECKLIST JSON after this tool call:\n${serializeChecklistToolState(currentGroups, currentItems)}`;
+            },
+            (log: string): void => {
+              if (ownsEdit()) set((state) => ({ toolLog: state.toolLog + log }));
+            },
+            CHECKLIST_TOOLS,
+            editController.signal,
+            { includeCustomInstructions: false, toolChoice: 'required', disableThinking: true },
+            false,
+          ),
+        );
 
         throwIfEditAborted();
         if (unresolvedToolErrors.size > 0) {
-          useNotificationStore.getState().addNotification('Some checklist changes failed', formatToolErrors(unresolvedToolErrors), 'warning');
+          useNotificationStore
+            .getState()
+            .addNotification('Some checklist changes failed', formatToolErrors(unresolvedToolErrors), 'warning');
         }
 
         await recordOperationUsage(

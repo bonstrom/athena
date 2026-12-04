@@ -77,7 +77,9 @@ export async function generateMusic(prompt: string, signal?: AbortSignal): Promi
   // IndexedDB entries above ~15 MB can cause storage quota errors in some browsers.
   const MAX_AUDIO_BYTES = 10 * 1024 * 1024;
   if (audioBlob.size > MAX_AUDIO_BYTES) {
-    throw new Error(`Generated audio file is too large (${(audioBlob.size / 1024 / 1024).toFixed(1)} MB). Maximum allowed is 10 MB.`);
+    throw new Error(
+      `Generated audio file is too large (${(audioBlob.size / 1024 / 1024).toFixed(1)} MB). Maximum allowed is 10 MB.`,
+    );
   }
 
   const base64Data = await new Promise<string>((resolve, reject) => {

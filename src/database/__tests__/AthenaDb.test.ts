@@ -141,7 +141,9 @@ describe('AthenaDb migrations', () => {
     ];
 
     const v2Transaction = {
-      table: (tableName: string): { toCollection: () => { modify: (mutator: (row: unknown) => void) => Promise<void> } } => ({
+      table: (
+        tableName: string,
+      ): { toCollection: () => { modify: (mutator: (row: unknown) => void) => Promise<void> } } => ({
         toCollection: () => ({
           modify: (mutator: (row: unknown) => void): Promise<void> => {
             if (tableName === 'topics') {

@@ -85,16 +85,19 @@ describe('AuthStore', () => {
     expect(loadAuthStore().getState().fontId).toBe('system');
   });
 
-  it.each<FontId>(['inter', 'lora', 'nunito', 'comic-neue', 'ibm-plex-mono'])('persists %s across reloads and clears it on logout', (fontId) => {
-    const store = loadAuthStore();
-    store.getState().setFontId(fontId);
-    expect(store.getState().fontId).toBe(fontId);
-    expect(localStorage.getItem('fontId')).toBe(fontId);
-    expect(loadAuthStore().getState().fontId).toBe(fontId);
-    store.getState().clearAuth();
-    expect(store.getState().fontId).toBe('system');
-    expect(localStorage.getItem('fontId')).toBeNull();
-  });
+  it.each<FontId>(['inter', 'lora', 'nunito', 'comic-neue', 'ibm-plex-mono'])(
+    'persists %s across reloads and clears it on logout',
+    (fontId) => {
+      const store = loadAuthStore();
+      store.getState().setFontId(fontId);
+      expect(store.getState().fontId).toBe(fontId);
+      expect(localStorage.getItem('fontId')).toBe(fontId);
+      expect(loadAuthStore().getState().fontId).toBe(fontId);
+      store.getState().clearAuth();
+      expect(store.getState().fontId).toBe('system');
+      expect(localStorage.getItem('fontId')).toBeNull();
+    },
+  );
 
   it('defaults celebrations on and persists the opt-out across store reloads', () => {
     const store = loadAuthStore();

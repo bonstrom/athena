@@ -42,9 +42,10 @@ export const GlobalErrorSnackbar = (): JSX.Element => {
       autoHideDuration={autoHideDuration}
       onClose={handleClose}
       anchorOrigin={{ vertical: 'top', horizontal: 'center' }}
-      TransitionProps={{ onExited: handleExited }}
-    >
-      <Alert severity={displayed?.severity ?? 'error'} onClose={handleClose}>
+      TransitionProps={{ onExited: handleExited }}>
+      <Alert
+        severity={displayed?.severity ?? 'error'}
+        onClose={handleClose}>
         {displayed?.title && <AlertTitle>{displayed.title}</AlertTitle>}
         {displayed?.message}
       </Alert>

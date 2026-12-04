@@ -3,20 +3,43 @@ import { MAX_OPS_PER_BATCH, parseOps } from '../parse';
 describe('parseOps', () => {
   it('parses every supported operation', () => {
     const { ops, errors } = parseOps([
-      { type: 'set_pixels', points: [[1, 2], [3, 4]], color: 5 },
+      {
+        type: 'set_pixels',
+        points: [
+          [1, 2],
+          [3, 4],
+        ],
+        color: 5,
+      },
       { type: 'fill_rect', x: 0, y: 0, width: 2, height: 2, color: 1 },
       { type: 'line', x0: 0, y0: 0, x1: 3, y1: 3, color: 2 },
       { type: 'flood_fill', x: 1, y: 1, color: 3 },
       { type: 'replace_color', from: 1, to: 2 },
       { type: 'stamp', x: 0, y: 0, mode: 'overlay', rows: ['..1', '.11'] },
-      { type: 'stamp', x: 0, y: 0, mode: 'replace', rows: [[0, 1], [2, 3]] },
+      {
+        type: 'stamp',
+        x: 0,
+        y: 0,
+        mode: 'replace',
+        rows: [
+          [0, 1],
+          [2, 3],
+        ],
+      },
       { type: 'clear_rect', x: 0, y: 0, width: 1, height: 1 },
       { type: 'flip', axis: 'vertical' },
       { type: 'shift', dx: -1, dy: 2 },
     ]);
     expect(errors).toEqual([]);
     expect(ops).toHaveLength(10);
-    expect(ops[0]).toEqual({ type: 'set_pixels', points: [[1, 2], [3, 4]], color: 5 });
+    expect(ops[0]).toEqual({
+      type: 'set_pixels',
+      points: [
+        [1, 2],
+        [3, 4],
+      ],
+      color: 5,
+    });
     expect(ops[8]).toEqual({ type: 'flip', axis: 'vertical' });
   });
 

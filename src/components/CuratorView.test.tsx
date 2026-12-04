@@ -8,14 +8,29 @@ const mockModel = createUserChatModel();
 const mockChatState = { sending: false, sendMessageStream: jest.fn() };
 const mockTopicState = { renameTopic: jest.fn(), updateTopicTimestamp: jest.fn() };
 const mockCycle: LearningCycle = {
-  id: 'course-1', topicId: 'topic-1', topicName: 'A course', hook: '', weekStart: '2026-01-01',
-  phase: 'active', priorKnowledgeLevel: 'advanced',
+  id: 'course-1',
+  topicId: 'topic-1',
+  topicName: 'A course',
+  hook: '',
+  weekStart: '2026-01-01',
+  phase: 'active',
+  priorKnowledgeLevel: 'advanced',
 };
 const mockParts: LearningDay[] = [1, 2].map((dayNumber) => ({
-  id: `part-${dayNumber}`, cycleId: mockCycle.id, dayNumber, subTopic: `Part ${dayNumber}`,
-  hook: '', opener: '', summary: dayNumber === 1 ? 'Existing course material.' : '', links: [],
-  bridge: '', keyTakeaway: '', hookArchetype: 'everyday', estimatedReadingMinutes: 1,
-  reflectionQuestions: [], isCompleted: false,
+  id: `part-${dayNumber}`,
+  cycleId: mockCycle.id,
+  dayNumber,
+  subTopic: `Part ${dayNumber}`,
+  hook: '',
+  opener: '',
+  summary: dayNumber === 1 ? 'Existing course material.' : '',
+  links: [],
+  bridge: '',
+  keyTakeaway: '',
+  hookArchetype: 'everyday',
+  estimatedReadingMinutes: 1,
+  reflectionQuestions: [],
+  isCompleted: false,
 }));
 const mockSaveCourseParts = jest.fn().mockResolvedValue(undefined);
 const mockAddOperationUsage = jest.fn<Promise<string>, [unknown]>().mockResolvedValue('operation-1');
@@ -57,7 +72,8 @@ jest.mock('../database/AthenaDb', () => ({
 jest.mock('../services/analyticsRollupService', () => ({ idleDeferredRollup: jest.fn() }));
 jest.mock('../services/llmService', () => ({ askLlmStream: jest.fn() }));
 jest.mock('./ModelSelector', () => ({
-  __esModule: true, default: (): null => null,
+  __esModule: true,
+  default: (): null => null,
   getDefaultModel: (): typeof mockModel => mockModel,
   getQuestionGenModel: (): typeof mockModel => mockModel,
   calculateCostUSD: jest.fn((): number => 0),
@@ -78,7 +94,10 @@ describe('Curator part generation', () => {
     mockSaveCourseParts.mockResolvedValue(undefined);
     jest.mocked(askLlmStream).mockResolvedValue({
       content: JSON.stringify({ title: 'Part 2', body: 'New course material.', keyTakeaway: '**The answer.**' }),
-      rawContent: '', promptTokens: 1, completionTokens: 1, searchCount: 0,
+      rawContent: '',
+      promptTokens: 1,
+      completionTokens: 1,
+      searchCount: 0,
     });
   });
 
@@ -86,17 +105,28 @@ describe('Curator part generation', () => {
     'passes the saved knowledge level (%s) when generating the next part',
     async (level) => {
       mockCycle.priorKnowledgeLevel = level;
-      renderWithTheme(<CuratorView topic={createTopic({ id: 'topic-1', mode: 'curator' })} messages={[]} />);
+      renderWithTheme(
+        <CuratorView
+          topic={createTopic({ id: 'topic-1', mode: 'curator' })}
+          messages={[]}
+        />,
+      );
 
       fireEvent.click(screen.getByText('Continue to Part 2'));
 
       await waitFor(() => expect(mockSaveCourseParts).toHaveBeenCalled());
-      expect(mockAddOperationUsage).toHaveBeenCalledWith(expect.objectContaining({
-        topicId: 'topic-1', operationType: 'curator_course', failed: false,
-      }));
+      expect(mockAddOperationUsage).toHaveBeenCalledWith(
+        expect.objectContaining({
+          topicId: 'topic-1',
+          operationType: 'curator_course',
+          failed: false,
+        }),
+      );
       const messages = jest.mocked(askLlmStream).mock.calls[0][2];
       const userMessage = messages.find((message) => message.role === 'user');
-      expect(userMessage?.content).toEqual(expect.stringContaining(`Learner's prior knowledge: ${level ?? 'intermediate'}`));
+      expect(userMessage?.content).toEqual(
+        expect.stringContaining(`Learner's prior knowledge: ${level ?? 'intermediate'}`),
+      );
     },
   );
 });

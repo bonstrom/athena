@@ -120,9 +120,22 @@ describe('applyOps - drawing primitives', () => {
   });
 
   it('skips points outside a clip', () => {
-    const next = applyOk(makeDoc(), [{ type: 'set_pixels', points: [[0, 0], [1, 1]], color: 1 }], {
-      clip: { x: 1, y: 1, width: 2, height: 2 },
-    });
+    const next = applyOk(
+      makeDoc(),
+      [
+        {
+          type: 'set_pixels',
+          points: [
+            [0, 0],
+            [1, 1],
+          ],
+          color: 1,
+        },
+      ],
+      {
+        clip: { x: 1, y: 1, width: 2, height: 2 },
+      },
+    );
     expect(at(next, 0, 0)).toBe(TRANSPARENT);
     expect(at(next, 1, 1)).toBe(1);
   });
@@ -167,9 +180,7 @@ describe('applyOps - flood fill', () => {
 
 describe('applyOps - stamps', () => {
   it('replace mode lets transparent cells erase', () => {
-    const next = applyOk(filledDocument(2), [
-      { type: 'stamp', x: 0, y: 0, rows: ['00', '.1'], mode: 'replace' },
-    ]);
+    const next = applyOk(filledDocument(2), [{ type: 'stamp', x: 0, y: 0, rows: ['00', '.1'], mode: 'replace' }]);
     expect(at(next, 0, 0)).toBe(0);
     expect(at(next, 1, 0)).toBe(0);
     expect(at(next, 0, 1)).toBe(TRANSPARENT);
@@ -178,16 +189,23 @@ describe('applyOps - stamps', () => {
   });
 
   it('overlay mode leaves transparent cells untouched', () => {
-    const next = applyOk(filledDocument(2), [
-      { type: 'stamp', x: 0, y: 0, rows: ['00', '.1'], mode: 'overlay' },
-    ]);
+    const next = applyOk(filledDocument(2), [{ type: 'stamp', x: 0, y: 0, rows: ['00', '.1'], mode: 'overlay' }]);
     expect(at(next, 0, 1)).toBe(2);
     expect(at(next, 1, 1)).toBe(1);
   });
 
   it('accepts numeric rows smaller than the palette', () => {
     const next = applyOk(filledDocument(2), [
-      { type: 'stamp', x: 2, y: 2, rows: [[3, 3], [3, 3]], mode: 'replace' },
+      {
+        type: 'stamp',
+        x: 2,
+        y: 2,
+        rows: [
+          [3, 3],
+          [3, 3],
+        ],
+        mode: 'replace',
+      },
     ]);
     expect(at(next, 3, 3)).toBe(3);
   });
@@ -223,9 +241,7 @@ describe('applyOps - stamps', () => {
   });
 
   it('rejects a stamp that would run off the canvas', () => {
-    const result = applyOps(filledDocument(2), [
-      { type: 'stamp', x: 3, y: 3, rows: ['00', '00'], mode: 'replace' },
-    ]);
+    const result = applyOps(filledDocument(2), [{ type: 'stamp', x: 3, y: 3, rows: ['00', '00'], mode: 'replace' }]);
     expect(result.ok).toBe(false);
     expect(result.errors[0].message).toContain('outside');
   });

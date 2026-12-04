@@ -1,7 +1,9 @@
 import React from 'react';
 import { act, render, screen, waitFor, fireEvent } from '@testing-library/react';
 
-const mockMermaidRender = jest.fn<Promise<{ svg: string }>, [string, string]>().mockResolvedValue({ svg: '<svg></svg>' });
+const mockMermaidRender = jest
+  .fn<Promise<{ svg: string }>, [string, string]>()
+  .mockResolvedValue({ svg: '<svg></svg>' });
 const mockMermaidInitialize = jest.fn();
 
 jest.mock('mermaid', () => {
@@ -38,15 +40,19 @@ jest.mock('react-markdown', () => ({
             const link = /^\[([^\]]+)\]\(([^)]+)\)$/.exec(segment);
             if (link) {
               const Anchor = components?.a ?? 'a';
-              return <Anchor key={`link-${String(index)}`} href={link[2]}>{link[1]}</Anchor>;
+              return (
+                <Anchor
+                  key={`link-${String(index)}`}
+                  href={link[2]}>
+                  {link[1]}
+                </Anchor>
+              );
             }
             return <span key={`text-${String(index)}`}>{segment}</span>;
           }
 
           const language = match[1];
-          const codeElement = (
-            <code className={language ? `language-${language}` : undefined}>{match[2]}</code>
-          );
+          const codeElement = <code className={language ? `language-${language}` : undefined}>{match[2]}</code>;
           return <span key={`code-${String(index)}`}>{preRenderer({ children: codeElement })}</span>;
         })}
       </div>
@@ -63,8 +69,11 @@ jest.mock('../store/AuthStore', () => ({
   }),
 }));
 
-const { default: MarkdownWithCode, MarkdownAnchor, externalLinkProps } =
-  jest.requireActual<typeof import('./MarkdownWithCode')>('./MarkdownWithCode');
+const {
+  default: MarkdownWithCode,
+  MarkdownAnchor,
+  externalLinkProps,
+} = jest.requireActual<typeof import('./MarkdownWithCode')>('./MarkdownWithCode');
 
 describe('MarkdownWithCode', () => {
   beforeEach(() => {
@@ -73,12 +82,12 @@ describe('MarkdownWithCode', () => {
         writeText: jest.fn(() => Promise.resolve()),
       },
     });
-    jest.requireMock<{ useAuthStore: jest.Mock }>('../store/AuthStore').useAuthStore.mockImplementation(
-      (selector?: (state: { themeMode: string }) => string) => {
+    jest
+      .requireMock<{ useAuthStore: jest.Mock }>('../store/AuthStore')
+      .useAuthStore.mockImplementation((selector?: (state: { themeMode: string }) => string) => {
         const state = { themeMode: 'dark' as const };
         return selector ? selector(state) : state;
-      },
-    );
+      });
     mockMermaidRender.mockResolvedValue({ svg: '<svg></svg>' });
     mockMermaidInitialize.mockClear();
     mockMermaidRender.mockClear();
@@ -176,8 +185,7 @@ describe('MarkdownWithCode — mermaid', () => {
 
   it('preserves mermaid HTML labels inside foreignObject while sanitizing', async () => {
     mockMermaidRender.mockResolvedValue({
-      svg:
-        '<svg data-testid="mermaid-svg"><foreignObject><div><span class="nodeLabel">Node A</span><img src="x" onerror="alert(1)"/></div></foreignObject></svg>',
+      svg: '<svg data-testid="mermaid-svg"><foreignObject><div><span class="nodeLabel">Node A</span><img src="x" onerror="alert(1)"/></div></foreignObject></svg>',
     });
 
     const { container } = render(<MarkdownWithCode>{'```mermaid\ngraph TD\n    A --> B\n```'}</MarkdownWithCode>);
@@ -194,7 +202,9 @@ describe('MarkdownWithCode — mermaid', () => {
     mockMermaidRender.mockResolvedValue({
       svg: '<svg data-testid="external-mermaid"><foreignObject><img src="https://render-review.invalid/mermaid.png"/></foreignObject></svg>',
     });
-    const { container } = render(<MarkdownWithCode>{'```mermaid\nflowchart TD\n A["external image"]\n```'}</MarkdownWithCode>);
+    const { container } = render(
+      <MarkdownWithCode>{'```mermaid\nflowchart TD\n A["external image"]\n```'}</MarkdownWithCode>,
+    );
 
     expect(await screen.findByTestId('external-mermaid')).toBeInTheDocument();
     expect(container.innerHTML).not.toContain('https://render-review.invalid/');
@@ -215,7 +225,7 @@ describe('MarkdownWithCode — mermaid', () => {
     render(
       <MarkdownWithCode>
         {
-          '```mermaid\nflowchart TD\n A["<input type=\'image\' src=\'https:&sol;&sol;render-review.invalid/tracker.png\'>"]\n```'
+          "```mermaid\nflowchart TD\n A[\"<input type='image' src='https:&sol;&sol;render-review.invalid/tracker.png'>\"]\n```"
         }
       </MarkdownWithCode>,
     );
@@ -280,7 +290,9 @@ describe('MarkdownWithCode — mermaid', () => {
     const oldRender = new Promise<{ svg: string }>((resolve) => {
       resolveOld = resolve;
     });
-    mockMermaidRender.mockReturnValueOnce(oldRender).mockResolvedValueOnce({ svg: '<svg data-testid="current-diagram"></svg>' });
+    mockMermaidRender
+      .mockReturnValueOnce(oldRender)
+      .mockResolvedValueOnce({ svg: '<svg data-testid="current-diagram"></svg>' });
     const { rerender } = render(<MarkdownWithCode>{'```mermaid\nflowchart TD\n A --> B\n```'}</MarkdownWithCode>);
     await waitFor(() => {
       expect(mockMermaidRender).toHaveBeenCalledTimes(1);
@@ -427,7 +439,9 @@ Some text after.`;
 
   it('sanitizes SVG content to strip onload event handlers', async () => {
     const { container } = render(
-      <MarkdownWithCode>{'```svg\n<svg onload="alert(1)"><circle cx="50" cy="50" r="40" fill="red"/></svg>\n```'}</MarkdownWithCode>,
+      <MarkdownWithCode>
+        {'```svg\n<svg onload="alert(1)"><circle cx="50" cy="50" r="40" fill="red"/></svg>\n```'}
+      </MarkdownWithCode>,
     );
 
     await waitFor(() => {
@@ -441,7 +455,9 @@ Some text after.`;
 
   it('REN-01 does not insert document-wide CSS from an untrusted SVG fence', (): void => {
     const { container } = render(
-      <MarkdownWithCode>{'```svg\n<svg><style>body { display: none; }</style><rect width="10" height="10"/></svg>\n```'}</MarkdownWithCode>,
+      <MarkdownWithCode>
+        {'```svg\n<svg><style>body { display: none; }</style><rect width="10" height="10"/></svg>\n```'}
+      </MarkdownWithCode>,
     );
 
     expect(container.querySelector('svg style')?.textContent ?? '').not.toContain('body');
@@ -449,11 +465,23 @@ Some text after.`;
 
   it.each([
     ['SVG image', '<svg data-testid="resource-svg"><image href="https://render-review.invalid/pixel.svg"/></svg>'],
-    ['HTML image in foreignObject', '<svg data-testid="resource-svg"><foreignObject><img src="https://render-review.invalid/pixel.png"/></foreignObject></svg>'],
-    ['srcset image', '<svg data-testid="resource-svg"><foreignObject><img srcset="https://render-review.invalid/tracker.png 1x"/></foreignObject></svg>'],
-    ['image input', '<svg data-testid="resource-svg"><foreignObject><input type="image" src="https://render-review.invalid/input.png"/></foreignObject></svg>'],
+    [
+      'HTML image in foreignObject',
+      '<svg data-testid="resource-svg"><foreignObject><img src="https://render-review.invalid/pixel.png"/></foreignObject></svg>',
+    ],
+    [
+      'srcset image',
+      '<svg data-testid="resource-svg"><foreignObject><img srcset="https://render-review.invalid/tracker.png 1x"/></foreignObject></svg>',
+    ],
+    [
+      'image input',
+      '<svg data-testid="resource-svg"><foreignObject><input type="image" src="https://render-review.invalid/input.png"/></foreignObject></svg>',
+    ],
     ['feImage', '<svg data-testid="resource-svg"><feImage href="https://render-review.invalid/feimage.png"/></svg>'],
-    ['CSS import', '<svg data-testid="resource-svg"><style>@import url("https://render-review.invalid/style.css");</style></svg>'],
+    [
+      'CSS import',
+      '<svg data-testid="resource-svg"><style>@import url("https://render-review.invalid/style.css");</style></svg>',
+    ],
   ])('REN-02 blocks an unapproved external resource in %s', (_kind: string, svg: string): void => {
     const { container } = render(<MarkdownWithCode>{'```svg\n' + svg + '\n```'}</MarkdownWithCode>);
 
@@ -474,7 +502,11 @@ Some text after.`;
 
   it('REN-control strips JavaScript SVG links and SMIL href retargeting', (): void => {
     const { container } = render(
-      <MarkdownWithCode>{'```svg\n<svg><a href="javascript:alert(1)"><text>open</text><animate attributeName="href" values="javascript:alert(1)"/></a></svg>\n```'}</MarkdownWithCode>,
+      <MarkdownWithCode>
+        {
+          '```svg\n<svg><a href="javascript:alert(1)"><text>open</text><animate attributeName="href" values="javascript:alert(1)"/></a></svg>\n```'
+        }
+      </MarkdownWithCode>,
     );
 
     expect(container.querySelector('svg a')?.getAttribute('href')).toBeNull();
@@ -563,7 +595,9 @@ Some text after.`;
 
     it('does not forward the react-markdown node prop to the DOM', (): void => {
       const { container } = render(
-        <MarkdownAnchor href="https://example.com" {...({ node: { type: 'element' } })}>
+        <MarkdownAnchor
+          href="https://example.com"
+          {...{ node: { type: 'element' } }}>
           external
         </MarkdownAnchor>,
       );

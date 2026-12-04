@@ -38,21 +38,34 @@ const ProviderCard: React.FC<ProviderCardProps> = ({ provider, balanceLabel }) =
     <Box
       component="section"
       aria-labelledby={`provider-heading-${provider.id}`}
-      sx={{ py: 3, borderBottom: '1px solid', borderColor: 'divider', minWidth: 0 }}
-    >
+      sx={{ py: 3, borderBottom: '1px solid', borderColor: 'divider', minWidth: 0 }}>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap', mb: 2 }}>
-        <Typography id={`provider-heading-${provider.id}`} variant="h6" component="h3">
+        <Typography
+          id={`provider-heading-${provider.id}`}
+          variant="h6"
+          component="h3">
           {provider.name}
         </Typography>
-        <Chip label={savedKey ? 'Key set' : 'No key'} color={savedKey ? 'success' : 'default'} size="small" variant="outlined" />
+        <Chip
+          label={savedKey ? 'Key set' : 'No key'}
+          color={savedKey ? 'success' : 'default'}
+          size="small"
+          variant="outlined"
+        />
         {balanceLabel && (
-          <Typography variant="caption" color="success.main" sx={{ ml: { sm: 'auto' } }}>
+          <Typography
+            variant="caption"
+            color="success.main"
+            sx={{ ml: { sm: 'auto' } }}>
             Balance: {balanceLabel}
           </Typography>
         )}
       </Box>
 
-      <Box component="form" onSubmit={handleSave} sx={{ mb: 2 }}>
+      <Box
+        component="form"
+        onSubmit={handleSave}
+        sx={{ mb: 2 }}>
         <TextField
           label="API key"
           type="password"
@@ -68,14 +81,22 @@ const ProviderCard: React.FC<ProviderCardProps> = ({ provider, balanceLabel }) =
               <InputAdornment position="end">
                 <Tooltip title="Save API key">
                   <span>
-                    <IconButton type="submit" size="small" aria-label={`Save ${provider.name} API key`} disabled={apiKeyInput.trim() === savedKey}>
+                    <IconButton
+                      type="submit"
+                      size="small"
+                      aria-label={`Save ${provider.name} API key`}
+                      disabled={apiKeyInput.trim() === savedKey}>
                       <SaveOutlinedIcon fontSize="small" />
                     </IconButton>
                   </span>
                 </Tooltip>
                 <Tooltip title="Remove API key">
                   <span>
-                    <IconButton size="small" aria-label={`Remove ${provider.name} API key`} disabled={!savedKey} onClick={handleRemoveKey}>
+                    <IconButton
+                      size="small"
+                      aria-label={`Remove ${provider.name} API key`}
+                      disabled={!savedKey}
+                      onClick={handleRemoveKey}>
                       <DeleteOutlineIcon fontSize="small" />
                     </IconButton>
                   </span>
@@ -87,12 +108,21 @@ const ProviderCard: React.FC<ProviderCardProps> = ({ provider, balanceLabel }) =
       </Box>
 
       {providerModels.map((model) => (
-        <Box key={model.id} sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto', alignItems: 'center', gap: 1, py: 1 }}>
+        <Box
+          key={model.id}
+          sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto', alignItems: 'center', gap: 1, py: 1 }}>
           <Box sx={{ minWidth: 0 }}>
-            <Typography component="label" htmlFor={`model-toggle-${model.id}`} variant="body2" sx={{ overflowWrap: 'anywhere' }}>
+            <Typography
+              component="label"
+              htmlFor={`model-toggle-${model.id}`}
+              variant="body2"
+              sx={{ overflowWrap: 'anywhere' }}>
               {model.label}
             </Typography>
-            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', overflowWrap: 'anywhere' }}>
+            <Typography
+              variant="caption"
+              color="text.secondary"
+              sx={{ display: 'block', overflowWrap: 'anywhere' }}>
               {`${formatCost(model.input, currency, 2)} input / ${formatCost(model.output, currency, 2)} output per 1M tokens`}
             </Typography>
           </Box>

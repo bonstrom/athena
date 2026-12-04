@@ -185,10 +185,8 @@ describe.each(['gpt-6.1-sol', 'gpt-6.1-terra'])('%s Responses API', (apiModelId)
           { type: 'response.completed', response: response(finalOutput) },
         ]),
       );
-    const onToken = jest.fn((_token: string): void => {
-    });
-    const onReasoning = jest.fn((_token: string): void => {
-    });
+    const onToken = jest.fn((_token: string): void => {});
+    const onReasoning = jest.fn((_token: string): void => {});
     const execute = jest.fn((): Promise<string> => Promise.resolve('success'));
     const result = await orchestrateLlmLoop(
       streamingModel,
@@ -383,8 +381,7 @@ describe('orchestrateLlmLoop — tool calls', () => {
   }
 
   beforeEach(() => {
-    consoleWarnSpy = jest.spyOn(console, 'warn').mockImplementation((..._args: unknown[]): void => {
-    });
+    consoleWarnSpy = jest.spyOn(console, 'warn').mockImplementation((..._args: unknown[]): void => {});
 
     mockEstimateTokens.mockReturnValue({ promptTokens: 0, completionTokens: 0, totalTokens: 0 });
     mockAuthGetState.mockReturnValue({ customInstructions: '', maxContextTokens: 16000 });
@@ -413,7 +410,9 @@ describe('orchestrateLlmLoop — tool calls', () => {
       },
     } as Response);
     try {
-      await expect(askLlm(model, 0.7, [user('Hi')], undefined, controller.signal)).rejects.toMatchObject({ name: 'AbortError' });
+      await expect(askLlm(model, 0.7, [user('Hi')], undefined, controller.signal)).rejects.toMatchObject({
+        name: 'AbortError',
+      });
     } finally {
       globalThis.fetch = originalFetch;
     }
@@ -1081,8 +1080,7 @@ describe('orchestrateLlmLoop — tool calls', () => {
       );
 
     const onExecuteTool = jest.fn((): Promise<string> => Promise.resolve('Y'.repeat(600)));
-    const onToolLog = jest.fn((_log: string): void => {
-    });
+    const onToolLog = jest.fn((_log: string): void => {});
 
     await orchestrateLlmLoop(
       model,
@@ -1227,8 +1225,7 @@ describe('orchestrateLlmLoop — tool calls', () => {
     );
 
     const onScratchpadUpdate = jest.fn((): Promise<void> => Promise.resolve());
-    const onToolLog = jest.fn((_log: string): void => {
-    });
+    const onToolLog = jest.fn((_log: string): void => {});
 
     const result = await orchestrateLlmLoop(
       model,
@@ -1464,8 +1461,7 @@ describe('askLlmStream — streaming API calls', () => {
             },
           }),
         } as Response);
-        const onToken = jest.fn((_token: string): void => {
-        });
+        const onToken = jest.fn((_token: string): void => {});
         const result = await askLlmStream(model, 0.7, [user('Hi')], onToken);
         expect({ split, content: result.content }).toEqual({ split, content: text });
         expect(onToken.mock.calls.map(([token]) => token).join('')).toBe(text);
@@ -1501,8 +1497,7 @@ describe('askLlmStream — streaming API calls', () => {
           model,
           0.7,
           [user('Hi')],
-          jest.fn((_token: string): void => {
-          }),
+          jest.fn((_token: string): void => {}),
         ),
       ).rejects.toThrow();
     } finally {
@@ -1531,9 +1526,7 @@ describe('askLlmStream — streaming API calls', () => {
         {
           pull(controller): void {
             if (pulls++ === 0) {
-              controller.enqueue(
-                new TextEncoder().encode('data: {"choices":[{"delta":{"content":"partial"}}]}\n\n'),
-              );
+              controller.enqueue(new TextEncoder().encode('data: {"choices":[{"delta":{"content":"partial"}}]}\n\n'));
             } else {
               reading();
             }
@@ -1607,8 +1600,7 @@ describe('askLlmStream — streaming API calls', () => {
       },
     } as unknown as Response);
 
-    const onToken = jest.fn((_token: string): void => {
-    });
+    const onToken = jest.fn((_token: string): void => {});
 
     const { askLlmStream } = await import('../llmService');
     const result = await askLlmStream(model, 0.7, [user('Hi')], onToken);
@@ -1626,8 +1618,7 @@ describe('askLlmStream — streaming API calls', () => {
   });
 
   it('reassembles SSE data lines split across reader chunks', async () => {
-    const consoleWarnSpy = jest.spyOn(console, 'warn').mockImplementation((..._args: unknown[]): void => {
-    });
+    const consoleWarnSpy = jest.spyOn(console, 'warn').mockImplementation((..._args: unknown[]): void => {});
 
     const mockFetch = jest.fn<ReturnType<typeof fetch>, Parameters<typeof fetch>>();
     Object.defineProperty(globalThis, 'fetch', { value: mockFetch, writable: true });
@@ -1665,8 +1656,7 @@ describe('askLlmStream — streaming API calls', () => {
       },
     } as unknown as Response);
 
-    const onToken = jest.fn((_token: string): void => {
-    });
+    const onToken = jest.fn((_token: string): void => {});
 
     const { askLlmStream } = await import('../llmService');
     const result = await askLlmStream(model, 0.7, [user('Hi')], onToken);
@@ -2563,8 +2553,7 @@ describe('getMoonshotBalance', () => {
   });
 
   it('returns null and logs when fetching the balance throws', async () => {
-    const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation((..._args: unknown[]): void => {
-    });
+    const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation((..._args: unknown[]): void => {});
     const mockFetch = jest.fn<ReturnType<typeof fetch>, Parameters<typeof fetch>>();
     Object.defineProperty(globalThis, 'fetch', { value: mockFetch, writable: true });
 
@@ -2664,8 +2653,7 @@ describe('getDeepSeekBalance', () => {
     const previousEnv = process.env;
     process.env = { ...previousEnv, NODE_ENV: 'development' };
 
-    const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation((..._args: unknown[]): void => {
-    });
+    const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation((..._args: unknown[]): void => {});
     const mockFetch = jest.fn<ReturnType<typeof fetch>, Parameters<typeof fetch>>();
     Object.defineProperty(globalThis, 'fetch', { value: mockFetch, writable: true });
 
@@ -2826,8 +2814,7 @@ describe('generateMinimaxImage', () => {
 
 describe('generateMinimaxMusic', () => {
   beforeEach(() => {
-    jest.spyOn(console, 'debug').mockImplementation((..._args: unknown[]): void => {
-    });
+    jest.spyOn(console, 'debug').mockImplementation((..._args: unknown[]): void => {});
     mockProviderGetState.mockReturnValue({
       providers: [{ id: 'builtin-minimax', apiKeyEncrypted: 'minimax-key' }],
     });

@@ -112,10 +112,7 @@ export interface GlyphReference {
  * on. That is what lets a 96-colour palette still be read as single-character
  * grids — the sprite only ever activates the handful of colours it needs.
  */
-export function glyphReferences(
-  activeColorIds: string[],
-  palette: PixelPaletteColor[],
-): GlyphReference[] {
+export function glyphReferences(activeColorIds: string[], palette: PixelPaletteColor[]): GlyphReference[] {
   const indexById = new Map<string, number>();
   palette.forEach((color, index): void => {
     indexById.set(color.id, index);
@@ -143,9 +140,7 @@ export function legendFor(document: PixelDocument): string {
   if (references.length === 0) {
     return `numeric cells are palette indices, "${TRANSPARENT_GLYPH}" is transparent`;
   }
-  const entries = references.map(
-    (reference) => `${reference.glyph}=${reference.paletteIndex} ${reference.id}`,
-  );
+  const entries = references.map((reference) => `${reference.glyph}=${reference.paletteIndex} ${reference.id}`);
   return `${TRANSPARENT_GLYPH}=transparent, ${entries.join(', ')}`;
 }
 

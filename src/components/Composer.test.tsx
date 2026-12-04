@@ -130,7 +130,10 @@ interface MockRecognition {
   onend: (() => void) | null;
 }
 
-function createMockRecognitionEvent(segments: { transcript: string; isFinal: boolean }[], resultIndex = 0): SpeechRecognitionEvent {
+function createMockRecognitionEvent(
+  segments: { transcript: string; isFinal: boolean }[],
+  resultIndex = 0,
+): SpeechRecognitionEvent {
   const results = segments.map((segment) => {
     const alternative: SpeechRecognitionAlternative = { transcript: segment.transcript, confidence: 1 };
     const result: SpeechRecognitionResult = {
@@ -217,7 +220,10 @@ describe('Composer', () => {
     });
     consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation((...args: unknown[]): void => {
       const [firstArg] = args;
-      if (typeof firstArg === 'string' && firstArg.includes("The Menu component doesn't accept a Fragment as a child.")) {
+      if (
+        typeof firstArg === 'string' &&
+        firstArg.includes("The Menu component doesn't accept a Fragment as a child.")
+      ) {
         return;
       }
     });
@@ -318,16 +324,24 @@ describe('Composer', () => {
       unobserve: jest.fn((): void => undefined),
       disconnect: disconnectObserver,
     };
-    const observerConstructor = jest.fn<ResizeObserver, [ResizeObserverCallback]>().mockImplementation((callback): ResizeObserver => {
-      resizeCallback = callback;
-      return observer;
-    });
+    const observerConstructor = jest
+      .fn<ResizeObserver, [ResizeObserverCallback]>()
+      .mockImplementation((callback): ResizeObserver => {
+        resizeCallback = callback;
+        return observer;
+      });
     Object.defineProperty(globalThis, 'ResizeObserver', { configurable: true, value: observerConstructor });
     const rowWidth = jest.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(655);
     const controlWidth = jest.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(160);
 
     try {
-      const { container, unmount } = render(<Composer sending={false} onSend={onSend} isMobile={false} />);
+      const { container, unmount } = render(
+        <Composer
+          sending={false}
+          onSend={onSend}
+          isMobile={false}
+        />,
+      );
       const row = container.querySelector('[data-layout]');
       expect(row).toHaveAttribute('data-layout', 'stacked');
 
@@ -352,7 +366,13 @@ describe('Composer', () => {
   });
 
   it('sends the composed message and clears the input', () => {
-    render(<Composer sending={false} onSend={onSend} isMobile={false} />);
+    render(
+      <Composer
+        sending={false}
+        onSend={onSend}
+        isMobile={false}
+      />,
+    );
 
     fireEvent.change(screen.getByPlaceholderText('Type your message...'), { target: { value: 'Hello Athena' } });
     fireEvent.click(screen.getByRole('button', { name: 'Send Message' }));
@@ -365,7 +385,13 @@ describe('Composer', () => {
     chatStore.stopSending = jest.fn((): Promise<string | null> => Promise.resolve('Recovered draft'));
     selectorize(mockUseChatStore, chatStore);
 
-    render(<Composer sending onSend={onSend} isMobile={false} />);
+    render(
+      <Composer
+        sending
+        onSend={onSend}
+        isMobile={false}
+      />,
+    );
 
     fireEvent.click(screen.getByRole('button', { name: 'Stop Generation' }));
 
@@ -376,7 +402,13 @@ describe('Composer', () => {
   });
 
   it('enables web search and disables conflicting generation modes', () => {
-    render(<Composer sending={false} onSend={onSend} isMobile={false} />);
+    render(
+      <Composer
+        sending={false}
+        onSend={onSend}
+        isMobile={false}
+      />,
+    );
 
     fireEvent.click(screen.getByRole('button', { name: 'Toggle Web Search' }));
 
@@ -386,7 +418,13 @@ describe('Composer', () => {
   });
 
   it('adds and removes an uploaded image attachment', async () => {
-    const { container } = render(<Composer sending={false} onSend={onSend} isMobile={false} />);
+    const { container } = render(
+      <Composer
+        sending={false}
+        onSend={onSend}
+        isMobile={false}
+      />,
+    );
     const input = container.querySelector('input[type="file"][multiple]');
 
     expect(input).not.toBeNull();
@@ -406,7 +444,13 @@ describe('Composer', () => {
   });
 
   it('notifies when an uploaded file exceeds the size limit', async () => {
-    const { container } = render(<Composer sending={false} onSend={onSend} isMobile={false} />);
+    const { container } = render(
+      <Composer
+        sending={false}
+        onSend={onSend}
+        isMobile={false}
+      />,
+    );
     const input = container.querySelector('input[type="file"][multiple]');
 
     expect(input).not.toBeNull();
@@ -417,12 +461,21 @@ describe('Composer', () => {
     fireEvent.change(input as HTMLInputElement, { target: { files: [oversizedFile] } });
 
     await waitFor(() => {
-      expect(notificationStore.addNotification).toHaveBeenCalledWith('File too large', 'large.png exceeds the 10MB limit.');
+      expect(notificationStore.addNotification).toHaveBeenCalledWith(
+        'File too large',
+        'large.png exceeds the 10MB limit.',
+      );
     });
   });
 
   it('supports adding and deleting extra pages in expanded mode', async () => {
-    render(<Composer sending={false} onSend={onSend} isMobile={false} />);
+    render(
+      <Composer
+        sending={false}
+        onSend={onSend}
+        isMobile={false}
+      />,
+    );
 
     fireEvent.click(screen.getByRole('button', { name: 'Expand message composer' }));
     fireEvent.click(screen.getByRole('button', { name: 'Add page' }));
@@ -442,7 +495,13 @@ describe('Composer', () => {
     selectorize(mockUseChatStore, chatStore);
     mockUseProviderStore.mockReturnValue(providerStore);
 
-    render(<Composer sending={false} onSend={onSend} isMobile={false} />);
+    render(
+      <Composer
+        sending={false}
+        onSend={onSend}
+        isMobile={false}
+      />,
+    );
 
     // Open the settings menu
     fireEvent.click(screen.getByRole('button', { name: 'Chat settings' }));
@@ -458,7 +517,13 @@ describe('Composer', () => {
     selectorize(mockUseChatStore, chatStore);
     mockUseProviderStore.mockReturnValue(providerStore);
 
-    render(<Composer sending={false} onSend={onSend} isMobile={false} />);
+    render(
+      <Composer
+        sending={false}
+        onSend={onSend}
+        isMobile={false}
+      />,
+    );
 
     // Open the settings menu
     fireEvent.click(screen.getByRole('button', { name: 'Chat settings' }));
@@ -468,7 +533,13 @@ describe('Composer', () => {
   });
 
   it('shows MicIcon and is enabled on mobile with empty input', () => {
-    render(<Composer sending={false} onSend={onSend} isMobile />);
+    render(
+      <Composer
+        sending={false}
+        onSend={onSend}
+        isMobile
+      />,
+    );
 
     const micButton = screen.getByRole('button', { name: 'Start Voice Input' });
     expect(micButton).toBeInTheDocument();
@@ -476,7 +547,13 @@ describe('Composer', () => {
   });
 
   it('starts speech recognition when mic button is clicked on mobile', () => {
-    render(<Composer sending={false} onSend={onSend} isMobile />);
+    render(
+      <Composer
+        sending={false}
+        onSend={onSend}
+        isMobile
+      />,
+    );
 
     fireEvent.click(screen.getByRole('button', { name: 'Start Voice Input' }));
 
@@ -487,7 +564,13 @@ describe('Composer', () => {
   });
 
   it('fills input with live transcript but does not auto-send on interim results', () => {
-    render(<Composer sending={false} onSend={onSend} isMobile />);
+    render(
+      <Composer
+        sending={false}
+        onSend={onSend}
+        isMobile
+      />,
+    );
 
     fireEvent.click(screen.getByRole('button', { name: 'Start Voice Input' }));
 
@@ -505,7 +588,13 @@ describe('Composer', () => {
   });
 
   it('accumulates final results and does not send while recording', () => {
-    render(<Composer sending={false} onSend={onSend} isMobile />);
+    render(
+      <Composer
+        sending={false}
+        onSend={onSend}
+        isMobile
+      />,
+    );
 
     fireEvent.click(screen.getByRole('button', { name: 'Start Voice Input' }));
 
@@ -532,7 +621,13 @@ describe('Composer', () => {
   });
 
   it('fills input with final transcript on recognition end without auto-sending', () => {
-    render(<Composer sending={false} onSend={onSend} isMobile />);
+    render(
+      <Composer
+        sending={false}
+        onSend={onSend}
+        isMobile
+      />,
+    );
 
     fireEvent.click(screen.getByRole('button', { name: 'Start Voice Input' }));
 
@@ -555,7 +650,13 @@ describe('Composer', () => {
   });
 
   it('does not populate input from whitespace-only speech', () => {
-    render(<Composer sending={false} onSend={onSend} isMobile />);
+    render(
+      <Composer
+        sending={false}
+        onSend={onSend}
+        isMobile
+      />,
+    );
 
     fireEvent.click(screen.getByRole('button', { name: 'Start Voice Input' }));
 
@@ -578,7 +679,13 @@ describe('Composer', () => {
 
   it('stops recording after a silence timeout and fills input without sending', () => {
     jest.useFakeTimers();
-    render(<Composer sending={false} onSend={onSend} isMobile />);
+    render(
+      <Composer
+        sending={false}
+        onSend={onSend}
+        isMobile
+      />,
+    );
 
     fireEvent.click(screen.getByRole('button', { name: 'Start Voice Input' }));
 
@@ -609,7 +716,13 @@ describe('Composer', () => {
   });
 
   it('sends the filled transcript when Send is pressed after recording', () => {
-    render(<Composer sending={false} onSend={onSend} isMobile />);
+    render(
+      <Composer
+        sending={false}
+        onSend={onSend}
+        isMobile
+      />,
+    );
 
     fireEvent.click(screen.getByRole('button', { name: 'Start Voice Input' }));
 
@@ -632,7 +745,13 @@ describe('Composer', () => {
   });
 
   it('stops speech recognition when mic button is clicked while listening', () => {
-    render(<Composer sending={false} onSend={onSend} isMobile />);
+    render(
+      <Composer
+        sending={false}
+        onSend={onSend}
+        isMobile
+      />,
+    );
 
     // Start listening
     fireEvent.click(screen.getByRole('button', { name: 'Start Voice Input' }));
@@ -645,7 +764,13 @@ describe('Composer', () => {
   });
 
   it('shows SendIcon on mobile when input has text', () => {
-    render(<Composer sending={false} onSend={onSend} isMobile />);
+    render(
+      <Composer
+        sending={false}
+        onSend={onSend}
+        isMobile
+      />,
+    );
 
     fireEvent.change(screen.getByPlaceholderText('Message...'), { target: { value: 'Hello' } });
 
@@ -660,7 +785,13 @@ describe('Composer', () => {
   it('shows StopCircleIcon and Stop Reading tooltip when TTS is active and input is empty', () => {
     selectorize(mockUseUiStore, { currentlySpeakingMessageId: 'some-msg-id' });
 
-    render(<Composer sending={false} onSend={onSend} isMobile={false} />);
+    render(
+      <Composer
+        sending={false}
+        onSend={onSend}
+        isMobile={false}
+      />,
+    );
 
     const stopButton = screen.getByRole('button', { name: 'Stop Reading' });
     expect(stopButton).toBeInTheDocument();
@@ -668,7 +799,13 @@ describe('Composer', () => {
   });
 
   it('notifies user when microphone permission is denied', () => {
-    render(<Composer sending={false} onSend={onSend} isMobile />);
+    render(
+      <Composer
+        sending={false}
+        onSend={onSend}
+        isMobile
+      />,
+    );
 
     fireEvent.click(screen.getByRole('button', { name: 'Start Voice Input' }));
 
@@ -686,7 +823,13 @@ describe('Composer', () => {
   });
 
   it('notifies user on speech recognition network error', () => {
-    render(<Composer sending={false} onSend={onSend} isMobile />);
+    render(
+      <Composer
+        sending={false}
+        onSend={onSend}
+        isMobile
+      />,
+    );
 
     fireEvent.click(screen.getByRole('button', { name: 'Start Voice Input' }));
 
@@ -704,7 +847,13 @@ describe('Composer', () => {
   });
 
   it('does not notify on silent error types (aborted, no-speech)', () => {
-    render(<Composer sending={false} onSend={onSend} isMobile />);
+    render(
+      <Composer
+        sending={false}
+        onSend={onSend}
+        isMobile
+      />,
+    );
 
     fireEvent.click(screen.getByRole('button', { name: 'Start Voice Input' }));
 
@@ -720,7 +869,13 @@ describe('Composer', () => {
   });
 
   it('notifies user on unknown speech recognition error', () => {
-    render(<Composer sending={false} onSend={onSend} isMobile />);
+    render(
+      <Composer
+        sending={false}
+        onSend={onSend}
+        isMobile
+      />,
+    );
 
     fireEvent.click(screen.getByRole('button', { name: 'Start Voice Input' }));
 
@@ -731,11 +886,20 @@ describe('Composer', () => {
       handler({ error: 'audio-capture' } as SpeechRecognitionErrorEvent);
     }
 
-    expect(notificationStore.addNotification).toHaveBeenCalledWith('Speech recognition error', 'Recognition failed: audio-capture');
+    expect(notificationStore.addNotification).toHaveBeenCalledWith(
+      'Speech recognition error',
+      'Recognition failed: audio-capture',
+    );
   });
 
   it('stops speech recognition on unmount', () => {
-    const { unmount } = render(<Composer sending={false} onSend={onSend} isMobile />);
+    const { unmount } = render(
+      <Composer
+        sending={false}
+        onSend={onSend}
+        isMobile
+      />,
+    );
 
     fireEvent.click(screen.getByRole('button', { name: 'Start Voice Input' }));
     expect(mockRecognition.start).toHaveBeenCalledTimes(1);
@@ -746,7 +910,13 @@ describe('Composer', () => {
   });
 
   it('opens Inspect dialog when Inspect button is clicked', () => {
-    render(<Composer sending={false} onSend={onSend} isMobile={false} />);
+    render(
+      <Composer
+        sending={false}
+        onSend={onSend}
+        isMobile={false}
+      />,
+    );
 
     fireEvent.click(screen.getByRole('button', { name: 'Chat settings' }));
     fireEvent.click(screen.getByRole('tab', { name: 'Tools' }));
@@ -756,7 +926,13 @@ describe('Composer', () => {
   });
 
   it('opens Scratchpad dialog when Scratchpad button is clicked', () => {
-    render(<Composer sending={false} onSend={onSend} isMobile={false} />);
+    render(
+      <Composer
+        sending={false}
+        onSend={onSend}
+        isMobile={false}
+      />,
+    );
 
     fireEvent.click(screen.getByRole('button', { name: 'Chat settings' }));
     fireEvent.click(screen.getByRole('tab', { name: 'Tools' }));
@@ -766,7 +942,13 @@ describe('Composer', () => {
   });
 
   it('changes chat width when width button is clicked', () => {
-    render(<Composer sending={false} onSend={onSend} isMobile={false} />);
+    render(
+      <Composer
+        sending={false}
+        onSend={onSend}
+        isMobile={false}
+      />,
+    );
 
     fireEvent.click(screen.getByRole('button', { name: 'Chat settings' }));
     fireEvent.click(screen.getByRole('tab', { name: 'Appearance' }));
@@ -776,7 +958,13 @@ describe('Composer', () => {
   });
 
   it('changes font size when font size button is clicked', () => {
-    render(<Composer sending={false} onSend={onSend} isMobile={false} />);
+    render(
+      <Composer
+        sending={false}
+        onSend={onSend}
+        isMobile={false}
+      />,
+    );
 
     fireEvent.click(screen.getByRole('button', { name: 'Chat settings' }));
     fireEvent.click(screen.getByRole('tab', { name: 'Appearance' }));
@@ -788,16 +976,32 @@ describe('Composer', () => {
   });
 
   it('calls handleSend on Enter key press when not on mobile', () => {
-    render(<Composer sending={false} onSend={onSend} isMobile={false} />);
+    render(
+      <Composer
+        sending={false}
+        onSend={onSend}
+        isMobile={false}
+      />,
+    );
 
     fireEvent.change(screen.getByPlaceholderText('Type your message...'), { target: { value: 'Hello' } });
-    fireEvent.keyDown(screen.getByPlaceholderText('Type your message...'), { key: 'Enter', keyCode: 13, shiftKey: false });
+    fireEvent.keyDown(screen.getByPlaceholderText('Type your message...'), {
+      key: 'Enter',
+      keyCode: 13,
+      shiftKey: false,
+    });
 
     expect(onSend).toHaveBeenCalled();
   });
 
   it('does not call handleSend on Enter key press when on mobile', () => {
-    render(<Composer sending={false} onSend={onSend} isMobile />);
+    render(
+      <Composer
+        sending={false}
+        onSend={onSend}
+        isMobile
+      />,
+    );
 
     fireEvent.change(screen.getByPlaceholderText('Message...'), { target: { value: 'Hello' } });
     fireEvent.keyDown(screen.getByPlaceholderText('Message...'), { key: 'Enter', keyCode: 13, shiftKey: false });
@@ -818,7 +1022,13 @@ describe('Composer', () => {
     selectorize(mockUseChatStore, chatStore);
     mockUseProviderStore.mockReturnValue(providerStore);
 
-    render(<Composer sending={false} onSend={onSend} isMobile={false} />);
+    render(
+      <Composer
+        sending={false}
+        onSend={onSend}
+        isMobile={false}
+      />,
+    );
 
     fireEvent.click(screen.getByRole('button', { name: 'Chat settings' }));
 
@@ -840,7 +1050,13 @@ describe('Composer', () => {
     selectorize(mockUseChatStore, chatStore);
     mockUseProviderStore.mockReturnValue(providerStore);
 
-    render(<Composer sending={false} onSend={onSend} isMobile={false} />);
+    render(
+      <Composer
+        sending={false}
+        onSend={onSend}
+        isMobile={false}
+      />,
+    );
 
     fireEvent.click(screen.getByRole('button', { name: 'Chat settings' }));
 
@@ -855,7 +1071,13 @@ describe('Composer', () => {
     authStore.ttsEnabled = true;
     mockUseAuthStore.mockReturnValue(authStore);
 
-    render(<Composer sending={false} onSend={onSend} isMobile={false} />);
+    render(
+      <Composer
+        sending={false}
+        onSend={onSend}
+        isMobile={false}
+      />,
+    );
 
     fireEvent.click(screen.getByRole('button', { name: 'Chat settings' }));
     fireEvent.click(screen.getByRole('tab', { name: 'Tools' }));
@@ -869,7 +1091,13 @@ describe('Composer', () => {
     chatStore.currentTopicId = null;
     selectorize(mockUseChatStore, chatStore);
 
-    render(<Composer sending={false} onSend={onSend} isMobile={false} />);
+    render(
+      <Composer
+        sending={false}
+        onSend={onSend}
+        isMobile={false}
+      />,
+    );
 
     fireEvent.click(screen.getByRole('button', { name: 'Chat settings' }));
     fireEvent.click(screen.getByRole('tab', { name: 'Tools' }));
@@ -882,7 +1110,13 @@ describe('Composer', () => {
     authStore.showCameraButton = 'always';
     mockUseAuthStore.mockReturnValue(authStore);
 
-    const { container } = render(<Composer sending={false} onSend={onSend} isMobile={false} />);
+    const { container } = render(
+      <Composer
+        sending={false}
+        onSend={onSend}
+        isMobile={false}
+      />,
+    );
 
     const cameraInput = container.querySelector('input[type="file"][capture]');
     expect(cameraInput).not.toBeNull();
@@ -900,7 +1134,13 @@ describe('Composer', () => {
     chatStore.stopSending.mockResolvedValue('draft content');
     selectorize(mockUseChatStore, chatStore);
 
-    render(<Composer sending onSend={onSend} isMobile={false} />);
+    render(
+      <Composer
+        sending
+        onSend={onSend}
+        isMobile={false}
+      />,
+    );
 
     fireEvent.click(screen.getByRole('button', { name: 'Stop Generation' }));
 

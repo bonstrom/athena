@@ -18,7 +18,11 @@ const ChatView = React.lazy(() => import('./pages/ChatView'));
 const PixelArt = React.lazy(() => import('./pages/PixelArt'));
 
 const RouteFallback: React.FC = () => (
-  <Box display="flex" alignItems="center" justifyContent="center" minHeight="100vh">
+  <Box
+    display="flex"
+    alignItems="center"
+    justifyContent="center"
+    minHeight="100vh">
     <CircularProgress />
   </Box>
 );
@@ -43,14 +47,28 @@ const App: React.FC = () => {
       <HashRouter>
         <Suspense fallback={<RouteFallback />}>
           <Routes>
-            <Route path="/" element={<ChatLayout />}>
-              <Route index element={<Home />} />
+            <Route
+              path="/"
+              element={<ChatLayout />}>
+              <Route
+                index
+                element={<Home />}
+              />
 
-              <Route path="settings" element={<Settings />} />
+              <Route
+                path="settings"
+                element={<Settings />}
+              />
 
-              <Route path="chat/:topicId" element={<ChatView />} />
+              <Route
+                path="chat/:topicId"
+                element={<ChatView />}
+              />
 
-              <Route path="pixel" element={<PixelArt />} />
+              <Route
+                path="pixel"
+                element={<PixelArt />}
+              />
             </Route>
           </Routes>
         </Suspense>

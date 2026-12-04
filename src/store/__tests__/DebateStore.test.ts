@@ -29,10 +29,17 @@ jest.mock('../../database/AthenaDb', () => ({
       delete: (id: string): Promise<undefined> => mockMessagesDelete(id),
       where: (
         _field: string,
-      ): { equals: (topicId: string) => { and: (pred: (m: Message) => boolean) => { sortBy: (_sortField: string) => Promise<Message[]> } } } => ({
-        equals: (topicId: string): { and: (pred: (m: Message) => boolean) => { sortBy: (_sortField: string) => Promise<Message[]> } } => ({
+      ): {
+        equals: (topicId: string) => {
+          and: (pred: (m: Message) => boolean) => { sortBy: (_sortField: string) => Promise<Message[]> };
+        };
+      } => ({
+        equals: (
+          topicId: string,
+        ): { and: (pred: (m: Message) => boolean) => { sortBy: (_sortField: string) => Promise<Message[]> } } => ({
           and: (pred: (m: Message) => boolean): { sortBy: (_sortField: string) => Promise<Message[]> } => ({
-            sortBy: (_sortField: string): Promise<Message[]> => Promise.resolve(mockMessages.filter((m) => m.topicId === topicId).filter(pred)),
+            sortBy: (_sortField: string): Promise<Message[]> =>
+              Promise.resolve(mockMessages.filter((m) => m.topicId === topicId).filter(pred)),
           }),
         }),
       }),
@@ -80,7 +87,8 @@ jest.mock('../../store/TopicStore', () => ({
       generateTopicName: (topicId: string, question: string) => Promise<undefined>;
     } => ({
       topics: [{ id: 'topic-1', name: 'New Debate' } as Topic],
-      generateTopicName: (topicId: string, question: string): Promise<undefined> => mockGenerateTopicName(topicId, question),
+      generateTopicName: (topicId: string, question: string): Promise<undefined> =>
+        mockGenerateTopicName(topicId, question),
     }),
     setState: (...args: unknown[]): void => {
       mockTopicStoreSetState(...args);
@@ -399,24 +407,74 @@ describe('DebateStore – continueDebate', () => {
 
     mockMessages.push(createMessage({ id: 'user-1', type: 'user', content: 'question', topicId: 'topic-1' }));
     mockMessages.push(
-      createMessage({ id: 'ans-l', debatePhase: 'answer', debateSide: 'left', content: 'answer A', type: 'assistant', topicId: 'topic-1' }),
+      createMessage({
+        id: 'ans-l',
+        debatePhase: 'answer',
+        debateSide: 'left',
+        content: 'answer A',
+        type: 'assistant',
+        topicId: 'topic-1',
+      }),
     );
     mockMessages.push(
-      createMessage({ id: 'ans-r', debatePhase: 'answer', debateSide: 'right', content: 'answer B', type: 'assistant', topicId: 'topic-1' }),
+      createMessage({
+        id: 'ans-r',
+        debatePhase: 'answer',
+        debateSide: 'right',
+        content: 'answer B',
+        type: 'assistant',
+        topicId: 'topic-1',
+      }),
     );
     mockMessages.push(
-      createMessage({ id: 'rev-l', debatePhase: 'review', debateSide: 'left', content: 'review A', type: 'assistant', topicId: 'topic-1' }),
+      createMessage({
+        id: 'rev-l',
+        debatePhase: 'review',
+        debateSide: 'left',
+        content: 'review A',
+        type: 'assistant',
+        topicId: 'topic-1',
+      }),
     );
     mockMessages.push(
-      createMessage({ id: 'rev-r', debatePhase: 'review', debateSide: 'right', content: 'review B', type: 'assistant', topicId: 'topic-1' }),
+      createMessage({
+        id: 'rev-r',
+        debatePhase: 'review',
+        debateSide: 'right',
+        content: 'review B',
+        type: 'assistant',
+        topicId: 'topic-1',
+      }),
     );
     mockMessages.push(
-      createMessage({ id: 'fin-l', debatePhase: 'final', debateSide: 'left', content: 'final A', type: 'assistant', topicId: 'topic-1' }),
+      createMessage({
+        id: 'fin-l',
+        debatePhase: 'final',
+        debateSide: 'left',
+        content: 'final A',
+        type: 'assistant',
+        topicId: 'topic-1',
+      }),
     );
     mockMessages.push(
-      createMessage({ id: 'fin-r', debatePhase: 'final', debateSide: 'right', content: 'final B', type: 'assistant', topicId: 'topic-1' }),
+      createMessage({
+        id: 'fin-r',
+        debatePhase: 'final',
+        debateSide: 'right',
+        content: 'final B',
+        type: 'assistant',
+        topicId: 'topic-1',
+      }),
     );
-    mockMessages.push(createMessage({ id: 'cons', debatePhase: 'consensus', content: 'consensus text', type: 'assistant', topicId: 'topic-1' }));
+    mockMessages.push(
+      createMessage({
+        id: 'cons',
+        debatePhase: 'consensus',
+        content: 'consensus text',
+        type: 'assistant',
+        topicId: 'topic-1',
+      }),
+    );
 
     await useDebateStore.getState().continueDebate('topic-1');
 
@@ -428,16 +486,44 @@ describe('DebateStore – continueDebate', () => {
 
     mockMessages.push(createMessage({ id: 'user-1', type: 'user', content: 'question', topicId: 'topic-1' }));
     mockMessages.push(
-      createMessage({ id: 'ans-l', debatePhase: 'answer', debateSide: 'left', content: 'answer A', type: 'assistant', topicId: 'topic-1' }),
+      createMessage({
+        id: 'ans-l',
+        debatePhase: 'answer',
+        debateSide: 'left',
+        content: 'answer A',
+        type: 'assistant',
+        topicId: 'topic-1',
+      }),
     );
     mockMessages.push(
-      createMessage({ id: 'ans-r', debatePhase: 'answer', debateSide: 'right', content: 'answer B', type: 'assistant', topicId: 'topic-1' }),
+      createMessage({
+        id: 'ans-r',
+        debatePhase: 'answer',
+        debateSide: 'right',
+        content: 'answer B',
+        type: 'assistant',
+        topicId: 'topic-1',
+      }),
     );
     mockMessages.push(
-      createMessage({ id: 'rev-l', debatePhase: 'review', debateSide: 'left', content: 'review A', type: 'assistant', topicId: 'topic-1' }),
+      createMessage({
+        id: 'rev-l',
+        debatePhase: 'review',
+        debateSide: 'left',
+        content: 'review A',
+        type: 'assistant',
+        topicId: 'topic-1',
+      }),
     );
     mockMessages.push(
-      createMessage({ id: 'rev-r', debatePhase: 'review', debateSide: 'right', content: 'review B', type: 'assistant', topicId: 'topic-1' }),
+      createMessage({
+        id: 'rev-r',
+        debatePhase: 'review',
+        debateSide: 'right',
+        content: 'review B',
+        type: 'assistant',
+        topicId: 'topic-1',
+      }),
     );
     // final and consensus are missing
 
@@ -461,20 +547,62 @@ describe('DebateStore – continueDebate', () => {
   it('deletes stale empty placeholders before resuming', async () => {
     useDebateStore.setState({ debateModelA: modelA, debateModelB: modelB });
 
-    const staleA = createMessage({ id: 'stale-a', debatePhase: 'final', debateSide: 'left', content: '', type: 'assistant', topicId: 'topic-1' });
-    const staleB = createMessage({ id: 'stale-b', debatePhase: 'final', debateSide: 'right', content: '', type: 'assistant', topicId: 'topic-1' });
+    const staleA = createMessage({
+      id: 'stale-a',
+      debatePhase: 'final',
+      debateSide: 'left',
+      content: '',
+      type: 'assistant',
+      topicId: 'topic-1',
+    });
+    const staleB = createMessage({
+      id: 'stale-b',
+      debatePhase: 'final',
+      debateSide: 'right',
+      content: '',
+      type: 'assistant',
+      topicId: 'topic-1',
+    });
     mockMessages.push(createMessage({ id: 'user-1', type: 'user', content: 'question', topicId: 'topic-1' }));
     mockMessages.push(
-      createMessage({ id: 'ans-l', debatePhase: 'answer', debateSide: 'left', content: 'answer A', type: 'assistant', topicId: 'topic-1' }),
+      createMessage({
+        id: 'ans-l',
+        debatePhase: 'answer',
+        debateSide: 'left',
+        content: 'answer A',
+        type: 'assistant',
+        topicId: 'topic-1',
+      }),
     );
     mockMessages.push(
-      createMessage({ id: 'ans-r', debatePhase: 'answer', debateSide: 'right', content: 'answer B', type: 'assistant', topicId: 'topic-1' }),
+      createMessage({
+        id: 'ans-r',
+        debatePhase: 'answer',
+        debateSide: 'right',
+        content: 'answer B',
+        type: 'assistant',
+        topicId: 'topic-1',
+      }),
     );
     mockMessages.push(
-      createMessage({ id: 'rev-l', debatePhase: 'review', debateSide: 'left', content: 'review A', type: 'assistant', topicId: 'topic-1' }),
+      createMessage({
+        id: 'rev-l',
+        debatePhase: 'review',
+        debateSide: 'left',
+        content: 'review A',
+        type: 'assistant',
+        topicId: 'topic-1',
+      }),
     );
     mockMessages.push(
-      createMessage({ id: 'rev-r', debatePhase: 'review', debateSide: 'right', content: 'review B', type: 'assistant', topicId: 'topic-1' }),
+      createMessage({
+        id: 'rev-r',
+        debatePhase: 'review',
+        debateSide: 'right',
+        content: 'review B',
+        type: 'assistant',
+        topicId: 'topic-1',
+      }),
     );
     mockMessages.push(staleA);
     mockMessages.push(staleB);

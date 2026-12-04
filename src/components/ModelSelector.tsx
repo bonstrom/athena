@@ -120,14 +120,20 @@ const ModelSelector: React.FC<Props> = ({ selectedModel, onChange }) => {
 
   if (sortedModels.length === 0) {
     return (
-      <Typography color="text.secondary" variant="body2" mt={2}>
+      <Typography
+        color="text.secondary"
+        variant="body2"
+        mt={2}>
         No models available. Please add a provider API key in the settings.
       </Typography>
     );
   }
 
   return (
-    <FormControl fullWidth variant="outlined" size="small">
+    <FormControl
+      fullWidth
+      variant="outlined"
+      size="small">
       <InputLabel>Model</InputLabel>
       <Select
         value={selectValue}
@@ -139,8 +145,7 @@ const ModelSelector: React.FC<Props> = ({ selectedModel, onChange }) => {
         renderValue={(selected): React.ReactNode => {
           const model = models.find((m) => m.id === selected);
           return model ? model.label : selected;
-        }}
-      >
+        }}>
         {groups.flatMap((group) => [
           <ListSubheader
             key={`header-${group.providerId}`}
@@ -152,21 +157,35 @@ const ModelSelector: React.FC<Props> = ({ selectedModel, onChange }) => {
               letterSpacing: '0.05em',
               color: 'primary.main',
               bgcolor: 'transparent',
-            }}
-          >
+            }}>
             {group.name}
           </ListSubheader>,
           ...group.models.map((m) => (
-            <MenuItem key={m.id} value={m.id}>
-              <Box display="flex" justifyContent="space-between" width="100%" alignItems="center" gap={2}>
+            <MenuItem
+              key={m.id}
+              value={m.id}>
+              <Box
+                display="flex"
+                justifyContent="space-between"
+                width="100%"
+                alignItems="center"
+                gap={2}>
                 <Typography sx={{ lineHeight: 1.2 }}>{m.label}</Typography>
-                <Box display="flex" alignItems="center" gap={0.5} flexShrink={0} whiteSpace="nowrap">
+                <Box
+                  display="flex"
+                  alignItems="center"
+                  gap={0.5}
+                  flexShrink={0}
+                  whiteSpace="nowrap">
                   {isDeepSeekPeakHours() && m.providerId === 'builtin-deepseek' && (
                     <Tooltip title="DeepSeek peak hours — 2x pricing">
                       <WhatshotIcon sx={{ fontSize: 14, color: 'warning.main', display: 'flex' }} />
                     </Tooltip>
                   )}
-                  <Typography variant="caption" color="text.secondary" sx={{ lineHeight: 1 }}>
+                  <Typography
+                    variant="caption"
+                    color="text.secondary"
+                    sx={{ lineHeight: 1 }}>
                     {`${formatCost(m.input, currency, 0)} | ${formatCost(m.output, currency, 0)} / 1M`}
                   </Typography>
                 </Box>
@@ -214,9 +233,7 @@ export function getQuestionGenModel(): ChatModel {
   if (available.length === 0) {
     return getDefaultModel();
   }
-  const fastModel = available.find(
-    (m) => m.apiModelId.includes('flash') || m.apiModelId.includes('nano'),
-  );
+  const fastModel = available.find((m) => m.apiModelId.includes('flash') || m.apiModelId.includes('nano'));
   return fastModel ?? getDefaultModel();
 }
 

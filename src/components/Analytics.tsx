@@ -14,15 +14,7 @@ import {
   MenuItem,
   TextField,
 } from '@mui/material';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
-  Tooltip,
-} from '@mui/material';
+import { Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Tooltip } from '@mui/material';
 import {
   Download as DownloadIcon,
   Upload as UploadIcon,
@@ -73,7 +65,11 @@ function storedSummaryTokens(stats: AnalyticsStats): number {
 }
 
 /** Read source metadata defensively because v1 files may omit newer fields. */
-function sourceMetadata(source: AnalyticsExport): { format: string; exportedAt: string | undefined; appVersion: string } {
+function sourceMetadata(source: AnalyticsExport): {
+  format: string;
+  exportedAt: string | undefined;
+  appVersion: string;
+} {
   const raw = source as { format?: string; exportedAt?: string; appVersion?: string };
   return {
     format: raw.format ?? 'unknown',
@@ -100,7 +96,10 @@ function formatCacheRate(format: 'openai' | 'anthropic', totals: CacheFormatTota
 
 function SectionHeader({ children }: { children: React.ReactNode }): React.ReactElement {
   return (
-    <Typography variant="h6" gutterBottom sx={{ borderBottom: '1px solid', borderColor: 'divider', pb: 1, mb: 2, fontWeight: 'bold' }}>
+    <Typography
+      variant="h6"
+      gutterBottom
+      sx={{ borderBottom: '1px solid', borderColor: 'divider', pb: 1, mb: 2, fontWeight: 'bold' }}>
       {children}
     </Typography>
   );
@@ -108,11 +107,18 @@ function SectionHeader({ children }: { children: React.ReactNode }): React.React
 
 function StatRow({ label, value }: { label: string; value: string | number }): React.ReactElement {
   return (
-    <Box display="flex" justifyContent="space-between" sx={{ mb: 0.5 }}>
-      <Typography variant="body2" color="text.secondary">
+    <Box
+      display="flex"
+      justifyContent="space-between"
+      sx={{ mb: 0.5 }}>
+      <Typography
+        variant="body2"
+        color="text.secondary">
         {label}
       </Typography>
-      <Typography variant="body2" fontWeight="medium">
+      <Typography
+        variant="body2"
+        fontWeight="medium">
         {value}
       </Typography>
     </Box>
@@ -123,15 +129,26 @@ function ProgressRow({ label, value, total }: { label: string; value: number; to
   const pct = total > 0 ? Math.round((value / total) * 100) : 0;
   return (
     <Box sx={{ mb: 1 }}>
-      <Box display="flex" justifyContent="space-between" sx={{ mb: 0.5 }}>
-        <Typography variant="body2" color="text.secondary">
+      <Box
+        display="flex"
+        justifyContent="space-between"
+        sx={{ mb: 0.5 }}>
+        <Typography
+          variant="body2"
+          color="text.secondary">
           {label}
         </Typography>
-        <Typography variant="body2" fontWeight="medium">
+        <Typography
+          variant="body2"
+          fontWeight="medium">
           {value} / {total} ({pct}%)
         </Typography>
       </Box>
-      <LinearProgress variant="determinate" value={pct} sx={{ height: 8, borderRadius: 4 }} />
+      <LinearProgress
+        variant="determinate"
+        value={pct}
+        sx={{ height: 8, borderRadius: 4 }}
+      />
     </Box>
   );
 }
@@ -179,7 +196,8 @@ interface AnalyticsReportInput {
  * aggregate data as the export and never includes conversation content.
  */
 export function buildAnalyticsReport(input: AnalyticsReportInput): string {
-  const { stats, combined, importedSources, trends, providerRows, toolUsage, latencyPerc, dateFormat, userName } = input;
+  const { stats, combined, importedSources, trends, providerRows, toolUsage, latencyPerc, dateFormat, userName } =
+    input;
   const { trendRangeLabel } = input;
   const total = combined ?? stats;
   const lines: string[] = [];
@@ -196,7 +214,9 @@ export function buildAnalyticsReport(input: AnalyticsReportInput): string {
   lines.push('# Athena Usage Analytics');
   lines.push('');
   lines.push(`Generated: ${new Date().toLocaleDateString(dateFormat)}`);
-  lines.push(`Source: ${userName || 'This device'}${importedSourceEntries.length > 0 ? ' plus aggregated imports' : ''}`);
+  lines.push(
+    `Source: ${userName || 'This device'}${importedSourceEntries.length > 0 ? ' plus aggregated imports' : ''}`,
+  );
   if (total.firstMessageAt) {
     lines.push(`First activity: ${new Date(total.firstMessageAt).toLocaleDateString(dateFormat)}`);
   }
@@ -271,9 +291,7 @@ export function buildAnalyticsReport(input: AnalyticsReportInput): string {
     'Cost figures are shown in the display currency selected in Settings, converted from USD. Exports record costUnit "USD".',
   );
   if (missingCostUnitSources.length > 0) {
-    const names = missingCostUnitSources
-      .map(([, source]) => source.userId || source.deviceId || 'Unknown')
-      .join(', ');
+    const names = missingCostUnitSources.map(([, source]) => source.userId || source.deviceId || 'Unknown').join(', ');
     lines.push('');
     lines.push(
       `Imported files created before the v3 export format do not state a cost unit (${names}); their costs are assumed to be USD.`,
@@ -353,7 +371,17 @@ export function buildAnalyticsReport(input: AnalyticsReportInput): string {
     lines.push('');
     lines.push(
       mdTable(
-        ['Model', 'Provider', 'Messages', 'Operations', 'Prompt tokens', 'Completion tokens', 'Cost', 'Stored summaries', 'Summary cost'],
+        [
+          'Model',
+          'Provider',
+          'Messages',
+          'Operations',
+          'Prompt tokens',
+          'Completion tokens',
+          'Cost',
+          'Stored summaries',
+          'Summary cost',
+        ],
         modelUsageRows.map((row) => [
           row.model,
           row.provider,
@@ -486,8 +514,14 @@ export function buildAnalyticsReport(input: AnalyticsReportInput): string {
           'Average latency (messages with recorded latency, combined)',
           avgLatency != null ? formatLatency(avgLatency) : 'N/A',
         ],
-        ['p50 latency (this device, local snapshots)', latencyPerc.p50 != null ? formatLatency(latencyPerc.p50) : 'N/A'],
-        ['p95 latency (this device, local snapshots)', latencyPerc.p95 != null ? formatLatency(latencyPerc.p95) : 'N/A'],
+        [
+          'p50 latency (this device, local snapshots)',
+          latencyPerc.p50 != null ? formatLatency(latencyPerc.p50) : 'N/A',
+        ],
+        [
+          'p95 latency (this device, local snapshots)',
+          latencyPerc.p95 != null ? formatLatency(latencyPerc.p95) : 'N/A',
+        ],
         ['Average end-to-end tokens per second (messages with latency, combined)', avgTps ?? 'N/A'],
         [
           'Cache read share, OpenAI-style records (this device; cached / prompt tokens)',
@@ -530,9 +564,7 @@ export function buildAnalyticsReport(input: AnalyticsReportInput): string {
         ['Failed messages', total.failedMessageCount],
         [
           'Error rate',
-          total.totalMessages > 0
-            ? `${((total.failedMessageCount / total.totalMessages) * 100).toFixed(2)}%`
-            : '0.00%',
+          total.totalMessages > 0 ? `${((total.failedMessageCount / total.totalMessages) * 100).toFixed(2)}%` : '0.00%',
         ],
         ['Messages with reasoning', total.messagesWithReasoning],
         ['Total attachments', total.totalAttachments],
@@ -626,12 +658,14 @@ const Analytics: React.FC = () => {
   }, [loadStats]);
 
   const handleExport = (): void => {
-    void exportAnalytics(userName).then(() => {
-      setSnack({ open: true, message: 'Analytics exported.', severity: 'success' });
-      void loadStats();
-    }).catch(() => {
-      setSnack({ open: true, message: 'Failed to export analytics.', severity: 'error' });
-    });
+    void exportAnalytics(userName)
+      .then(() => {
+        setSnack({ open: true, message: 'Analytics exported.', severity: 'success' });
+        void loadStats();
+      })
+      .catch(() => {
+        setSnack({ open: true, message: 'Failed to export analytics.', severity: 'error' });
+      });
   };
 
   const handleImportClick = (): void => {
@@ -695,7 +729,10 @@ const Analytics: React.FC = () => {
         messagesByModel: mergeRecordSum(total.messagesByModel, s.messagesByModel),
         messageSizeDistribution: mergeRecordSum(total.messageSizeDistribution, s.messageSizeDistribution),
         userMessageSizeDistribution: mergeRecordSum(total.userMessageSizeDistribution, s.userMessageSizeDistribution),
-        assistantMessageSizeDistribution: mergeRecordSum(total.assistantMessageSizeDistribution, s.assistantMessageSizeDistribution),
+        assistantMessageSizeDistribution: mergeRecordSum(
+          total.assistantMessageSizeDistribution,
+          s.assistantMessageSizeDistribution,
+        ),
         providerBreakdown: mergeProviderBreakdown(total.providerBreakdown, s.providerBreakdown),
         modelUsage: mergeModelUsage(total.modelUsage, s.modelUsage),
         operationUsage: mergeOperationUsage(total.operationUsage, s.operationUsage),
@@ -705,7 +742,10 @@ const Analytics: React.FC = () => {
             ? s.firstMessageAt
             : total.firstMessageAt
           : s.firstMessageAt,
-        lastMessageAt: s.lastMessageAt && (!total.lastMessageAt || s.lastMessageAt > total.lastMessageAt) ? s.lastMessageAt : total.lastMessageAt,
+        lastMessageAt:
+          s.lastMessageAt && (!total.lastMessageAt || s.lastMessageAt > total.lastMessageAt)
+            ? s.lastMessageAt
+            : total.lastMessageAt,
       };
     }
     return total;
@@ -792,7 +832,9 @@ const Analytics: React.FC = () => {
   if (!stats) {
     return (
       <Box sx={{ width: '100%', maxWidth: 800 }}>
-        <Typography variant="body2" color="text.secondary">
+        <Typography
+          variant="body2"
+          color="text.secondary">
           Failed to load analytics.
         </Typography>
       </Box>
@@ -800,40 +842,88 @@ const Analytics: React.FC = () => {
   }
 
   return (
-    <Stack spacing={4} sx={{ width: '100%', maxWidth: 800 }}>
+    <Stack
+      spacing={4}
+      sx={{ width: '100%', maxWidth: 800 }}>
       {/* ── Controls ── */}
-      <Box display="flex" gap={2} alignItems="center" flexWrap="wrap">
-        <Button variant="contained" startIcon={<DownloadIcon />} onClick={handleExport}>
+      <Box
+        display="flex"
+        gap={2}
+        alignItems="center"
+        flexWrap="wrap">
+        <Button
+          variant="contained"
+          startIcon={<DownloadIcon />}
+          onClick={handleExport}>
           Export Analytics
         </Button>
-        <Button variant="outlined" startIcon={<ContentCopyIcon />} onClick={handleCopyForLlm}>
+        <Button
+          variant="outlined"
+          startIcon={<ContentCopyIcon />}
+          onClick={handleCopyForLlm}>
           Copy as Markdown
         </Button>
-        <Button variant="outlined" startIcon={<UploadIcon />} onClick={handleImportClick}>
+        <Button
+          variant="outlined"
+          startIcon={<UploadIcon />}
+          onClick={handleImportClick}>
           Import Analytics
         </Button>
-        <input type="file" accept=".json" style={{ display: 'none' }} ref={fileInputRef} onChange={handleImportFile} />
-        <Button variant="text" size="small" startIcon={<RefreshIcon />} onClick={(): void => { void loadStats(); }}>
+        <input
+          type="file"
+          accept=".json"
+          style={{ display: 'none' }}
+          ref={fileInputRef}
+          onChange={handleImportFile}
+        />
+        <Button
+          variant="text"
+          size="small"
+          startIcon={<RefreshIcon />}
+          onClick={(): void => {
+            void loadStats();
+          }}>
           Refresh
         </Button>
       </Box>
-      <Typography variant="caption" color="text.secondary">
+      <Typography
+        variant="caption"
+        color="text.secondary">
         {ANALYTICS_EXPORT_PRIVACY_NOTE}
       </Typography>
 
       {/* ── Local Data ── */}
       <Box>
         <SectionHeader>Local Data (this device)</SectionHeader>
-        <StatRow label="Messages" value={stats.totalMessages.toLocaleString()} />
-        <StatRow label="Recorded tokens" value={formatTokens(stats.totalPromptTokens + stats.totalCompletionTokens)} />
-        <StatRow label="Recorded cost" value={formatCost(stats.totalCost)} />
+        <StatRow
+          label="Messages"
+          value={stats.totalMessages.toLocaleString()}
+        />
+        <StatRow
+          label="Recorded tokens"
+          value={formatTokens(stats.totalPromptTokens + stats.totalCompletionTokens)}
+        />
+        <StatRow
+          label="Recorded cost"
+          value={formatCost(stats.totalCost)}
+        />
         {stats.firstMessageAt && (
-          <StatRow label="First message" value={new Date(stats.firstMessageAt).toLocaleDateString(dateFormat)} />
+          <StatRow
+            label="First message"
+            value={new Date(stats.firstMessageAt).toLocaleDateString(dateFormat)}
+          />
         )}
         {stats.lastMessageAt && (
-          <StatRow label="Last message" value={new Date(stats.lastMessageAt).toLocaleDateString(dateFormat)} />
+          <StatRow
+            label="Last message"
+            value={new Date(stats.lastMessageAt).toLocaleDateString(dateFormat)}
+          />
         )}
-        <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 1 }}>
+        <Typography
+          variant="caption"
+          color="text.secondary"
+          component="p"
+          sx={{ mt: 1 }}>
           Cost is shown in the display currency selected in Settings, converted from USD. Exports record costUnit
           &quot;USD&quot;.
         </Typography>
@@ -841,11 +931,16 @@ const Analytics: React.FC = () => {
 
       {/* ── Empty snapshot notice ── */}
       {!snapshotReady && (
-        <Alert severity="info" action={
-          <Button color="inherit" size="small" onClick={handleRollupAndRefresh}>
-            Rollup Now
-          </Button>
-        }>
+        <Alert
+          severity="info"
+          action={
+            <Button
+              color="inherit"
+              size="small"
+              onClick={handleRollupAndRefresh}>
+              Rollup Now
+            </Button>
+          }>
           No snapshot data yet. Run a rollup to populate time-based analytics.
         </Alert>
       )}
@@ -854,17 +949,25 @@ const Analytics: React.FC = () => {
       {Object.keys(importedSources).length > 0 && (
         <Box>
           <SectionHeader>Aggregated Sources</SectionHeader>
-          <Typography variant="caption" color="text.secondary" component="p" sx={{ mb: 2 }}>
+          <Typography
+            variant="caption"
+            color="text.secondary"
+            component="p"
+            sx={{ mb: 2 }}>
             Each imported source records its export format, export date, and app version; hover a source name to see
             them.
           </Typography>
           {Object.values(importedSources).some((source) => !source.costUnit) && (
-            <Alert severity="info" sx={{ mb: 2 }}>
+            <Alert
+              severity="info"
+              sx={{ mb: 2 }}>
               Some imported files predate the v3 export format and do not state a cost unit. Their costs are assumed to
               be USD.
             </Alert>
           )}
-          <TableContainer component={Paper} variant="outlined">
+          <TableContainer
+            component={Paper}
+            variant="outlined">
             <Table size="small">
               <TableHead>
                 <TableRow>
@@ -882,7 +985,9 @@ const Analytics: React.FC = () => {
                   <TableCell align="right">{formatCost(stats.totalCost)}</TableCell>
                   <TableCell align="right">
                     {stats.summaryUniqueReadCount}/{stats.summaryGeneratedCount} (
-                    {stats.summaryGeneratedCount > 0 ? Math.round((stats.summaryUniqueReadCount / stats.summaryGeneratedCount) * 100) : 0}
+                    {stats.summaryGeneratedCount > 0
+                      ? Math.round((stats.summaryUniqueReadCount / stats.summaryGeneratedCount) * 100)
+                      : 0}
                     %)
                   </TableCell>
                   <TableCell align="right" />
@@ -896,8 +1001,7 @@ const Analytics: React.FC = () => {
                           title={`${meta.format} · exported ${formatSourceDate(
                             meta.exportedAt,
                             dateFormat,
-                          )} · v${meta.appVersion}`}
-                        >
+                          )} · v${meta.appVersion}`}>
                           <span>{source.userId || 'Unknown'}</span>
                         </Tooltip>
                       </TableCell>
@@ -912,7 +1016,10 @@ const Analytics: React.FC = () => {
                       </TableCell>
                       <TableCell align="right">
                         <Tooltip title="Remove source">
-                          <Button size="small" color="error" onClick={(): void => handleRemoveSource(deviceId)}>
+                          <Button
+                            size="small"
+                            color="error"
+                            onClick={(): void => handleRemoveSource(deviceId)}>
                             <DeleteIcon fontSize="small" />
                           </Button>
                         </Tooltip>
@@ -922,9 +1029,15 @@ const Analytics: React.FC = () => {
                 })}
                 {Object.keys(importedSources).length > 0 && combined && (
                   <TableRow sx={{ '& td': { borderTop: '2px solid', borderColor: 'divider' } }}>
-                    <TableCell><strong>Combined</strong></TableCell>
-                    <TableCell align="right"><strong>{combined.totalMessages}</strong></TableCell>
-                    <TableCell align="right"><strong>{formatCost(combined.totalCost)}</strong></TableCell>
+                    <TableCell>
+                      <strong>Combined</strong>
+                    </TableCell>
+                    <TableCell align="right">
+                      <strong>{combined.totalMessages}</strong>
+                    </TableCell>
+                    <TableCell align="right">
+                      <strong>{formatCost(combined.totalCost)}</strong>
+                    </TableCell>
                     <TableCell align="right">
                       <strong>
                         {combined.summaryUniqueReadCount}/{combined.summaryGeneratedCount} (
@@ -947,8 +1060,16 @@ const Analytics: React.FC = () => {
       {trends.length > 0 && (
         <Box>
           <SectionHeader>Trends</SectionHeader>
-          <Box display="flex" gap={1} justifyContent="flex-end" alignItems="center" flexWrap="wrap" sx={{ mb: 2 }}>
-            <FormControl size="small" sx={{ minWidth: 130 }}>
+          <Box
+            display="flex"
+            gap={1}
+            justifyContent="flex-end"
+            alignItems="center"
+            flexWrap="wrap"
+            sx={{ mb: 2 }}>
+            <FormControl
+              size="small"
+              sx={{ minWidth: 130 }}>
               <InputLabel>Range</InputLabel>
               <Select
                 value={trendMode}
@@ -960,17 +1081,24 @@ const Analytics: React.FC = () => {
                     setCustomFrom('');
                     setCustomTo('');
                   }
-                }}
-              >
+                }}>
                 <MenuItem value="preset">Preset</MenuItem>
                 <MenuItem value="all">All time</MenuItem>
                 <MenuItem value="custom">Custom range</MenuItem>
               </Select>
             </FormControl>
             {trendMode === 'preset' && (
-              <FormControl size="small" sx={{ minWidth: 100 }}>
+              <FormControl
+                size="small"
+                sx={{ minWidth: 100 }}>
                 <InputLabel>Days</InputLabel>
-                <Select value={trendDays} label="Days" onChange={(e): void => { setTrendDays(Number(e.target.value)); void loadStats(); }}>
+                <Select
+                  value={trendDays}
+                  label="Days"
+                  onChange={(e): void => {
+                    setTrendDays(Number(e.target.value));
+                    void loadStats();
+                  }}>
                   <MenuItem value={7}>7 days</MenuItem>
                   <MenuItem value={30}>30 days</MenuItem>
                   <MenuItem value={90}>90 days</MenuItem>
@@ -1000,7 +1128,12 @@ const Analytics: React.FC = () => {
               </>
             )}
             {(trendMode === 'all' || trendMode === 'custom') && (
-              <Button size="small" variant="outlined" onClick={(): void => { void loadStats(); }}>
+              <Button
+                size="small"
+                variant="outlined"
+                onClick={(): void => {
+                  void loadStats();
+                }}>
                 Apply
               </Button>
             )}
@@ -1008,18 +1141,14 @@ const Analytics: React.FC = () => {
           <Box sx={{ mb: 2 }}>
             <LineChart
               xAxis={[{ data: trends.map((t) => dateLabel(t.date)), scaleType: 'band' }]}
-              series={[
-                { data: trends.map((t) => t.messageCount), label: 'Usage events', color: '#1976d2' },
-              ]}
+              series={[{ data: trends.map((t) => t.messageCount), label: 'Usage events', color: '#1976d2' }]}
               height={200}
             />
           </Box>
           <Box sx={{ mb: 2 }}>
             <LineChart
               xAxis={[{ data: trends.map((t) => dateLabel(t.date)), scaleType: 'band' }]}
-              series={[
-                { data: trends.map((t) => t.cost), label: 'Cost', color: '#dc004e' },
-              ]}
+              series={[{ data: trends.map((t) => t.cost), label: 'Cost', color: '#dc004e' }]}
               height={200}
             />
           </Box>
@@ -1034,13 +1163,22 @@ const Analytics: React.FC = () => {
               height={200}
             />
           </Box>
-          <Typography variant="caption" color="text.secondary" component="p" sx={{ mb: 2 }}>
+          <Typography
+            variant="caption"
+            color="text.secondary"
+            component="p"
+            sx={{ mb: 2 }}>
             This device only, from local snapshot data. Preset ranges cover the last N calendar days in UTC and include
             inactive dates as zero rows; custom and all-time ranges show recorded dates only. Usage events include
             background operations. Latency percentiles use local snapshot samples only.
           </Typography>
-          <TableContainer component={Paper} variant="outlined" sx={{ maxHeight: 400 }}>
-            <Table size="small" stickyHeader>
+          <TableContainer
+            component={Paper}
+            variant="outlined"
+            sx={{ maxHeight: 400 }}>
+            <Table
+              size="small"
+              stickyHeader>
               <TableHead>
                 <TableRow>
                   <TableCell>Date (UTC)</TableCell>
@@ -1074,12 +1212,18 @@ const Analytics: React.FC = () => {
       {providerRows.length > 0 && (
         <Box>
           <SectionHeader>By Provider</SectionHeader>
-          <Typography variant="caption" color="text.secondary" component="p" sx={{ mb: 2 }}>
+          <Typography
+            variant="caption"
+            color="text.secondary"
+            component="p"
+            sx={{ mb: 2 }}>
             Assistant messages with a recorded model, grouped by the provider that model currently maps to, including
             aggregated sources. Cost and tokens include tracked background operations.
           </Typography>
           {hasLegacyImportedSources && (
-            <Alert severity="info" sx={{ mb: 2 }}>
+            <Alert
+              severity="info"
+              sx={{ mb: 2 }}>
               Legacy imports ({legacySourceNames.join(', ')}) predate provider-level cost/token tracking. Their message
               counts are still included, but provider rows cover {providerCostCoverage.toFixed(1)}% of recorded cost and{' '}
               {providerTokenCoverage.toFixed(1)}% of recorded tokens.
@@ -1088,14 +1232,16 @@ const Analytics: React.FC = () => {
           <Box sx={{ mb: 2 }}>
             <BarChart
               xAxis={[{ data: providerRows.map((p) => p.provider), scaleType: 'band' }]}
-              series={[
-                { data: providerRows.map((p) => p.messages), label: 'Assistant messages', color: '#1976d2' },
-              ]}
+              series={[{ data: providerRows.map((p) => p.messages), label: 'Assistant messages', color: '#1976d2' }]}
               height={250}
             />
           </Box>
-          <TableContainer component={Paper} variant="outlined">
-            <Table size="small" data-testid="provider-breakdown-table">
+          <TableContainer
+            component={Paper}
+            variant="outlined">
+            <Table
+              size="small"
+              data-testid="provider-breakdown-table">
               <TableHead>
                 <TableRow>
                   <TableCell>Provider</TableCell>
@@ -1116,8 +1262,13 @@ const Analytics: React.FC = () => {
               </TableBody>
             </Table>
           </TableContainer>
-          <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 1 }}>
-            &quot;Unknown&quot; groups models that no longer resolve to a configured provider; it is not a real provider.
+          <Typography
+            variant="caption"
+            color="text.secondary"
+            component="p"
+            sx={{ mt: 1 }}>
+            &quot;Unknown&quot; groups models that no longer resolve to a configured provider; it is not a real
+            provider.
           </Typography>
         </Box>
       )}
@@ -1126,21 +1277,35 @@ const Analytics: React.FC = () => {
       {toolUsage.length > 0 && (
         <Box>
           <SectionHeader>Tool Usage</SectionHeader>
-          <Typography variant="caption" color="text.secondary" component="p" sx={{ mb: 2 }}>
-            This device only, from local tool logs. Tool names appear as recorded, so renamed tools may show as
-            separate rows.
+          <Typography
+            variant="caption"
+            color="text.secondary"
+            component="p"
+            sx={{ mb: 2 }}>
+            This device only, from local tool logs. Tool names appear as recorded, so renamed tools may show as separate
+            rows.
           </Typography>
           <Box sx={{ mb: 2 }}>
             <BarChart
               xAxis={[{ data: toolUsage.map((t) => t.tool), scaleType: 'band' }]}
               series={[
-                { data: toolUsage.map((t) => t.calls - Math.round(t.calls * t.successRate / 100)), label: 'Failed', color: '#dc004e' },
-                { data: toolUsage.map((t) => Math.round(t.calls * t.successRate / 100)), label: 'Successful', color: '#4caf50' },
+                {
+                  data: toolUsage.map((t) => t.calls - Math.round((t.calls * t.successRate) / 100)),
+                  label: 'Failed',
+                  color: '#dc004e',
+                },
+                {
+                  data: toolUsage.map((t) => Math.round((t.calls * t.successRate) / 100)),
+                  label: 'Successful',
+                  color: '#4caf50',
+                },
               ]}
               height={250}
             />
           </Box>
-          <TableContainer component={Paper} variant="outlined">
+          <TableContainer
+            component={Paper}
+            variant="outlined">
             <Table size="small">
               <TableHead>
                 <TableRow>
@@ -1158,17 +1323,24 @@ const Analytics: React.FC = () => {
                       {t.errors.length > 0 ? (
                         <Tooltip
                           title={
-                            <Box component="span" sx={{ whiteSpace: 'pre-wrap', maxWidth: 400 }}>
+                            <Box
+                              component="span"
+                              sx={{ whiteSpace: 'pre-wrap', maxWidth: 400 }}>
                               {t.errors.map((e, i) => (
-                                <Box key={i} component="span" sx={{ display: 'block', mb: i < t.errors.length - 1 ? 0.5 : 0 }}>
+                                <Box
+                                  key={i}
+                                  component="span"
+                                  sx={{ display: 'block', mb: i < t.errors.length - 1 ? 0.5 : 0 }}>
                                   {e}
                                 </Box>
                               ))}
                             </Box>
                           }
-                          placement="left"
-                        >
-                          <Typography component="span" variant="body2" sx={{ cursor: 'help', borderBottom: '1px dotted' }}>
+                          placement="left">
+                          <Typography
+                            component="span"
+                            variant="body2"
+                            sx={{ cursor: 'help', borderBottom: '1px dotted' }}>
                             {t.successRate}%
                           </Typography>
                         </Tooltip>
@@ -1189,7 +1361,10 @@ const Analytics: React.FC = () => {
         <SectionHeader>Summary Effectiveness</SectionHeader>
         {combined ? (
           <>
-            <StatRow label="Messages with a stored summary" value={combined.summaryGeneratedCount} />
+            <StatRow
+              label="Messages with a stored summary"
+              value={combined.summaryGeneratedCount}
+            />
             <StatRow
               label="Stored summary cost (latest generation per message)"
               value={formatCost(combined.summaryTotalCost)}
@@ -1203,15 +1378,24 @@ const Analytics: React.FC = () => {
               value={combined.summaryUniqueReadCount}
               total={combined.summaryGeneratedCount}
             />
-            <StatRow label="Tracked retrieval events" value={combined.summaryTotalReadCount} />
-            <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 1 }}>
+            <StatRow
+              label="Tracked retrieval events"
+              value={combined.summaryTotalReadCount}
+            />
+            <Typography
+              variant="caption"
+              color="text.secondary"
+              component="p"
+              sx={{ mt: 1 }}>
               Summaries are generated lazily when a long message is first represented by a directory preview or
               truncation preview. Regenerating a summary overwrites its stored cost and tokens. Retrieval counts cover
               summaries injected by those two paths.
             </Typography>
           </>
         ) : (
-          <Typography variant="body2" color="text.secondary">
+          <Typography
+            variant="body2"
+            color="text.secondary">
             No data available.
           </Typography>
         )}
@@ -1222,22 +1406,36 @@ const Analytics: React.FC = () => {
         <SectionHeader>Message Size Distribution</SectionHeader>
         {combined ? (
           <>
-            <Typography variant="caption" color="text.secondary" component="p" sx={{ mb: 2 }}>
+            <Typography
+              variant="caption"
+              color="text.secondary"
+              component="p"
+              sx={{ mb: 2 }}>
               Message length in characters, grouped into buckets (for example, 0-100 characters).
             </Typography>
             <Box sx={{ mb: 2 }}>
               <BarChart
                 xAxis={[{ data: SIZE_BUCKET_ORDER.map((bucket) => `${bucket} chars`), scaleType: 'band' }]}
                 series={[
-                  { data: SIZE_BUCKET_ORDER.map((b) => combined.userMessageSizeDistribution[b] || 0), label: 'User', color: '#1976d2' },
-                  { data: SIZE_BUCKET_ORDER.map((b) => combined.assistantMessageSizeDistribution[b] || 0), label: 'LLM', color: '#4caf50' },
+                  {
+                    data: SIZE_BUCKET_ORDER.map((b) => combined.userMessageSizeDistribution[b] || 0),
+                    label: 'User',
+                    color: '#1976d2',
+                  },
+                  {
+                    data: SIZE_BUCKET_ORDER.map((b) => combined.assistantMessageSizeDistribution[b] || 0),
+                    label: 'LLM',
+                    color: '#4caf50',
+                  },
                 ]}
                 height={200}
               />
             </Box>
           </>
         ) : (
-          <Typography variant="body2" color="text.secondary">
+          <Typography
+            variant="body2"
+            color="text.secondary">
             No data available.
           </Typography>
         )}
@@ -1248,12 +1446,21 @@ const Analytics: React.FC = () => {
         <SectionHeader>By Model</SectionHeader>
         {(combined?.modelUsage ?? []).length > 0 ? (
           <>
-            <Typography variant="caption" color="text.secondary" component="p" sx={{ mb: 2 }}>
-              Cost and tokens cover attributed chat messages and operations; ambiguous legacy request tokens are omitted.
-              Summary cost is a separate subtotal, with unknown models grouped separately. Pre-v3 imports lack model rows.
+            <Typography
+              variant="caption"
+              color="text.secondary"
+              component="p"
+              sx={{ mb: 2 }}>
+              Cost and tokens cover attributed chat messages and operations; ambiguous legacy request tokens are
+              omitted. Summary cost is a separate subtotal, with unknown models grouped separately. Pre-v3 imports lack
+              model rows.
             </Typography>
-            <TableContainer component={Paper} variant="outlined">
-              <Table size="small" data-testid="model-usage-table">
+            <TableContainer
+              component={Paper}
+              variant="outlined">
+              <Table
+                size="small"
+                data-testid="model-usage-table">
                 <TableHead>
                   <TableRow>
                     <TableCell>Model</TableCell>
@@ -1269,7 +1476,8 @@ const Analytics: React.FC = () => {
                 <TableBody>
                   {(combined?.modelUsage ?? []).map((row) => (
                     <TableRow key={JSON.stringify([row.model, row.providerId ?? row.provider])}>
-                      <TableCell sx={{ maxWidth: 200, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      <TableCell
+                        sx={{ maxWidth: 200, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                         {row.model}
                       </TableCell>
                       <TableCell>{row.provider}</TableCell>
@@ -1286,7 +1494,9 @@ const Analytics: React.FC = () => {
             </TableContainer>
           </>
         ) : (
-          <Typography variant="body2" color="text.secondary">
+          <Typography
+            variant="body2"
+            color="text.secondary">
             No per-model data available.
           </Typography>
         )}
@@ -1297,12 +1507,20 @@ const Analytics: React.FC = () => {
         <SectionHeader>By Operation</SectionHeader>
         {(combined?.operationUsage ?? []).length > 0 ? (
           <>
-            <Typography variant="caption" color="text.secondary" component="p" sx={{ mb: 2 }}>
+            <Typography
+              variant="caption"
+              color="text.secondary"
+              component="p"
+              sx={{ mb: 2 }}>
               Background LLM and media calls. Operations never contribute to message counts. &quot;Unknown usage&quot;
               marks calls whose provider did not report tokens or cost.
             </Typography>
-            <TableContainer component={Paper} variant="outlined">
-              <Table size="small" data-testid="operation-usage-table">
+            <TableContainer
+              component={Paper}
+              variant="outlined">
+              <Table
+                size="small"
+                data-testid="operation-usage-table">
                 <TableHead>
                   <TableRow>
                     <TableCell>Operation</TableCell>
@@ -1329,7 +1547,9 @@ const Analytics: React.FC = () => {
             </TableContainer>
           </>
         ) : (
-          <Typography variant="body2" color="text.secondary">
+          <Typography
+            variant="body2"
+            color="text.secondary">
             No per-operation data available.
           </Typography>
         )}
@@ -1340,15 +1560,25 @@ const Analytics: React.FC = () => {
         <SectionHeader>Active Features</SectionHeader>
         {Object.keys(stats.features).length > 0 ? (
           <>
-            <Typography variant="caption" color="text.secondary" component="p" sx={{ mb: 2 }}>
+            <Typography
+              variant="caption"
+              color="text.secondary"
+              component="p"
+              sx={{ mb: 2 }}>
               This device only, showing current setting values rather than historical settings.
             </Typography>
             {Object.entries(stats.features).map(([key, value]) => (
-              <StatRow key={key} label={key} value={value} />
+              <StatRow
+                key={key}
+                label={key}
+                value={value}
+              />
             ))}
           </>
         ) : (
-          <Typography variant="body2" color="text.secondary">
+          <Typography
+            variant="body2"
+            color="text.secondary">
             No features data.
           </Typography>
         )}
@@ -1390,19 +1620,25 @@ const Analytics: React.FC = () => {
               label="Cache read share, Anthropic-style records (this device)"
               value={formatCacheRate('anthropic', stats.cacheByFormat?.anthropic)}
             />
-            <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 1 }}>
+            <Typography
+              variant="caption"
+              color="text.secondary"
+              component="p"
+              sx={{ mt: 1 }}>
               Percentiles use local snapshot samples only, while the combined average uses message-level latency.
               Throughput uses completion tokens from the same message records that recorded latency; background
               operations and latency-less messages are excluded. It measures end-to-end throughput, not model decoding
               speed.
               {!hasAlignedLatencyTokens &&
-                ' Some imported sources lack aligned token/latency totals, so combined throughput is not reported.'}
-              {' '}Cache shares use recorded provider formats where available. Imports, unresolved formats, ambiguous
-              request tokens, and invalid OpenAI cache counts are excluded.
+                ' Some imported sources lack aligned token/latency totals, so combined throughput is not reported.'}{' '}
+              Cache shares use recorded provider formats where available. Imports, unresolved formats, ambiguous request
+              tokens, and invalid OpenAI cache counts are excluded.
             </Typography>
           </>
         ) : (
-          <Typography variant="body2" color="text.secondary">
+          <Typography
+            variant="body2"
+            color="text.secondary">
             No data available.
           </Typography>
         )}
@@ -1413,14 +1649,33 @@ const Analytics: React.FC = () => {
         <SectionHeader>Content Stats</SectionHeader>
         {combined ? (
           <>
-            <Typography variant="caption" color="text.secondary" component="p" sx={{ mb: 2 }}>
+            <Typography
+              variant="caption"
+              color="text.secondary"
+              component="p"
+              sx={{ mb: 2 }}>
               Combined aggregated sources.
             </Typography>
-            <StatRow label="User Messages" value={combined.messagesByType.user || 0} />
-            <StatRow label="Assistant Messages" value={combined.messagesByType.assistant || 0} />
-            <StatRow label="System Messages" value={combined.messagesByType.system || 0} />
-            <StatRow label="AI Notes" value={combined.messagesByType.aiNote || 0} />
-            <StatRow label="Failed Messages" value={combined.failedMessageCount} />
+            <StatRow
+              label="User Messages"
+              value={combined.messagesByType.user || 0}
+            />
+            <StatRow
+              label="Assistant Messages"
+              value={combined.messagesByType.assistant || 0}
+            />
+            <StatRow
+              label="System Messages"
+              value={combined.messagesByType.system || 0}
+            />
+            <StatRow
+              label="AI Notes"
+              value={combined.messagesByType.aiNote || 0}
+            />
+            <StatRow
+              label="Failed Messages"
+              value={combined.failedMessageCount}
+            />
             <StatRow
               label="Error Rate"
               value={
@@ -1429,15 +1684,35 @@ const Analytics: React.FC = () => {
                   : '0.00%'
               }
             />
-            <StatRow label="Messages with Reasoning" value={combined.messagesWithReasoning} />
-            <StatRow label="Total Attachments" value={combined.totalAttachments} />
-            <StatRow label="Web Searches" value={combined.totalWebSearches} />
-            <StatRow label="Fork entries (incl. Main)" value={combined.totalForks} />
-            <StatRow label="Debate Topics" value={combined.debateTopicCount} />
-            <StatRow label="Topics with Scratchpad" value={combined.topicsWithScratchpad} />
+            <StatRow
+              label="Messages with Reasoning"
+              value={combined.messagesWithReasoning}
+            />
+            <StatRow
+              label="Total Attachments"
+              value={combined.totalAttachments}
+            />
+            <StatRow
+              label="Web Searches"
+              value={combined.totalWebSearches}
+            />
+            <StatRow
+              label="Fork entries (incl. Main)"
+              value={combined.totalForks}
+            />
+            <StatRow
+              label="Debate Topics"
+              value={combined.debateTopicCount}
+            />
+            <StatRow
+              label="Topics with Scratchpad"
+              value={combined.topicsWithScratchpad}
+            />
           </>
         ) : (
-          <Typography variant="body2" color="text.secondary">
+          <Typography
+            variant="body2"
+            color="text.secondary">
             No data available.
           </Typography>
         )}
@@ -1447,9 +1722,11 @@ const Analytics: React.FC = () => {
         open={snack.open}
         autoHideDuration={4000}
         onClose={(): void => setSnack({ ...snack, open: false })}
-        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
-      >
-        <Alert onClose={(): void => setSnack({ ...snack, open: false })} severity={snack.severity} sx={{ width: '100%' }}>
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}>
+        <Alert
+          onClose={(): void => setSnack({ ...snack, open: false })}
+          severity={snack.severity}
+          sx={{ width: '100%' }}>
           {snack.message}
         </Alert>
       </Snackbar>
@@ -1473,18 +1750,18 @@ function mergeProviderBreakdown(
   return [...merged.values()];
 }
 
-function mergeRecordSum(a: Record<string, number> | undefined, b: Record<string, number> | undefined): Record<string, number> {
-  const result: Record<string, number> = { ...a ?? {} };
+function mergeRecordSum(
+  a: Record<string, number> | undefined,
+  b: Record<string, number> | undefined,
+): Record<string, number> {
+  const result: Record<string, number> = { ...(a ?? {}) };
   for (const [key, value] of Object.entries(b ?? {})) {
     result[key] = (result[key] || 0) + value;
   }
   return result;
 }
 
-function mergeModelUsage(
-  a: ModelUsageRow[] | undefined,
-  b: ModelUsageRow[] | undefined,
-): ModelUsageRow[] | undefined {
+function mergeModelUsage(a: ModelUsageRow[] | undefined, b: ModelUsageRow[] | undefined): ModelUsageRow[] | undefined {
   if (!a && !b) return undefined;
   const merged = new Map<string, ModelUsageRow>();
   for (const row of [...(a ?? []), ...(b ?? [])]) {
@@ -1516,7 +1793,9 @@ function mergeModelUsage(
     existing.summaryCost += row.summaryCost;
     merged.set(key, existing);
   }
-  return [...merged.values()].sort((a, b) => b.cost - a.cost || b.messages - a.messages || a.model.localeCompare(b.model));
+  return [...merged.values()].sort(
+    (a, b) => b.cost - a.cost || b.messages - a.messages || a.model.localeCompare(b.model),
+  );
 }
 
 function mergeOperationUsage(

@@ -1,6 +1,9 @@
 import Dexie from 'dexie';
 const mockExportDB = jest.fn<Promise<Blob>, [unknown, { prettyJson: boolean }]>();
-const mockImportInto = jest.fn<Promise<void>, [unknown, File | Blob, { overwriteValues: boolean; clearTablesBeforeImport: boolean }]>();
+const mockImportInto = jest.fn<
+  Promise<void>,
+  [unknown, File | Blob, { overwriteValues: boolean; clearTablesBeforeImport: boolean }]
+>();
 const mockImportDB = jest.fn<Promise<unknown>, [File | Blob, { name: string }]>();
 interface PeakImportMeta {
   formatName: 'dexie';
@@ -25,7 +28,9 @@ const mockAddNotification = jest.fn<undefined, [string, string | undefined]>();
 
 jest.mock('dexie-export-import', () => ({
   exportDB: (...args: [unknown, { prettyJson: boolean }]): Promise<Blob> => mockExportDB(...args),
-  importInto: (...args: [unknown, File | Blob, { overwriteValues: boolean; clearTablesBeforeImport: boolean }]): Promise<void> => mockImportInto(...args),
+  importInto: (
+    ...args: [unknown, File | Blob, { overwriteValues: boolean; clearTablesBeforeImport: boolean }]
+  ): Promise<void> => mockImportInto(...args),
   importDB: (...args: [File | Blob, { name: string }]): Promise<unknown> => mockImportDB(...args),
   peakImportFile: (...args: [File | Blob]): Promise<PeakImportMeta> => mockPeakImportFile(...args),
 }));
@@ -333,18 +338,20 @@ describe('BackupService internal backup', () => {
       },
     }));
 
-    const mockGetDirectory = jest.fn((): Promise<{
-      getFileHandle: (name: string, opts?: { create: boolean }) => Promise<FileSystemFileHandleLike>;
-    }> => {
-      const writable: FileSystemWritableFileStreamLike = {
-        write: jest.fn((): Promise<void> => Promise.resolve()),
-        close: jest.fn((): Promise<void> => Promise.resolve()),
-      };
-      const handle = createHandle('granted', 'granted', writable);
-      return Promise.resolve({
-        getFileHandle: jest.fn((): Promise<FileSystemFileHandleLike> => Promise.resolve(handle)),
-      });
-    });
+    const mockGetDirectory = jest.fn(
+      (): Promise<{
+        getFileHandle: (name: string, opts?: { create: boolean }) => Promise<FileSystemFileHandleLike>;
+      }> => {
+        const writable: FileSystemWritableFileStreamLike = {
+          write: jest.fn((): Promise<void> => Promise.resolve()),
+          close: jest.fn((): Promise<void> => Promise.resolve()),
+        };
+        const handle = createHandle('granted', 'granted', writable);
+        return Promise.resolve({
+          getFileHandle: jest.fn((): Promise<FileSystemFileHandleLike> => Promise.resolve(handle)),
+        });
+      },
+    );
 
     Object.defineProperty(navigator, 'storage', {
       value: { getDirectory: mockGetDirectory },
@@ -373,7 +380,12 @@ describe('BackupService internal backup', () => {
     });
 
     Object.defineProperty(navigator, 'storage', {
-      value: { getDirectory: jest.fn((): Promise<{ getFileHandle: typeof mockGetFileHandle }> => Promise.resolve({ getFileHandle: mockGetFileHandle })) },
+      value: {
+        getDirectory: jest.fn(
+          (): Promise<{ getFileHandle: typeof mockGetFileHandle }> =>
+            Promise.resolve({ getFileHandle: mockGetFileHandle }),
+        ),
+      },
       configurable: true,
       writable: true,
     });
@@ -617,7 +629,7 @@ describe('BackupService download/restore/merge', () => {
     });
 
     const restore = service.restoreBackup(file);
-  const outcome = expect(restore).rejects.toThrow('Database version differs');
+    const outcome = expect(restore).rejects.toThrow('Database version differs');
     await exportStarted;
     rows.set('new-message', 'committed after export');
     releaseExport();
@@ -755,8 +767,8 @@ describe('BackupService download/restore/merge', () => {
       close: jest.fn((): Promise<void> => Promise.resolve()),
     };
     mockGet.mockResolvedValue(createHandle('granted', 'granted', writable));
-    mockExportDB.mockImplementation((): Promise<Blob> =>
-      Promise.resolve(databaseCleared ? clearedDatabaseBackup : intactBackup),
+    mockExportDB.mockImplementation(
+      (): Promise<Blob> => Promise.resolve(databaseCleared ? clearedDatabaseBackup : intactBackup),
     );
     mockImportInto.mockImplementation((): Promise<void> => {
       databaseCleared = true;
@@ -811,7 +823,9 @@ describe('BackupService download/restore/merge', () => {
     const service = loadBackupService();
     const file = createMockFile(JSON.stringify({ data: { messages: [] } }));
 
-    await expect(service.restoreBackup(file)).rejects.toThrow('Restore aborted because a safety backup could not be created');
+    await expect(service.restoreBackup(file)).rejects.toThrow(
+      'Restore aborted because a safety backup could not be created',
+    );
     expect(mockImportInto).not.toHaveBeenCalled();
     expect(mockAddNotification).toHaveBeenCalledWith(
       'Restore aborted: a safety backup of your current data could not be created.',

@@ -235,20 +235,20 @@ const DebateView = ({ topic, messages }: DebateViewProps): JSX.Element => {
       {/* Info banner for empty debates */}
       {messages.length === 0 && !debateSending && (
         <Box sx={{ overflowY: 'auto', maxHeight: '45%', flexShrink: 0 }}>
-        <ModeEmptyState
-          mode="debate"
-          title="Compare two perspectives"
-          description="Choose two models below, then ask a question to compare their answers, reviews, and consensus."
-          actionLabel="Write a debate question"
-          onAction={(): void => document.getElementById('athena-debate-input')?.focus()}
-        />
-        <Alert
-          severity="info"
-          variant="outlined"
-          sx={{ mx: 2, mt: 1, flexShrink: 0 }}>
-          Debates run 4 rounds (answer, review, final, consensus) and cost roughly 8× a single question. This can take a
-          while.
-        </Alert>
+          <ModeEmptyState
+            mode="debate"
+            title="Compare two perspectives"
+            description="Choose two models below, then ask a question to compare their answers, reviews, and consensus."
+            actionLabel="Write a debate question"
+            onAction={(): void => document.getElementById('athena-debate-input')?.focus()}
+          />
+          <Alert
+            severity="info"
+            variant="outlined"
+            sx={{ mx: 2, mt: 1, flexShrink: 0 }}>
+            Debates run 4 rounds (answer, review, final, consensus) and cost roughly 8× a single question. This can take
+            a while.
+          </Alert>
         </Box>
       )}
 

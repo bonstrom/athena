@@ -1,4 +1,3 @@
- 
 import type { Topic, Message, LearningCycle, LearningDay } from '../../database/AthenaDb';
 import { createTopic, createMessage } from '../../testUtils';
 
@@ -76,7 +75,9 @@ beforeEach(() => {
   mockMessagesBulkDelete.mockResolvedValue(undefined);
   mockCyclesBulkDelete.mockResolvedValue(undefined);
   mockDaysBulkDelete.mockResolvedValue(undefined);
-  mockTransaction.mockImplementation((_mode: string, _tables: unknown[], scope: () => Promise<unknown>): Promise<unknown> => scope());
+  mockTransaction.mockImplementation(
+    (_mode: string, _tables: unknown[], scope: () => Promise<unknown>): Promise<unknown> => scope(),
+  );
 });
 
 describe('analyzeDatabaseHealth', () => {

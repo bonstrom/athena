@@ -27,7 +27,11 @@ const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
   onCancel,
 }) => {
   return (
-    <Dialog open={open} onClose={onCancel} maxWidth="xs" fullWidth>
+    <Dialog
+      open={open}
+      onClose={onCancel}
+      maxWidth="xs"
+      fullWidth>
       <DialogTitle sx={{ fontWeight: 'bold' }}>{title}</DialogTitle>
       {message && (
         <DialogContent>
@@ -35,10 +39,11 @@ const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
         </DialogContent>
       )}
       <DialogActions>
-        <Button onClick={onCancel}>
-          {cancelLabel}
-        </Button>
-        <Button onClick={onConfirm} color={destructive ? 'error' : 'primary'} variant={destructive ? 'contained' : 'text'}>
+        <Button onClick={onCancel}>{cancelLabel}</Button>
+        <Button
+          onClick={onConfirm}
+          color={destructive ? 'error' : 'primary'}
+          variant={destructive ? 'contained' : 'text'}>
           {confirmLabel}
         </Button>
       </DialogActions>

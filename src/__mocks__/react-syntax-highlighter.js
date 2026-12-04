@@ -1,7 +1,8 @@
 const React = require('react');
 
 const SyntaxHighlighter = Object.assign(
-  ({ children, language }) => React.createElement('pre', { 'data-testid': 'syntax-highlighter', 'data-language': language }, children),
+  ({ children, language }) =>
+    React.createElement('pre', { 'data-testid': 'syntax-highlighter', 'data-language': language }, children),
   { registerLanguage: () => {}, alias: () => {} },
 );
 

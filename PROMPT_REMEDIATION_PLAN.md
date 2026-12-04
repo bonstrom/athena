@@ -6,18 +6,18 @@ consensus uses **anonymize + stable format** (no UI change), and Curator outline
 
 ## Findings (verified)
 
-| # | Finding | Evidence |
-|---|---|---|
-| 1 | Inspector ≠ runtime prompts | `buildFullContext` (`ChatStore.ts:267`) has ask-user/retrieval/Curator; `sendMessageStream` (`:776`) omits them. |
-| 2 | Custom instructions leak into every internal task | `llmService.ts:695` (`buildPayload`) prepends to naming/summary/suggestions/SVG/curator/debate; debate also adds its own (`DebateStore.ts:33`). |
-| 3 | Inconsistent structured output | permissive curator parsing (`CuratorView.tsx:176-341`); two reply-suggestion parsers (`ChatStore.ts:1372/1400`). |
-| 4 | Contradictory difficulty | `constants.ts:237` vs `:259`. |
-| 5 | Dead Curator rules | `CURATOR_SYSTEM_PROMPT` inspector-only. |
-| 6 | Part prompt repeats context | `constants.ts:170-226`. |
-| 7 | Clickbait wording | `constants.ts:216`. |
-| 8 | RAG elevated to system message | `TopicStore.ts:333`. |
-| 9 | Retrieval limits disagree | `llmService.ts:98` "500 chars" vs `RAG_CONTENT_LIMIT=800`. |
-| 10 | Debate review criticism-only / consensus Model A / duplicated prompts | `DebateStore.ts`. |
+| #   | Finding                                                               | Evidence                                                                                                                                        |
+| --- | --------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Inspector ≠ runtime prompts                                           | `buildFullContext` (`ChatStore.ts:267`) has ask-user/retrieval/Curator; `sendMessageStream` (`:776`) omits them.                                |
+| 2   | Custom instructions leak into every internal task                     | `llmService.ts:695` (`buildPayload`) prepends to naming/summary/suggestions/SVG/curator/debate; debate also adds its own (`DebateStore.ts:33`). |
+| 3   | Inconsistent structured output                                        | permissive curator parsing (`CuratorView.tsx:176-341`); two reply-suggestion parsers (`ChatStore.ts:1372/1400`).                                |
+| 4   | Contradictory difficulty                                              | `constants.ts:237` vs `:259`.                                                                                                                   |
+| 5   | Dead Curator rules                                                    | `CURATOR_SYSTEM_PROMPT` inspector-only.                                                                                                         |
+| 6   | Part prompt repeats context                                           | `constants.ts:170-226`.                                                                                                                         |
+| 7   | Clickbait wording                                                     | `constants.ts:216`.                                                                                                                             |
+| 8   | RAG elevated to system message                                        | `TopicStore.ts:333`.                                                                                                                            |
+| 9   | Retrieval limits disagree                                             | `llmService.ts:98` "500 chars" vs `RAG_CONTENT_LIMIT=800`.                                                                                      |
+| 10  | Debate review criticism-only / consensus Model A / duplicated prompts | `DebateStore.ts`.                                                                                                                               |
 
 ## Implementation
 

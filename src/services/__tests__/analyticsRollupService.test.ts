@@ -4,7 +4,10 @@ import type { AnalyticsSnapshot, LlmOperationUsage, Message } from '../../databa
 const mockMessagesToArray = jest.fn<Promise<Message[]>, []>();
 const mockOperationUsagesToArray = jest.fn<Promise<LlmOperationUsage[]>, []>();
 const mockWhereAboveOrEqual = jest.fn<{ toArray: () => Promise<Message[]> }, [string]>();
-const mockWhereCreated = jest.fn<{ aboveOrEqual: (marker: string) => { toArray: () => Promise<Message[]> } }, [string]>();
+const mockWhereCreated = jest.fn<
+  { aboveOrEqual: (marker: string) => { toArray: () => Promise<Message[]> } },
+  [string]
+>();
 
 const mockSnapshotGet = jest.fn<Promise<AnalyticsSnapshot | undefined>, [string]>();
 const mockSnapshotPut = jest.fn<Promise<string>, [AnalyticsSnapshot]>();
@@ -37,7 +40,9 @@ jest.mock('../../database/AthenaDb', () => ({
     },
     llmOperationUsages: {
       toArray: (): Promise<LlmOperationUsage[]> => mockOperationUsagesToArray(),
-      where: (_field: string): { aboveOrEqual: (_marker: string) => { toArray: () => Promise<LlmOperationUsage[]> } } => ({
+      where: (
+        _field: string,
+      ): { aboveOrEqual: (_marker: string) => { toArray: () => Promise<LlmOperationUsage[]> } } => ({
         aboveOrEqual: (_marker: string): { toArray: () => Promise<LlmOperationUsage[]> } => ({
           toArray: (): Promise<LlmOperationUsage[]> => mockOperationUsagesToArray(),
         }),
@@ -60,7 +65,8 @@ jest.mock('../../database/AthenaDb', () => ({
       get: (id: string): Promise<{ id: string; value: unknown } | undefined> => mockUserSettingsGet(id),
       put: (setting: { id: string; value: unknown }): Promise<string> => mockUserSettingsPut(setting),
     },
-    transaction: (mode: string, tables: unknown[], scope: () => Promise<unknown>): Promise<unknown> => mockTransaction(mode, tables, scope),
+    transaction: (mode: string, tables: unknown[], scope: () => Promise<unknown>): Promise<unknown> =>
+      mockTransaction(mode, tables, scope),
   },
   AnalyticsSnapshot: {},
 }));
@@ -76,7 +82,12 @@ jest.mock('../../store/ProviderStore', () => ({
 }));
 
 import type { UserChatModel, LlmProvider } from '../../types/provider';
-import { rollupAnalytics, resolveProviderName, resolveProviderFormat, rebuildAnalyticsOwnership } from '../analyticsRollupService';
+import {
+  rollupAnalytics,
+  resolveProviderName,
+  resolveProviderFormat,
+  rebuildAnalyticsOwnership,
+} from '../analyticsRollupService';
 
 const localStorageBackup = { ...localStorage };
 
@@ -96,13 +107,17 @@ beforeEach(() => {
   mockMessagesToArray.mockResolvedValue([]);
   mockOperationUsagesToArray.mockResolvedValue([]);
   mockWhereAboveOrEqual.mockReturnValue({ toArray: (): Promise<Message[]> => mockMessagesToArray() });
-  mockWhereCreated.mockReturnValue({ aboveOrEqual: (marker: string) => ({ toArray: (): Promise<Message[]> => mockMessagesToArray() }) });
+  mockWhereCreated.mockReturnValue({
+    aboveOrEqual: (marker: string) => ({ toArray: (): Promise<Message[]> => mockMessagesToArray() }),
+  });
   mockSnapshotGet.mockResolvedValue(undefined);
   mockSnapshotPut.mockResolvedValue('ok');
   mockSnapshotToArray.mockResolvedValue([]);
   mockSnapshotClear.mockResolvedValue(undefined);
   mockMessagesModify.mockResolvedValue(undefined);
-  mockTransaction.mockImplementation((_mode: string, _tables: unknown[], scope: () => Promise<unknown>): Promise<unknown> => scope());
+  mockTransaction.mockImplementation(
+    (_mode: string, _tables: unknown[], scope: () => Promise<unknown>): Promise<unknown> => scope(),
+  );
   mockUserSettingsGet.mockImplementation((id: string): Promise<{ id: string; value: unknown } | undefined> => {
     const value = userSettingsStore.get(id);
     return Promise.resolve(value === undefined ? undefined : { id, value });
@@ -148,7 +163,9 @@ function makeMsg(overrides: Partial<Message> = {}): Message {
 
 function trackSnapshots(): Map<string, AnalyticsSnapshot> {
   const snapshots = new Map<string, AnalyticsSnapshot>();
-  mockSnapshotGet.mockImplementation((date: string): Promise<AnalyticsSnapshot | undefined> => Promise.resolve(snapshots.get(date)));
+  mockSnapshotGet.mockImplementation(
+    (date: string): Promise<AnalyticsSnapshot | undefined> => Promise.resolve(snapshots.get(date)),
+  );
   mockSnapshotPut.mockImplementation((snapshot: AnalyticsSnapshot): Promise<string> => {
     snapshots.set(snapshot.date, snapshot);
     return Promise.resolve(snapshot.date);
@@ -225,12 +242,16 @@ describe('rollupAnalytics', () => {
     const messages = [makeMsg({ id: 'z', totalCost: 0.1 })];
     const snapshots = new Map<string, AnalyticsSnapshot>();
     mockMessagesToArray.mockImplementation((): Promise<Message[]> => Promise.resolve([...messages]));
-    mockWhereCreated.mockImplementation((): ReturnType<typeof mockWhereCreated> => ({
-      aboveOrEqual: (marker: string): { toArray: () => Promise<Message[]> } => ({
-        toArray: (): Promise<Message[]> => Promise.resolve(messages.filter((message) => message.created >= marker)),
+    mockWhereCreated.mockImplementation(
+      (): ReturnType<typeof mockWhereCreated> => ({
+        aboveOrEqual: (marker: string): { toArray: () => Promise<Message[]> } => ({
+          toArray: (): Promise<Message[]> => Promise.resolve(messages.filter((message) => message.created >= marker)),
+        }),
       }),
-    }));
-    mockSnapshotGet.mockImplementation((date: string): Promise<AnalyticsSnapshot | undefined> => Promise.resolve(snapshots.get(date)));
+    );
+    mockSnapshotGet.mockImplementation(
+      (date: string): Promise<AnalyticsSnapshot | undefined> => Promise.resolve(snapshots.get(date)),
+    );
     mockSnapshotPut.mockImplementation((snapshot: AnalyticsSnapshot): Promise<string> => {
       snapshots.set(snapshot.date, snapshot);
       return Promise.resolve(snapshot.date);
@@ -332,17 +353,16 @@ describe('rollupAnalytics', () => {
       providerStats: {},
       toolStats: {},
     });
-    mockSnapshotToArray.mockImplementation((): Promise<AnalyticsSnapshot[]> => Promise.resolve([...snapshots.values()]));
+    mockSnapshotToArray.mockImplementation(
+      (): Promise<AnalyticsSnapshot[]> => Promise.resolve([...snapshots.values()]),
+    );
     mockSnapshotClear.mockImplementation((): Promise<void> => {
       snapshots.clear();
       return Promise.resolve();
     });
     setRollupMarker('2026-01-02T00:00:00.000Z');
     userSettingsStore.set('analyticsRollupLastId', 'legacy');
-    mockMessagesToArray.mockResolvedValue([
-      makeMsg({ id: 'a', totalCost: 0.1 }),
-      makeMsg({ id: 'b', totalCost: 0.2 }),
-    ]);
+    mockMessagesToArray.mockResolvedValue([makeMsg({ id: 'a', totalCost: 0.1 }), makeMsg({ id: 'b', totalCost: 0.2 })]);
 
     await rollupAnalytics();
     expect(snapshots.get('2026-01-01')?.cost).toBeCloseTo(0.3);
@@ -366,7 +386,9 @@ describe('rollupAnalytics', () => {
       providerStats: {},
       toolStats: {},
     });
-    mockSnapshotToArray.mockImplementation((): Promise<AnalyticsSnapshot[]> => Promise.resolve([...snapshots.values()]));
+    mockSnapshotToArray.mockImplementation(
+      (): Promise<AnalyticsSnapshot[]> => Promise.resolve([...snapshots.values()]),
+    );
     mockSnapshotClear.mockImplementation((): Promise<void> => {
       snapshots.clear();
       return Promise.resolve();
@@ -546,8 +568,20 @@ describe('rollupAnalytics', () => {
 
   it('processes all messages on first run (no marker)', async () => {
     const msgs = [
-      makeMsg({ id: 'a', created: '2026-01-01T10:00:00.000Z', promptTokens: 10, completionTokens: 5, totalCost: 0.001 }),
-      makeMsg({ id: 'b', created: '2026-01-02T10:00:00.000Z', promptTokens: 20, completionTokens: 10, totalCost: 0.002 }),
+      makeMsg({
+        id: 'a',
+        created: '2026-01-01T10:00:00.000Z',
+        promptTokens: 10,
+        completionTokens: 5,
+        totalCost: 0.001,
+      }),
+      makeMsg({
+        id: 'b',
+        created: '2026-01-02T10:00:00.000Z',
+        promptTokens: 20,
+        completionTokens: 10,
+        totalCost: 0.002,
+      }),
     ];
     mockMessagesToArray.mockResolvedValue(msgs);
 
@@ -562,7 +596,10 @@ describe('rollupAnalytics', () => {
     setRollupMarker('2026-01-01T10:00:00.000Z');
     userSettingsStore.set('analyticsRollupLastId', 'a');
 
-    const msgs = [makeMsg({ id: 'a', created: '2026-01-01T10:00:00.000Z' }), makeMsg({ id: 'b', created: '2026-01-02T10:00:00.000Z' })];
+    const msgs = [
+      makeMsg({ id: 'a', created: '2026-01-01T10:00:00.000Z' }),
+      makeMsg({ id: 'b', created: '2026-01-02T10:00:00.000Z' }),
+    ];
     mockMessagesToArray.mockResolvedValue(msgs);
 
     await rollupAnalytics();
@@ -579,7 +616,10 @@ describe('rollupAnalytics', () => {
     setRollupMarker('2026-01-01T12:00:00.000Z');
     userSettingsStore.set('analyticsRollupLastId', 'msg-dup');
 
-    const msgs = [makeMsg({ id: 'msg-dup', created: '2026-01-01T12:00:00.000Z' }), makeMsg({ id: 'msg-new', created: '2026-01-01T12:00:00.000Z' })];
+    const msgs = [
+      makeMsg({ id: 'msg-dup', created: '2026-01-01T12:00:00.000Z' }),
+      makeMsg({ id: 'msg-new', created: '2026-01-01T12:00:00.000Z' }),
+    ];
     mockMessagesToArray.mockResolvedValue(msgs);
 
     await rollupAnalytics();
@@ -607,7 +647,15 @@ describe('rollupAnalytics', () => {
     };
     mockSnapshotGet.mockResolvedValue(existing);
 
-    const msgs = [makeMsg({ id: 'c', created: '2026-01-01T14:00:00.000Z', promptTokens: 50, completionTokens: 25, totalCost: 0.05 })];
+    const msgs = [
+      makeMsg({
+        id: 'c',
+        created: '2026-01-01T14:00:00.000Z',
+        promptTokens: 50,
+        completionTokens: 25,
+        totalCost: 0.05,
+      }),
+    ];
     mockMessagesToArray.mockResolvedValue(msgs);
 
     await rollupAnalytics();
@@ -642,7 +690,16 @@ describe('rollupAnalytics', () => {
     mockProviders.push({ id: 'p1', name: 'OpenAI' } as LlmProvider);
     mockGetState.mockReturnValue({ models: mockModels, providers: mockProviders });
 
-    const msgs = [makeMsg({ id: 'c', created: '2026-01-01T14:00:00.000Z', model: 'gpt-4', promptTokens: 20, completionTokens: 10, totalCost: 0.02 })];
+    const msgs = [
+      makeMsg({
+        id: 'c',
+        created: '2026-01-01T14:00:00.000Z',
+        model: 'gpt-4',
+        promptTokens: 20,
+        completionTokens: 10,
+        totalCost: 0.02,
+      }),
+    ];
     mockMessagesToArray.mockResolvedValue(msgs);
 
     await rollupAnalytics();
@@ -680,7 +737,9 @@ describe('rollupAnalytics', () => {
     };
     mockSnapshotGet.mockResolvedValue(existing);
 
-    const msgs = Array.from({ length: 20 }, (_, i) => makeMsg({ id: `lat-${i}`, created: '2026-01-01T14:00:00.000Z', latencyMs: 500 + i }));
+    const msgs = Array.from({ length: 20 }, (_, i) =>
+      makeMsg({ id: `lat-${i}`, created: '2026-01-01T14:00:00.000Z', latencyMs: 500 + i }),
+    );
     mockMessagesToArray.mockResolvedValue(msgs);
 
     await rollupAnalytics();

@@ -81,7 +81,12 @@ const ChatView: React.FC = () => {
   }, [displayTopicId, topic, topicsLoaded]);
 
   return (
-    <Box display="flex" flexDirection="column" height="100%" width="100%" sx={{ overflow: 'hidden' }}>
+    <Box
+      display="flex"
+      flexDirection="column"
+      height="100%"
+      width="100%"
+      sx={{ overflow: 'hidden' }}>
       <Box
         sx={{
           flexGrow: 1,
@@ -91,8 +96,7 @@ const ChatView: React.FC = () => {
           width: '100%',
           alignItems: 'center',
           overflow: 'hidden',
-        }}
-      >
+        }}>
         <Box
           sx={{
             width: '100%',
@@ -102,19 +106,32 @@ const ChatView: React.FC = () => {
             display: 'flex',
             flexDirection: 'column',
             px: { xs: 1, md: 0 },
-          }}
-        >
+          }}>
           {error ? (
-            <Box display="flex" alignItems="center" justifyContent="center" height="100%" color="text.secondary">
+            <Box
+              display="flex"
+              alignItems="center"
+              justifyContent="center"
+              height="100%"
+              color="text.secondary">
               {error}
             </Box>
           ) : (
-            <Fade key={displayTopicId} in={isVisible} timeout={{ enter: 150, exit: 0 }}>
+            <Fade
+              key={displayTopicId}
+              in={isVisible}
+              timeout={{ enter: 150, exit: 0 }}>
               <Box sx={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minHeight: 0 }}>
                 {topic?.mode === 'debate' ? (
-                  <DebateView topic={topic} messages={messages} />
+                  <DebateView
+                    topic={topic}
+                    messages={messages}
+                  />
                 ) : topic?.mode === 'curator' ? (
-                  <CuratorView topic={topic} messages={messages} />
+                  <CuratorView
+                    topic={topic}
+                    messages={messages}
+                  />
                 ) : topic?.mode === 'checklist' ? (
                   <ChecklistView topic={topic} />
                 ) : (
@@ -138,7 +155,12 @@ const ChatView: React.FC = () => {
 
       {(!topic || (topic.mode !== 'debate' && topic.mode !== 'curator' && topic.mode !== 'checklist')) && (
         <>
-          {displayTopicId && <ForkTabs topicId={displayTopicId} collapsed={forksCollapsed} />}
+          {displayTopicId && (
+            <ForkTabs
+              topicId={displayTopicId}
+              collapsed={forksCollapsed}
+            />
+          )}
           <Composer
             sending={sending}
             onSend={(content: string, attachments?: Attachment[]): void => {

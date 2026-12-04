@@ -68,7 +68,12 @@ describe('glyph mapping', () => {
 
   it('only enables glyph grids up to the alphabet size', () => {
     const palette = paletteOfSize(MAX_GLYPH_COLORS + 1);
-    expect(glyphReferences(palette.map((color) => color.id), palette)).toHaveLength(MAX_GLYPH_COLORS);
+    expect(
+      glyphReferences(
+        palette.map((color) => color.id),
+        palette,
+      ),
+    ).toHaveLength(MAX_GLYPH_COLORS);
   });
 });
 
@@ -143,13 +148,9 @@ describe('gpl import/export', () => {
   });
 
   it('reads a name written as a comment line', () => {
-    const text = [
-      'GIMP Palette',
-      '#Palette Name: Otterisk 96',
-      '#Description: ',
-      '#Colors: 96',
-      '13 11 18 void',
-    ].join('\n');
+    const text = ['GIMP Palette', '#Palette Name: Otterisk 96', '#Description: ', '#Colors: 96', '13 11 18 void'].join(
+      '\n',
+    );
     expect(parseGplName(text)).toBe('Otterisk 96');
   });
 

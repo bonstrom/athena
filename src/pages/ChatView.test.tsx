@@ -13,8 +13,7 @@ jest.mock('../components/Composer', () => ({
     <button
       onClick={(): void => {
         onSend('hello');
-      }}
-    >
+      }}>
       send
     </button>
   ),
@@ -26,8 +25,7 @@ jest.mock('../components/MessageList', () => ({
     <button
       onClick={(): void => {
         onSuggestionSelect('suggested reply');
-      }}
-    >
+      }}>
       suggest
     </button>
   ),
@@ -76,7 +74,10 @@ jest.mock('../store/TopicStore', () => ({
 }));
 
 const mockUseParams = useParams as unknown as jest.Mock<{ topicId?: string }>;
-const mockUseAuthStore = useAuthStore as unknown as jest.Mock<{ chatWidth: 'lg' | 'full'; defaultMaxContextMessages: number }>;
+const mockUseAuthStore = useAuthStore as unknown as jest.Mock<{
+  chatWidth: 'lg' | 'full';
+  defaultMaxContextMessages: number;
+}>;
 const mockUseChatStore = useChatStore as unknown as jest.Mock<{
   messagesByTopic: Record<string, unknown[]>;
   sending: boolean;
@@ -117,8 +118,9 @@ describe('ChatView page', () => {
       stopSending: jest.fn(),
     });
 
-    mockUseTopicStore.mockImplementation((selector: (state: { topics: { id: string; maxContextMessages?: number }[] }) => unknown): unknown =>
-      selector({ topics: [{ id: 'topic-1', maxContextMessages: 20 }] }),
+    mockUseTopicStore.mockImplementation(
+      (selector: (state: { topics: { id: string; maxContextMessages?: number }[] }) => unknown): unknown =>
+        selector({ topics: [{ id: 'topic-1', maxContextMessages: 20 }] }),
     );
     mockUseTopicStore.getState.mockReturnValue({ topics: [{ id: 'topic-1' }] });
   });
@@ -186,7 +188,9 @@ describe('ChatView page', () => {
 
     render(<ChatView />);
 
-    expect(await screen.findByText('Failed to load messages. Please try again or reload the page.')).toBeInTheDocument();
+    expect(
+      await screen.findByText('Failed to load messages. Please try again or reload the page.'),
+    ).toBeInTheDocument();
   });
 
   it('calls stopSending on unmount when sending is true', () => {

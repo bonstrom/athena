@@ -40,7 +40,12 @@ interface ChecklistViewStoreSlice {
   renameGroup: (groupId: string, title: string) => Promise<void>;
   deleteGroup: (groupId: string) => Promise<void>;
   reorderGroup: (fromIndex: number, toIndex: number) => Promise<void>;
-  addItem: (groupId: string, content: string, details?: string, createdBy?: 'user' | 'assistant') => Promise<ChecklistItem | null>;
+  addItem: (
+    groupId: string,
+    content: string,
+    details?: string,
+    createdBy?: 'user' | 'assistant',
+  ) => Promise<ChecklistItem | null>;
   updateItem: (itemId: string, patch: Partial<Pick<ChecklistItem, 'content' | 'details' | 'checked'>>) => Promise<void>;
   toggleItem: (itemId: string) => Promise<boolean>;
   deleteItem: (itemId: string) => Promise<void>;
@@ -200,7 +205,9 @@ describe('ChecklistView', () => {
     expect(screen.getByRole('progressbar', { name: 'Checklist completion' })).toHaveAttribute('aria-valuenow', '50');
     expect(screen.queryByTestId('checklist-celebration')).not.toBeInTheDocument();
 
-    mockUseChecklistStore.mockReturnValue(createStoreState({ groups, items: items.map((item): ChecklistItem => ({ ...item, checked: true })) }));
+    mockUseChecklistStore.mockReturnValue(
+      createStoreState({ groups, items: items.map((item): ChecklistItem => ({ ...item, checked: true })) }),
+    );
     rerender(<ChecklistView topic={topic} />);
     expect(screen.getByRole('progressbar', { name: 'Checklist completion' })).toHaveAttribute('aria-valuenow', '100');
     expect(screen.getByText('All tasks complete')).toBeInTheDocument();
@@ -216,7 +223,11 @@ describe('ChecklistView', () => {
     const { rerender } = render(<ChecklistView topic={topic} />);
     expect(screen.queryByTestId('checklist-celebration')).not.toBeInTheDocument();
 
-    mockUseChecklistStore.mockReturnValue({ ...state, activeTabId: 'tab-other', tabs: [{ id: 'tab-other', topicId: 't1', name: 'Other', sortOrder: 0 }] });
+    mockUseChecklistStore.mockReturnValue({
+      ...state,
+      activeTabId: 'tab-other',
+      tabs: [{ id: 'tab-other', topicId: 't1', name: 'Other', sortOrder: 0 }],
+    });
     rerender(<ChecklistView topic={topic} />);
     expect(screen.queryByTestId('checklist-celebration')).not.toBeInTheDocument();
   });
@@ -300,7 +311,9 @@ describe('ChecklistView', () => {
     mockUseChecklistStore.mockReturnValue(
       createStoreState({
         groups: [{ id: 'g1', topicId: 't1', title: 'Important', sortOrder: 0 }],
-        items: [{ id: 'i1', groupId: 'g1', content: 'Task 1', details: 'Helpful details', checked: false, sortOrder: 0 }],
+        items: [
+          { id: 'i1', groupId: 'g1', content: 'Task 1', details: 'Helpful details', checked: false, sortOrder: 0 },
+        ],
       }),
     );
     renderWithTheme(<ChecklistView topic={topic} />);

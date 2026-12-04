@@ -1,8 +1,8 @@
-import React, { useEffect, useState } from "react";
-import { Dialog, DialogTitle, DialogContent, DialogActions, Button, TextField, Typography } from "@mui/material";
-import { useTopicStore } from "../store/TopicStore";
-import { SCRATCHPAD_LIMIT } from "../constants";
-import ConfirmDialog from "./ConfirmDialog";
+import React, { useEffect, useState } from 'react';
+import { Dialog, DialogTitle, DialogContent, DialogActions, Button, TextField, Typography } from '@mui/material';
+import { useTopicStore } from '../store/TopicStore';
+import { SCRATCHPAD_LIMIT } from '../constants';
+import ConfirmDialog from './ConfirmDialog';
 
 interface ScratchpadDialogProps {
   open: boolean;
@@ -14,14 +14,14 @@ const ScratchpadDialog: React.FC<ScratchpadDialogProps> = ({ open, topicId, onCl
   const topics = useTopicStore((state) => state.topics);
   const updateTopicScratchpad = useTopicStore((state) => state.updateTopicScratchpad);
 
-  const [content, setContent] = useState("");
+  const [content, setContent] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
 
   useEffect(() => {
     if (open && topicId) {
       const topic = topics.find((t) => t.id === topicId);
-      setContent(topic?.scratchpad ?? "");
+      setContent(topic?.scratchpad ?? '');
     }
   }, [open, topicId, topics]);
 
@@ -41,7 +41,7 @@ const ScratchpadDialog: React.FC<ScratchpadDialogProps> = ({ open, topicId, onCl
   };
 
   const confirmClear = (): void => {
-    setContent("");
+    setContent('');
     setConfirmOpen(false);
   };
 
@@ -51,7 +51,7 @@ const ScratchpadDialog: React.FC<ScratchpadDialogProps> = ({ open, topicId, onCl
       onClose={onClose}
       maxWidth="sm"
       fullWidth>
-      <DialogTitle sx={{ fontWeight: "bold" }}>Topic Scratchpad</DialogTitle>
+      <DialogTitle sx={{ fontWeight: 'bold' }}>Topic Scratchpad</DialogTitle>
       <DialogContent dividers>
         <Typography
           variant="body2"
@@ -76,9 +76,9 @@ const ScratchpadDialog: React.FC<ScratchpadDialogProps> = ({ open, topicId, onCl
           variant="outlined"
           inputProps={{ maxLength: SCRATCHPAD_LIMIT }}
           sx={{
-            "& .MuiInputBase-root": {
-              fontFamily: "monospace",
-              fontSize: "0.9rem",
+            '& .MuiInputBase-root': {
+              fontFamily: 'monospace',
+              fontSize: '0.9rem',
             },
           }}
         />
@@ -88,13 +88,13 @@ const ScratchpadDialog: React.FC<ScratchpadDialogProps> = ({ open, topicId, onCl
           display="block"
           sx={{
             mt: 1,
-            color: content.length >= SCRATCHPAD_LIMIT ? "error.main" : "text.secondary",
-            fontWeight: content.length >= SCRATCHPAD_LIMIT ? "bold" : "normal",
+            color: content.length >= SCRATCHPAD_LIMIT ? 'error.main' : 'text.secondary',
+            fontWeight: content.length >= SCRATCHPAD_LIMIT ? 'bold' : 'normal',
           }}>
           {content.length} / {SCRATCHPAD_LIMIT} characters
         </Typography>
       </DialogContent>
-      <DialogActions sx={{ px: 3, py: 2, justifyContent: "space-between" }}>
+      <DialogActions sx={{ px: 3, py: 2, justifyContent: 'space-between' }}>
         <Button
           onClick={handleClear}
           color="error"
@@ -114,7 +114,7 @@ const ScratchpadDialog: React.FC<ScratchpadDialogProps> = ({ open, topicId, onCl
             }}
             variant="contained"
             disabled={isSaving}>
-            {isSaving ? "Saving..." : "Save"}
+            {isSaving ? 'Saving...' : 'Save'}
           </Button>
         </div>
       </DialogActions>

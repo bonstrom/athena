@@ -1175,10 +1175,8 @@ describe('TopicStore actions', () => {
   let consoleDebugSpy: jest.SpiedFunction<typeof console.debug>;
 
   beforeEach(() => {
-    consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation((..._args: unknown[]): void => {
-    });
-    consoleDebugSpy = jest.spyOn(console, 'debug').mockImplementation((..._args: unknown[]): void => {
-    });
+    consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation((..._args: unknown[]): void => {});
+    consoleDebugSpy = jest.spyOn(console, 'debug').mockImplementation((..._args: unknown[]): void => {});
 
     mockDbMessages = [];
     lastBulkAddedMessages = [];
@@ -2060,7 +2058,9 @@ describe('TopicStore actions', () => {
       }),
     ];
 
-    const getTopicContextSpy = jest.spyOn(useTopicStore.getState(), 'getTopicContext').mockResolvedValue(contextMessages);
+    const getTopicContextSpy = jest
+      .spyOn(useTopicStore.getState(), 'getTopicContext')
+      .mockResolvedValue(contextMessages);
 
     const total = await useTopicStore.getState().getTopicTokenCount('token-topic');
 

@@ -34,7 +34,8 @@ function mockMakeWhereClause<T>(
   value: unknown,
 ): { toArray: () => Promise<T[]>; delete: () => Promise<number> } {
   return {
-    toArray: (): Promise<T[]> => Promise.resolve(records.filter((r) => (r as Record<string, unknown>)[field] === value)),
+    toArray: (): Promise<T[]> =>
+      Promise.resolve(records.filter((r) => (r as Record<string, unknown>)[field] === value)),
 
     delete: (): Promise<number> => {
       const before = records.length;
@@ -80,8 +81,8 @@ jest.mock('../../store/NotificationStore', () => ({
 
 jest.mock('../../services/llmService', () => ({
   askLlm: (...args: unknown[]): ReturnType<typeof mockAskLlm> => mockAskLlm(...args),
-  orchestrateLlmLoop: (...args: unknown[]): ReturnType<typeof mockOrchestrateLlmLoop> => mockOrchestrateLlmLoop(...args),
-
+  orchestrateLlmLoop: (...args: unknown[]): ReturnType<typeof mockOrchestrateLlmLoop> =>
+    mockOrchestrateLlmLoop(...args),
 }));
 
 jest.mock('../../components/ModelSelector', () => ({
@@ -200,11 +201,16 @@ jest.mock('../../database/AthenaDb', () => ({
         equals: (value: unknown): { toArray: () => Promise<ChecklistItem[]>; delete: () => Promise<number> } =>
           mockMakeWhereClause(mockItemsDb, field, value),
         anyOf: (values: unknown[]) => ({
-          toArray: (): Promise<ChecklistItem[]> => Promise.resolve(mockItemsDb.filter((i) => values.includes((i as unknown as Record<string, unknown>)[field]))),
+          toArray: (): Promise<ChecklistItem[]> =>
+            Promise.resolve(
+              mockItemsDb.filter((i) => values.includes((i as unknown as Record<string, unknown>)[field])),
+            ),
 
           delete: (): Promise<number> => {
             const before = mockItemsDb.length;
-            mockItemsDb = mockItemsDb.filter((item) => !values.includes((item as unknown as Record<string, unknown>)[field]));
+            mockItemsDb = mockItemsDb.filter(
+              (item) => !values.includes((item as unknown as Record<string, unknown>)[field]),
+            );
             return Promise.resolve(before - mockItemsDb.length);
           },
         }),
@@ -227,8 +233,9 @@ jest.mock('../../database/AthenaDb', () => ({
         equals: (value: unknown) => ({
           sortBy: (): Promise<ChecklistHistoryEntry[]> =>
             Promise.resolve(
-              mockHistoryDb.filter((e) => (e as unknown as Record<string, unknown>)[field] === value).sort((a, b) => a.created.localeCompare(b.created)),
-
+              mockHistoryDb
+                .filter((e) => (e as unknown as Record<string, unknown>)[field] === value)
+                .sort((a, b) => a.created.localeCompare(b.created)),
             ),
           delete: (): Promise<number> => mockMakeWhereClause(mockHistoryDb, field, value).delete(),
         }),

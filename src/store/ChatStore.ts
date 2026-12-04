@@ -237,7 +237,12 @@ interface ChatStore {
     force?: boolean,
     contextMessages?: LlmMessage[],
   ) => Promise<void>;
-  _runSummarize: (messageId: string, content: string, contextMessages?: LlmMessage[], model?: ChatModel) => Promise<void>;
+  _runSummarize: (
+    messageId: string,
+    content: string,
+    contextMessages?: LlmMessage[],
+    model?: ChatModel,
+  ) => Promise<void>;
   summarizingMessageIds: Set<string>;
   failedSummaryMessageIds: Set<string>;
   highlightedMessageId: string | null;
@@ -418,11 +423,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
         sourceLabel = `Recent ${m.type === 'user' ? 'User' : 'Assistant'} Message`;
       }
       let messageContent: LlmMessage['content'] = m.content;
-      if (
-        m.attachments &&
-        m.attachments.length > 0 &&
-        (selectedModel.supportsVision || selectedModel.supportsFiles)
-      ) {
+      if (m.attachments && m.attachments.length > 0 && (selectedModel.supportsVision || selectedModel.supportsFiles)) {
         const parts: LlmContentPart[] = [{ type: 'text', text: m.content }];
         for (const att of m.attachments) {
           if (att.type.startsWith('image/') && selectedModel.supportsVision) {
@@ -776,848 +777,855 @@ export const useChatStore = create<ChatStore>((set, get) => ({
 
     try {
       const now = new Date().toISOString();
-    const isContinuation = continuationAssistantId !== undefined;
-    const isRetry = !!messageId && !isContinuation;
+      const isContinuation = continuationAssistantId !== undefined;
+      const isRetry = !!messageId && !isContinuation;
 
-    let userMessage: Message;
-    const topic = topicStoreState.topics.find((t) => t.id === topicId);
-    const activeForkId = topic?.activeForkId ?? 'main';
+      let userMessage: Message;
+      const topic = topicStoreState.topics.find((t) => t.id === topicId);
+      const activeForkId = topic?.activeForkId ?? 'main';
 
-    // 1. Handle User Message
-    if (isRetry) {
-      const existing = await athenaDb.messages.get(messageId);
-      if (!existing) throw new Error('Original message not found for retry.');
-      userMessage = existing;
-    } else if (isContinuation) {
-      // Continuation: the answer is appended to an existing assistant message, so no
-      // user bubble is persisted. Build a transient message solely for context inclusion.
-      userMessage = {
-        id: '',
-        topicId,
-        forkId: activeForkId,
-        type: 'user',
-        content: content.trim(),
-        created: now,
-        model: undefined,
-        isDeleted: false,
-        includeInContext: false,
-        failed: false,
-        promptTokens: 0,
-        completionTokens: 0,
-        totalCost: 0,
-      };
-    } else {
-      userMessage = {
-        id: crypto.randomUUID(),
-        topicId,
-        forkId: activeForkId,
-        type: 'user',
-        content: content.trim(),
-        created: now,
-        model: undefined,
-        isDeleted: false,
-        includeInContext: false,
-        failed: false,
-        promptTokens: 0,
-        completionTokens: 0,
-        totalCost: 0,
-        attachments: attachments,
-      };
-    }
+      // 1. Handle User Message
+      if (isRetry) {
+        const existing = await athenaDb.messages.get(messageId);
+        if (!existing) throw new Error('Original message not found for retry.');
+        userMessage = existing;
+      } else if (isContinuation) {
+        // Continuation: the answer is appended to an existing assistant message, so no
+        // user bubble is persisted. Build a transient message solely for context inclusion.
+        userMessage = {
+          id: '',
+          topicId,
+          forkId: activeForkId,
+          type: 'user',
+          content: content.trim(),
+          created: now,
+          model: undefined,
+          isDeleted: false,
+          includeInContext: false,
+          failed: false,
+          promptTokens: 0,
+          completionTokens: 0,
+          totalCost: 0,
+        };
+      } else {
+        userMessage = {
+          id: crypto.randomUUID(),
+          topicId,
+          forkId: activeForkId,
+          type: 'user',
+          content: content.trim(),
+          created: now,
+          model: undefined,
+          isDeleted: false,
+          includeInContext: false,
+          failed: false,
+          promptTokens: 0,
+          completionTokens: 0,
+          totalCost: 0,
+          attachments: attachments,
+        };
+      }
 
-    // 2. Build Context
-    const existingContext = await topicStoreState.getTopicContext(
-      topicId,
-      isRetry ? messageId : undefined,
-      true,
-    );
-    // The request may have been stopped and replaced while setup was pending.
-    if (!canContinueRequest()) return;
+      // 2. Build Context
+      const existingContext = await topicStoreState.getTopicContext(topicId, isRetry ? messageId : undefined, true);
+      // The request may have been stopped and replaced while setup was pending.
+      if (!canContinueRequest()) return;
 
-    // Re-fetch topic store after await — topic may have been deleted
-    const refreshedTopicStore = useTopicStore.getState();
-    const refreshedTopic = refreshedTopicStore.topics.find((t) => t.id === topicId);
-    if (!refreshedTopic) {
-      throw new DOMException('Topic deleted mid-stream', 'AbortError');
-    }
+      // Re-fetch topic store after await — topic may have been deleted
+      const refreshedTopicStore = useTopicStore.getState();
+      const refreshedTopic = refreshedTopicStore.topics.find((t) => t.id === topicId);
+      if (!refreshedTopic) {
+        throw new DOMException('Topic deleted mid-stream', 'AbortError');
+      }
 
-    const llmContext: LlmMessage[] = existingContext.map((m) => {
-      const role = m.type === 'user' ? 'user' : m.type === 'assistant' ? 'assistant' : 'system';
-      if (
-        m.attachments &&
-        m.attachments.length > 0 &&
-        (effectiveModel.supportsVision || effectiveModel.supportsFiles)
-      ) {
-        const parts: LlmContentPart[] = [{ type: 'text', text: m.content }];
-        for (const att of m.attachments) {
-          if (att.type.startsWith('image/') && effectiveModel.supportsVision) {
-            parts.push({ type: 'image_url', image_url: { url: att.data } });
+      const llmContext: LlmMessage[] = existingContext.map((m) => {
+        const role = m.type === 'user' ? 'user' : m.type === 'assistant' ? 'assistant' : 'system';
+        if (
+          m.attachments &&
+          m.attachments.length > 0 &&
+          (effectiveModel.supportsVision || effectiveModel.supportsFiles)
+        ) {
+          const parts: LlmContentPart[] = [{ type: 'text', text: m.content }];
+          for (const att of m.attachments) {
+            if (att.type.startsWith('image/') && effectiveModel.supportsVision) {
+              parts.push({ type: 'image_url', image_url: { url: att.data } });
+            }
           }
+          return {
+            role,
+            content: parts,
+            ...(role === 'assistant'
+              ? { reasoning_content: m.reasoning ?? 'Thinking process hidden or not provided.' }
+              : m.reasoning !== undefined && { reasoning_content: m.reasoning }),
+          };
         }
         return {
           role,
-          content: parts,
+          content: m.content,
           ...(role === 'assistant'
             ? { reasoning_content: m.reasoning ?? 'Thinking process hidden or not provided.' }
             : m.reasoning !== undefined && { reasoning_content: m.reasoning }),
         };
-      }
-      return {
-        role,
-        content: m.content,
-        ...(role === 'assistant'
-          ? { reasoning_content: m.reasoning ?? 'Thinking process hidden or not provided.' }
-          : m.reasoning !== undefined && { reasoning_content: m.reasoning }),
-      };
-    });
-
-    // Pixel tools and sprite focus only exist in a sprite's own conversation,
-    // so ordinary chats keep their original tool list and prompt.
-    const spriteForTopic = spriteBoundToTopic(refreshedTopic.id);
-    const isCuratorRequest = refreshedTopic.mode === 'curator';
-
-    // Shared system prompts — identical to what the context inspector shows
-    const systemEntries = await assembleChatSystemEntries({
-      topic: refreshedTopic,
-      selectedModel: effectiveModel,
-      webSearchEnabled: get().webSearchEnabled,
-      webSearchAvailable: hasWebSearchApiKey() && effectiveModel.supportsTools,
-      messageRetrievalEnabled: useAuthStore.getState().messageRetrievalEnabled,
-      svgGenerationEnabled: spriteForTopic ? false : useAuthStore.getState().svgGenerationEnabled,
-      scratchpadRulesTemplate: useAuthStore.getState().scratchpadRules,
-      predefinedPrompts: useAuthStore.getState().predefinedPrompts,
-      selectedPromptIds: refreshedTopic.selectedPromptIds ?? [],
-    });
-    if (!canContinueRequest()) return;
-
-    const systems: LlmMessage[] = systemEntries.map((e) => ({ role: 'system', content: e.content }));
-
-    if (spriteForTopic) {
-      systems.push({ role: 'system', content: spriteFocusPrompt(spriteForTopic) });
-    }
-
-    llmContext.unshift(...systems);
-
-    // Add current user message to context before calling loop
-    if (
-      userMessage.attachments &&
-      userMessage.attachments.length > 0 &&
-      (effectiveModel.supportsVision || effectiveModel.supportsFiles)
-    ) {
-      const parts: LlmContentPart[] = [{ type: 'text', text: userMessage.content }];
-      for (const att of userMessage.attachments) {
-        if (att.type.startsWith('image/') && effectiveModel.supportsVision) {
-          parts.push({ type: 'image_url', image_url: { url: att.data } });
-        }
-      }
-      llmContext.push({ role: 'user', content: parts });
-    } else {
-      llmContext.push({ role: 'user', content: userMessage.content });
-    }
-
-    // 3. Prepare Assistant Message
-    const existingAssistant = isContinuation ? await athenaDb.messages.get(continuationAssistantId) : undefined;
-    if (!canContinueRequest()) return;
-    if (isContinuation && !existingAssistant) {
-      throw new Error('Assistant message not found for continuation.');
-    }
-    const assistantId = isContinuation ? continuationAssistantId : crypto.randomUUID();
-    const existingAssistantContent = existingAssistant?.content ?? '';
-
-    const assistantMessage: Message = existingAssistant ?? {
-      id: assistantId,
-      topicId,
-      forkId: activeForkId,
-      type: 'assistant',
-      content: '',
-      created: new Date().toISOString(),
-      model: effectiveModel.apiModelId,
-      isDeleted: false,
-      includeInContext: false,
-      failed: false,
-      promptTokens: 0,
-      completionTokens: 0,
-      totalCost: 0,
-      parentMessageId: userMessage.id,
-    };
-
-    // For a continuation, the answer is embedded into the existing assistant
-    // message (no new user bubble). Prefix everything streamed/finalized with it.
-    const contentPrefix = isContinuation
-      ? `${existingAssistantContent}\n\n**Your answer:** ${userMessage.content}`
-      : '';
-    // Count only successful Search/Fetch requests — DeepSeek does not bill failures.
-    let billableSearchCalls = 0;
-    let billableFetchCalls = 0;
-
-    if (get().imageGenerationEnabled) {
-      if (!canContinueRequest()) return;
-      try {
-        await athenaDb.transaction('rw', athenaDb.messages, async () => {
-          if (isRetry) {
-            await athenaDb.messages.update(userMessage.id, { failed: false });
-          } else {
-            await athenaDb.messages.add(userMessage);
-          }
-          await athenaDb.messages.add(assistantMessage);
-        });
-
-        set((state) => {
-          const existing = state.messagesByTopic[topicId] ?? [];
-          const updated = [...existing];
-          if (!isRetry) updated.push(userMessage);
-          updated.push(assistantMessage);
-          return {
-            messagesByTopic: { ...state.messagesByTopic, [topicId]: sortMessages(updated) },
-            currentRequestMessageIds: { userMessageId: userMessage.id, assistantMessageId: assistantId },
-            currentRequestTopicId: topicId,
-          };
-        });
-
-        void topicStoreState.updateTopicTimestamp(topicId);
-
-        const {
-          content: resultContent,
-          attachment,
-          model: resultModel,
-        } = await trackOperationFailure({ topicId, operationType: 'media_image', apiModelId: 'image-01' }, generateImage(content, controller.signal));
-        const mediaAttribution = getLegacyBuiltInAttribution(resultModel);
-        const finalizedAssistant: Partial<Message> = {
-          content: resultContent,
-          attachments: [attachment],
-          model: resultModel,
-          failed: false,
-          ...(mediaAttribution
-            ? {
-                providerId: mediaAttribution.providerId,
-                providerName: mediaAttribution.providerName,
-                providerFormat: mediaAttribution.providerFormat,
-              }
-            : {}),
-        };
-        void trackOperationUsage({
-          topicId,
-          operationType: 'media_image',
-          apiModelId: resultModel,
-          usageUnknown: true,
-        });
-
-        await athenaDb.messages.update(assistantId, finalizedAssistant);
-        get().updateMessageStateOnly(assistantId, finalizedAssistant);
-        set({ imageGenerationEnabled: false }); // Auto-disable after use
-
-        // Summaries are generated lazily when a later prompt needs them.
-        void topicStoreState.generateTopicName(topicId, content);
-        void rollupAnalytics();
-      } catch (err) {
-        if (err instanceof Error && err.name === 'AbortError') {
-          return;
-        }
-        console.error('Image generation failed:', err);
-        const errorPatch = { content: `Error: ${err instanceof Error ? err.message : String(err)}`, failed: true };
-        await athenaDb.messages.update(assistantId, errorPatch);
-        get().updateMessageStateOnly(assistantId, errorPatch);
-      } finally {
-        releaseRequest();
-      }
-      return;
-    }
-
-    if (get().musicGenerationEnabled) {
-      if (!canContinueRequest()) return;
-      try {
-        await athenaDb.transaction('rw', athenaDb.messages, async () => {
-          if (isRetry) {
-            await athenaDb.messages.update(userMessage.id, { failed: false });
-          } else {
-            await athenaDb.messages.add(userMessage);
-          }
-          await athenaDb.messages.add(assistantMessage);
-        });
-
-        set((state) => {
-          const existing = state.messagesByTopic[topicId] ?? [];
-          const updated = [...existing];
-          if (!isRetry) updated.push(userMessage);
-          updated.push(assistantMessage);
-          return {
-            messagesByTopic: { ...state.messagesByTopic, [topicId]: sortMessages(updated) },
-            currentRequestMessageIds: { userMessageId: userMessage.id, assistantMessageId: assistantId },
-            currentRequestTopicId: topicId,
-          };
-        });
-
-        void topicStoreState.updateTopicTimestamp(topicId);
-
-        const {
-          content: resultContent,
-          attachment,
-          model: resultModel,
-        } = await trackOperationFailure({ topicId, operationType: 'media_music', apiModelId: 'music-2.6' }, generateMusic(content, controller.signal));
-        const mediaAttribution = getLegacyBuiltInAttribution(resultModel);
-        const finalizedAssistant: Partial<Message> = {
-          content: resultContent,
-          attachments: [attachment],
-          model: resultModel,
-          failed: false,
-          ...(mediaAttribution
-            ? {
-                providerId: mediaAttribution.providerId,
-                providerName: mediaAttribution.providerName,
-                providerFormat: mediaAttribution.providerFormat,
-              }
-            : {}),
-        };
-        void trackOperationUsage({
-          topicId,
-          operationType: 'media_music',
-          apiModelId: resultModel,
-          usageUnknown: true,
-        });
-
-        await athenaDb.messages.update(assistantId, finalizedAssistant);
-        get().updateMessageStateOnly(assistantId, finalizedAssistant);
-        set({ musicGenerationEnabled: false });
-
-        // Summaries are generated lazily when a later prompt needs them.
-        void topicStoreState.generateTopicName(topicId, content);
-        void rollupAnalytics();
-      } catch (err) {
-        if (err instanceof Error && err.name === 'AbortError') {
-          return;
-        }
-        console.error('Music generation failed:', err);
-        const errorPatch = { content: `Error: ${err instanceof Error ? err.message : String(err)}`, failed: true };
-        await athenaDb.messages.update(assistantId, errorPatch);
-        get().updateMessageStateOnly(assistantId, errorPatch);
-      } finally {
-        releaseRequest();
-      }
-      return;
-    }
-
-    if (!canContinueRequest()) return;
-    try {
-      // Create initial DB state in a single transaction
-      await athenaDb.transaction('rw', athenaDb.messages, async () => {
-        if (isContinuation) {
-          // Reuse the existing assistant message — nothing new to insert.
-          return;
-        }
-        if (isRetry) {
-          await athenaDb.messages.update(userMessage.id, { failed: false });
-        } else {
-          await athenaDb.messages.add(userMessage);
-        }
-        await athenaDb.messages.add(assistantMessage);
-        await athenaDb.messages.update(userMessage.id, { activeResponseId: assistantId });
       });
 
-      // A stop can land while the write transaction is committing. The stop
-      // action did not yet know these IDs, so discard the newly written rows
-      // instead of publishing them under the replacement request.
-      if (!canContinueRequest()) {
-        if (!isContinuation) {
-          await athenaDb.messages.delete(assistantId);
-          if (!isRetry) await athenaDb.messages.delete(userMessage.id);
+      // Pixel tools and sprite focus only exist in a sprite's own conversation,
+      // so ordinary chats keep their original tool list and prompt.
+      const spriteForTopic = spriteBoundToTopic(refreshedTopic.id);
+      const isCuratorRequest = refreshedTopic.mode === 'curator';
+
+      // Shared system prompts — identical to what the context inspector shows
+      const systemEntries = await assembleChatSystemEntries({
+        topic: refreshedTopic,
+        selectedModel: effectiveModel,
+        webSearchEnabled: get().webSearchEnabled,
+        webSearchAvailable: hasWebSearchApiKey() && effectiveModel.supportsTools,
+        messageRetrievalEnabled: useAuthStore.getState().messageRetrievalEnabled,
+        svgGenerationEnabled: spriteForTopic ? false : useAuthStore.getState().svgGenerationEnabled,
+        scratchpadRulesTemplate: useAuthStore.getState().scratchpadRules,
+        predefinedPrompts: useAuthStore.getState().predefinedPrompts,
+        selectedPromptIds: refreshedTopic.selectedPromptIds ?? [],
+      });
+      if (!canContinueRequest()) return;
+
+      const systems: LlmMessage[] = systemEntries.map((e) => ({ role: 'system', content: e.content }));
+
+      if (spriteForTopic) {
+        systems.push({ role: 'system', content: spriteFocusPrompt(spriteForTopic) });
+      }
+
+      llmContext.unshift(...systems);
+
+      // Add current user message to context before calling loop
+      if (
+        userMessage.attachments &&
+        userMessage.attachments.length > 0 &&
+        (effectiveModel.supportsVision || effectiveModel.supportsFiles)
+      ) {
+        const parts: LlmContentPart[] = [{ type: 'text', text: userMessage.content }];
+        for (const att of userMessage.attachments) {
+          if (att.type.startsWith('image/') && effectiveModel.supportsVision) {
+            parts.push({ type: 'image_url', image_url: { url: att.data } });
+          }
+        }
+        llmContext.push({ role: 'user', content: parts });
+      } else {
+        llmContext.push({ role: 'user', content: userMessage.content });
+      }
+
+      // 3. Prepare Assistant Message
+      const existingAssistant = isContinuation ? await athenaDb.messages.get(continuationAssistantId) : undefined;
+      if (!canContinueRequest()) return;
+      if (isContinuation && !existingAssistant) {
+        throw new Error('Assistant message not found for continuation.');
+      }
+      const assistantId = isContinuation ? continuationAssistantId : crypto.randomUUID();
+      const existingAssistantContent = existingAssistant?.content ?? '';
+
+      const assistantMessage: Message = existingAssistant ?? {
+        id: assistantId,
+        topicId,
+        forkId: activeForkId,
+        type: 'assistant',
+        content: '',
+        created: new Date().toISOString(),
+        model: effectiveModel.apiModelId,
+        isDeleted: false,
+        includeInContext: false,
+        failed: false,
+        promptTokens: 0,
+        completionTokens: 0,
+        totalCost: 0,
+        parentMessageId: userMessage.id,
+      };
+
+      // For a continuation, the answer is embedded into the existing assistant
+      // message (no new user bubble). Prefix everything streamed/finalized with it.
+      const contentPrefix = isContinuation
+        ? `${existingAssistantContent}\n\n**Your answer:** ${userMessage.content}`
+        : '';
+      // Count only successful Search/Fetch requests — DeepSeek does not bill failures.
+      let billableSearchCalls = 0;
+      let billableFetchCalls = 0;
+
+      if (get().imageGenerationEnabled) {
+        if (!canContinueRequest()) return;
+        try {
+          await athenaDb.transaction('rw', athenaDb.messages, async () => {
+            if (isRetry) {
+              await athenaDb.messages.update(userMessage.id, { failed: false });
+            } else {
+              await athenaDb.messages.add(userMessage);
+            }
+            await athenaDb.messages.add(assistantMessage);
+          });
+
+          set((state) => {
+            const existing = state.messagesByTopic[topicId] ?? [];
+            const updated = [...existing];
+            if (!isRetry) updated.push(userMessage);
+            updated.push(assistantMessage);
+            return {
+              messagesByTopic: { ...state.messagesByTopic, [topicId]: sortMessages(updated) },
+              currentRequestMessageIds: { userMessageId: userMessage.id, assistantMessageId: assistantId },
+              currentRequestTopicId: topicId,
+            };
+          });
+
+          void topicStoreState.updateTopicTimestamp(topicId);
+
+          const {
+            content: resultContent,
+            attachment,
+            model: resultModel,
+          } = await trackOperationFailure(
+            { topicId, operationType: 'media_image', apiModelId: 'image-01' },
+            generateImage(content, controller.signal),
+          );
+          const mediaAttribution = getLegacyBuiltInAttribution(resultModel);
+          const finalizedAssistant: Partial<Message> = {
+            content: resultContent,
+            attachments: [attachment],
+            model: resultModel,
+            failed: false,
+            ...(mediaAttribution
+              ? {
+                  providerId: mediaAttribution.providerId,
+                  providerName: mediaAttribution.providerName,
+                  providerFormat: mediaAttribution.providerFormat,
+                }
+              : {}),
+          };
+          void trackOperationUsage({
+            topicId,
+            operationType: 'media_image',
+            apiModelId: resultModel,
+            usageUnknown: true,
+          });
+
+          await athenaDb.messages.update(assistantId, finalizedAssistant);
+          get().updateMessageStateOnly(assistantId, finalizedAssistant);
+          set({ imageGenerationEnabled: false }); // Auto-disable after use
+
+          // Summaries are generated lazily when a later prompt needs them.
+          void topicStoreState.generateTopicName(topicId, content);
+          void rollupAnalytics();
+        } catch (err) {
+          if (err instanceof Error && err.name === 'AbortError') {
+            return;
+          }
+          console.error('Image generation failed:', err);
+          const errorPatch = { content: `Error: ${err instanceof Error ? err.message : String(err)}`, failed: true };
+          await athenaDb.messages.update(assistantId, errorPatch);
+          get().updateMessageStateOnly(assistantId, errorPatch);
+        } finally {
+          releaseRequest();
         }
         return;
       }
 
-      // Update state once for both messages
-      set((state) => {
-        const existingMessages = state.messagesByTopic[topicId] ?? [];
-        let updated = [...existingMessages];
-
-        if (isContinuation) {
-          updated = updated.map((m) => (m.id === assistantId ? { ...m, failed: false } : m));
-        } else if (isRetry) {
-          updated = updated.map((m) =>
-            m.id === userMessage.id ? { ...m, failed: false, activeResponseId: assistantId } : m,
-          );
-          updated.push(assistantMessage);
-        } else {
-          updated.push(userMessage);
-          updated.push(assistantMessage);
-        }
-
-        return {
-          messagesByTopic: {
-            ...state.messagesByTopic,
-            [topicId]: sortMessages(updated),
-          },
-          currentRequestMessageIds: { userMessageId: userMessage.id, assistantMessageId: assistantId },
-          currentRequestTopicId: topicId,
-          streaming: { topicId, assistantMessageId: assistantId, content: contentPrefix, reasoning: '' },
-        };
-      });
-
-      void topicStoreState.updateTopicTimestamp(topicId);
-
-      const loopStartTime = Date.now();
-      let streamedContent = '';
-      let streamedThinking = '';
-      let lastContentRenderTime = 0;
-      const RENDER_THROTTLE_MS = 64; // ~15fps for smooth but efficient UI
-
-      const onTokenCallback = (chunk: string): void => {
+      if (get().musicGenerationEnabled) {
         if (!canContinueRequest()) return;
-        streamedContent += chunk;
-        const now = Date.now();
-        if (now - lastContentRenderTime > RENDER_THROTTLE_MS) {
-          const displayContent =
-            contentPrefix +
-            streamedContent
-              .replace(/<!--\s*persist:\s*[\s\S]*?(-->|$)/gi, '')
-              .replace(/<!--\s*replace:\s*[\s\S]*?(-->|$)/gi, '');
-          set({
-            streaming: {
-              topicId,
-              assistantMessageId: assistantId,
-              content: displayContent,
-              reasoning: streamedThinking.trim(),
-              activity: 'writing',
-            },
+        try {
+          await athenaDb.transaction('rw', athenaDb.messages, async () => {
+            if (isRetry) {
+              await athenaDb.messages.update(userMessage.id, { failed: false });
+            } else {
+              await athenaDb.messages.add(userMessage);
+            }
+            await athenaDb.messages.add(assistantMessage);
           });
-          lastContentRenderTime = now;
+
+          set((state) => {
+            const existing = state.messagesByTopic[topicId] ?? [];
+            const updated = [...existing];
+            if (!isRetry) updated.push(userMessage);
+            updated.push(assistantMessage);
+            return {
+              messagesByTopic: { ...state.messagesByTopic, [topicId]: sortMessages(updated) },
+              currentRequestMessageIds: { userMessageId: userMessage.id, assistantMessageId: assistantId },
+              currentRequestTopicId: topicId,
+            };
+          });
+
+          void topicStoreState.updateTopicTimestamp(topicId);
+
+          const {
+            content: resultContent,
+            attachment,
+            model: resultModel,
+          } = await trackOperationFailure(
+            { topicId, operationType: 'media_music', apiModelId: 'music-2.6' },
+            generateMusic(content, controller.signal),
+          );
+          const mediaAttribution = getLegacyBuiltInAttribution(resultModel);
+          const finalizedAssistant: Partial<Message> = {
+            content: resultContent,
+            attachments: [attachment],
+            model: resultModel,
+            failed: false,
+            ...(mediaAttribution
+              ? {
+                  providerId: mediaAttribution.providerId,
+                  providerName: mediaAttribution.providerName,
+                  providerFormat: mediaAttribution.providerFormat,
+                }
+              : {}),
+          };
+          void trackOperationUsage({
+            topicId,
+            operationType: 'media_music',
+            apiModelId: resultModel,
+            usageUnknown: true,
+          });
+
+          await athenaDb.messages.update(assistantId, finalizedAssistant);
+          get().updateMessageStateOnly(assistantId, finalizedAssistant);
+          set({ musicGenerationEnabled: false });
+
+          // Summaries are generated lazily when a later prompt needs them.
+          void topicStoreState.generateTopicName(topicId, content);
+          void rollupAnalytics();
+        } catch (err) {
+          if (err instanceof Error && err.name === 'AbortError') {
+            return;
+          }
+          console.error('Music generation failed:', err);
+          const errorPatch = { content: `Error: ${err instanceof Error ? err.message : String(err)}`, failed: true };
+          await athenaDb.messages.update(assistantId, errorPatch);
+          get().updateMessageStateOnly(assistantId, errorPatch);
+        } finally {
+          releaseRequest();
         }
-      };
+        return;
+      }
 
-      let lastThinkingRenderTime = 0;
+      if (!canContinueRequest()) return;
+      try {
+        // Create initial DB state in a single transaction
+        await athenaDb.transaction('rw', athenaDb.messages, async () => {
+          if (isContinuation) {
+            // Reuse the existing assistant message — nothing new to insert.
+            return;
+          }
+          if (isRetry) {
+            await athenaDb.messages.update(userMessage.id, { failed: false });
+          } else {
+            await athenaDb.messages.add(userMessage);
+          }
+          await athenaDb.messages.add(assistantMessage);
+          await athenaDb.messages.update(userMessage.id, { activeResponseId: assistantId });
+        });
 
-      const onReasoningCallback = (token: string): void => {
-        if (!canContinueRequest()) return;
-        streamedThinking += token;
-        const now = Date.now();
-        if (now - lastThinkingRenderTime > RENDER_THROTTLE_MS) {
+        // A stop can land while the write transaction is committing. The stop
+        // action did not yet know these IDs, so discard the newly written rows
+        // instead of publishing them under the replacement request.
+        if (!canContinueRequest()) {
+          if (!isContinuation) {
+            await athenaDb.messages.delete(assistantId);
+            if (!isRetry) await athenaDb.messages.delete(userMessage.id);
+          }
+          return;
+        }
+
+        // Update state once for both messages
+        set((state) => {
+          const existingMessages = state.messagesByTopic[topicId] ?? [];
+          let updated = [...existingMessages];
+
+          if (isContinuation) {
+            updated = updated.map((m) => (m.id === assistantId ? { ...m, failed: false } : m));
+          } else if (isRetry) {
+            updated = updated.map((m) =>
+              m.id === userMessage.id ? { ...m, failed: false, activeResponseId: assistantId } : m,
+            );
+            updated.push(assistantMessage);
+          } else {
+            updated.push(userMessage);
+            updated.push(assistantMessage);
+          }
+
+          return {
+            messagesByTopic: {
+              ...state.messagesByTopic,
+              [topicId]: sortMessages(updated),
+            },
+            currentRequestMessageIds: { userMessageId: userMessage.id, assistantMessageId: assistantId },
+            currentRequestTopicId: topicId,
+            streaming: { topicId, assistantMessageId: assistantId, content: contentPrefix, reasoning: '' },
+          };
+        });
+
+        void topicStoreState.updateTopicTimestamp(topicId);
+
+        const loopStartTime = Date.now();
+        let streamedContent = '';
+        let streamedThinking = '';
+        let lastContentRenderTime = 0;
+        const RENDER_THROTTLE_MS = 64; // ~15fps for smooth but efficient UI
+
+        const onTokenCallback = (chunk: string): void => {
+          if (!canContinueRequest()) return;
+          streamedContent += chunk;
+          const now = Date.now();
+          if (now - lastContentRenderTime > RENDER_THROTTLE_MS) {
+            const displayContent =
+              contentPrefix +
+              streamedContent
+                .replace(/<!--\s*persist:\s*[\s\S]*?(-->|$)/gi, '')
+                .replace(/<!--\s*replace:\s*[\s\S]*?(-->|$)/gi, '');
+            set({
+              streaming: {
+                topicId,
+                assistantMessageId: assistantId,
+                content: displayContent,
+                reasoning: streamedThinking.trim(),
+                activity: 'writing',
+              },
+            });
+            lastContentRenderTime = now;
+          }
+        };
+
+        let lastThinkingRenderTime = 0;
+
+        const onReasoningCallback = (token: string): void => {
+          if (!canContinueRequest()) return;
+          streamedThinking += token;
+          const now = Date.now();
+          if (now - lastThinkingRenderTime > RENDER_THROTTLE_MS) {
+            set({
+              streaming: {
+                topicId,
+                assistantMessageId: assistantId,
+                content: contentPrefix + streamedContent,
+                reasoning: streamedThinking.trim(),
+                activity: 'thinking',
+              },
+            });
+            lastThinkingRenderTime = now;
+          }
+        };
+
+        const onToolLogCallback = (log: string): void => {
+          if (!canContinueRequest()) return;
+          streamedThinking += log;
           set({
             streaming: {
               topicId,
               assistantMessageId: assistantId,
               content: contentPrefix + streamedContent,
               reasoning: streamedThinking.trim(),
-              activity: 'thinking',
+              activity: get().streaming?.activity,
             },
           });
-          lastThinkingRenderTime = now;
-        }
-      };
+        };
 
-      const onToolLogCallback = (log: string): void => {
-        if (!canContinueRequest()) return;
-        streamedThinking += log;
-        set({
-          streaming: {
-            topicId,
-            assistantMessageId: assistantId,
-            content: contentPrefix + streamedContent,
-            reasoning: streamedThinking.trim(),
-            activity: get().streaming?.activity,
+        // 4. Call the Orchestrator for the Primary Model
+        const primaryResult = await orchestrateLlmLoop(
+          effectiveModel,
+          get().temperature,
+          llmContext,
+          onTokenCallback,
+          onReasoningCallback,
+          async (aiNote: string, action: 'append' | 'replace') => {
+            if (!canContinueRequest()) throw new DOMException('Request stopped', 'AbortError');
+            const currentScratchpad = useTopicStore.getState().topics.find((t) => t.id === topicId)?.scratchpad ?? '';
+            let updatedScratchpad = '';
+            if (action === 'replace') {
+              updatedScratchpad = aiNote;
+            } else {
+              updatedScratchpad = currentScratchpad ? `${currentScratchpad}\n${aiNote}` : aiNote;
+            }
+            if (updatedScratchpad.length > SCRATCHPAD_LIMIT) {
+              const cutoff = updatedScratchpad.lastIndexOf('\n', SCRATCHPAD_LIMIT);
+              updatedScratchpad = updatedScratchpad.slice(0, cutoff > 0 ? cutoff : SCRATCHPAD_LIMIT);
+              useNotificationStore
+                .getState()
+                .addNotification('Scratchpad full', 'Content was trimmed to fit the character limit.');
+            }
+            await topicStoreState.updateTopicScratchpad(topicId, updatedScratchpad);
           },
-        });
-      };
-
-      // 4. Call the Orchestrator for the Primary Model
-      const primaryResult = await orchestrateLlmLoop(
-        effectiveModel,
-        get().temperature,
-        llmContext,
-        onTokenCallback,
-        onReasoningCallback,
-        async (aiNote: string, action: 'append' | 'replace') => {
-          if (!canContinueRequest()) throw new DOMException('Request stopped', 'AbortError');
-          const currentScratchpad = useTopicStore.getState().topics.find((t) => t.id === topicId)?.scratchpad ?? '';
-          let updatedScratchpad = '';
-          if (action === 'replace') {
-            updatedScratchpad = aiNote;
-          } else {
-            updatedScratchpad = currentScratchpad ? `${currentScratchpad}\n${aiNote}` : aiNote;
-          }
-          if (updatedScratchpad.length > SCRATCHPAD_LIMIT) {
-            const cutoff = updatedScratchpad.lastIndexOf('\n', SCRATCHPAD_LIMIT);
-            updatedScratchpad = updatedScratchpad.slice(0, cutoff > 0 ? cutoff : SCRATCHPAD_LIMIT);
-            useNotificationStore
-              .getState()
-              .addNotification('Scratchpad full', 'Content was trimmed to fit the character limit.');
-          }
-          await topicStoreState.updateTopicScratchpad(topicId, updatedScratchpad);
-        },
-        async (toolName, argsJson) => {
-          if (!canContinueRequest()) throw new DOMException('Request stopped', 'AbortError');
-          set((state) => ({
-            streaming:
-              state.streaming?.assistantMessageId === assistantId
-                ? {
-                    ...state.streaming,
-                    activity:
-                      toolName === 'web_search'
-                        ? 'searching'
-                        : toolName === 'fetch_url' || toolName === 'read_messages' || toolName === 'list_messages'
-                          ? 'reading'
-                          : 'working',
-                  }
-                : state.streaming,
-          }));
-          try {
-            if (toolName === 'read_messages') {
-              try {
-                const parsedArgs = JSON.parse(argsJson) as {
-                  messages?: { messageId: string; startLine?: number; endLine?: number }[];
-                };
-                const messagesToRead = parsedArgs.messages ?? [];
-                const results: string[] = [];
-
-                if (messagesToRead.length === 0) {
-                  return 'Error: No messages array provided in arguments.';
-                }
-
-                const activeForkId =
-                  useTopicStore.getState().topics.find((t) => t.id === topicId)?.activeForkId ?? 'main';
-                const allMessagesInTopic = await athenaDb.messages
-                  .where('topicId')
-                  .equals(topicId)
-                  .and((m) => m.forkId === activeForkId)
-                  .toArray();
-
-                for (const req of messagesToRead) {
-                  if (!req.messageId) continue;
-                  // Find message by full ID first, then fall back to prefix match
-                  let target = allMessagesInTopic.find((m) => m.id === req.messageId);
-                  if (!target) {
-                    const prefixMatches = allMessagesInTopic.filter((m) => m.id.startsWith(req.messageId));
-                    if (prefixMatches.length > 1) {
-                      results.push(
-                        `Ambiguous ID prefix "${req.messageId}" matches ${prefixMatches.length} messages. Use a longer prefix or the full ID.`,
-                      );
-                      continue;
-                    }
-                    target = prefixMatches.at(0);
-                  }
-                  if (!target) {
-                    results.push(`Message ${req.messageId} not found.`);
-                    continue;
-                  }
-
-                  let content = target.content;
-                  if (req.startLine || req.endLine) {
-                    const lines = content.split('\n');
-                    const start = (req.startLine ?? 1) - 1;
-                    const end = req.endLine ?? lines.length;
-                    content = lines.slice(start, end).join('\n');
-                  }
-                  results.push(`[Message ${target.id}]\n${content}`);
-                }
-                return results.join('\n\n---\n\n');
-              } catch (e) {
-                return `Error reading messages: ${String(e)}`;
-              }
-            }
-            if (toolName === 'list_messages') {
-              try {
-                const activeForkId =
-                  useTopicStore.getState().topics.find((t) => t.id === topicId)?.activeForkId ?? 'main';
-                const allMessages = await athenaDb.messages
-                  .where('topicId')
-                  .equals(topicId)
-                  .and((m) => m.forkId === activeForkId)
-                  .sortBy('created');
-                const lines = allMessages
-                  .filter((m) => !m.isDeleted && (m.type === 'user' || m.type === 'assistant'))
-                  .map((m) => {
-                    const snippet = m.content.substring(0, 150).replace(/\n/g, ' ').trim();
-                    return `[ID: ${m.id.slice(0, SHORTENED_ID_LENGTH)}] ${m.type === 'user' ? 'User' : 'Assistant'}: "${snippet}..."`;
-                  });
-                return `CHRONOLOGICAL DIRECTORY OF TOPIC "${useTopicStore.getState().topics.find((t) => t.id === topicId)?.name ?? 'Untitled'}":\n\n${lines.join('\n')}\n\nUse 'read_messages' with any of these IDs to see full content.`;
-              } catch (e) {
-                return `Error listing messages: ${String(e)}`;
-              }
-            }
-            if (toolName === 'web_search') {
-              try {
-                const parsedArgs = JSON.parse(argsJson) as { query?: string; count?: number };
-                const response = await executeWebSearch(parsedArgs.query ?? '', {
-                  count: parsedArgs.count,
-                  signal: controller.signal,
-                });
-                if (response.billable) billableSearchCalls++;
-                return response.text;
-              } catch (e) {
-                return `Error running web_search: ${e instanceof Error ? e.message : String(e)}`;
-              }
-            }
-            if (toolName === 'fetch_url') {
-              try {
-                const parsedArgs = JSON.parse(argsJson) as { url?: string };
-                const response = await executeFetch(parsedArgs.url ?? '', { signal: controller.signal });
-                if (response.billable) billableFetchCalls++;
-                return response.text;
-              } catch (e) {
-                return `Error running fetch_url: ${e instanceof Error ? e.message : String(e)}`;
-              }
-            }
-            if (toolName.startsWith('pixel_')) {
-              return executePixelTool(toolName, argsJson, { defaultDocumentId: spriteForTopic?.id });
-            }
-            return 'Tool not implemented.';
-          } finally {
+          async (toolName, argsJson) => {
+            if (!canContinueRequest()) throw new DOMException('Request stopped', 'AbortError');
             set((state) => ({
               streaming:
                 state.streaming?.assistantMessageId === assistantId
-                  ? { ...state.streaming, activity: 'thinking' }
+                  ? {
+                      ...state.streaming,
+                      activity:
+                        toolName === 'web_search'
+                          ? 'searching'
+                          : toolName === 'fetch_url' || toolName === 'read_messages' || toolName === 'list_messages'
+                            ? 'reading'
+                            : 'working',
+                    }
                   : state.streaming,
             }));
-          }
-        },
-        onToolLogCallback,
-        ((): LlmTool[] => {
-          if (isCuratorRequest) return [];
-          const authState = useAuthStore.getState();
-          const tools = [SCRATCHPAD_TOOL];
-          if (authState.messageRetrievalEnabled) {
-            tools.push(READ_MESSAGES_TOOL, LIST_MESSAGES_TOOL);
-          }
-          if (get().webSearchEnabled && hasWebSearchApiKey() && effectiveModel.supportsTools) {
-            tools.push(WEB_SEARCH_TOOL, FETCH_URL_TOOL);
-          }
-          if (effectiveModel.supportsTools && spriteForTopic) {
-            tools.push(...PIXEL_TOOLS);
-          }
-          return tools;
-        })(),
-        controller.signal,
-        { includeCustomInstructions: !isCuratorRequest },
-      );
+            try {
+              if (toolName === 'read_messages') {
+                try {
+                  const parsedArgs = JSON.parse(argsJson) as {
+                    messages?: { messageId: string; startLine?: number; endLine?: number }[];
+                  };
+                  const messagesToRead = parsedArgs.messages ?? [];
+                  const results: string[] = [];
 
-      if (!canContinueRequest()) return;
-      // Re-fetch topic after async ops — it may have been deleted mid-stream
-      const refreshedTopic = useTopicStore.getState().topics.find((t) => t.id === topicId);
-      if (!refreshedTopic) {
-        throw new DOMException('Topic deleted mid-stream', 'AbortError');
-      }
+                  if (messagesToRead.length === 0) {
+                    return 'Error: No messages array provided in arguments.';
+                  }
 
-      const finalContent = primaryResult.finalContent;
-      const totalPromptTokens = primaryResult.totalPromptTokens;
-      const totalCompletionTokens = primaryResult.totalCompletionTokens;
-      const totalCachedTokens = primaryResult.totalCachedTokens;
-      const totalCacheCreationTokens = primaryResult.totalCacheCreationTokens;
-      const lastResult = primaryResult.lastResult;
-      const promptTokensDetails =
-        totalCachedTokens > 0 || totalCacheCreationTokens > 0
-          ? { cached_tokens: totalCachedTokens, cache_creation_tokens: totalCacheCreationTokens }
-          : undefined;
-      const providerFormat = getProviderFormatForModel(effectiveModel);
-      const peakMultiplier = getRecordedPeakMultiplier(effectiveModel);
-      const providerAttribution = getProviderAttributionForModel(effectiveModel);
-      const finalTotalCost =
-        calculateCostUSD(
-          effectiveModel,
-          totalPromptTokens,
-          totalCompletionTokens,
-          promptTokensDetails,
-          peakMultiplier,
-          providerFormat,
-        ) +
-        billableSearchCalls * SEARCH_COST_PER_CALL +
-        billableFetchCalls * FETCH_COST_PER_CALL;
-      const totalSearchCalls = billableSearchCalls + billableFetchCalls;
+                  const activeForkId =
+                    useTopicStore.getState().topics.find((t) => t.id === topicId)?.activeForkId ?? 'main';
+                  const allMessagesInTopic = await athenaDb.messages
+                    .where('topicId')
+                    .equals(topicId)
+                    .and((m) => m.forkId === activeForkId)
+                    .toArray();
 
-      const debugPayload: LlmDebugPayload = {
-        rawContent: lastResult.rawContent,
-        responseId: lastResult.responseId,
-        actualModel: lastResult.actualModel,
-        systemFingerprint: lastResult.systemFingerprint,
-        finishReason: lastResult.finishReason,
-        usageDetails: {
-          promptTokens: totalPromptTokens,
-          completionTokens: totalCompletionTokens,
-          cachedTokens: totalCachedTokens,
-          reasoningTokens: lastResult.completionTokensDetails?.reasoning_tokens,
-          cacheCreationTokens: totalCacheCreationTokens,
-          cacheReadTokens: lastResult.cacheReadTokens,
-        },
-        toolLoopTrace: primaryResult.toolLoopTrace,
-        timestamp: new Date().toISOString(),
-      };
+                  for (const req of messagesToRead) {
+                    if (!req.messageId) continue;
+                    // Find message by full ID first, then fall back to prefix match
+                    let target = allMessagesInTopic.find((m) => m.id === req.messageId);
+                    if (!target) {
+                      const prefixMatches = allMessagesInTopic.filter((m) => m.id.startsWith(req.messageId));
+                      if (prefixMatches.length > 1) {
+                        results.push(
+                          `Ambiguous ID prefix "${req.messageId}" matches ${prefixMatches.length} messages. Use a longer prefix or the full ID.`,
+                        );
+                        continue;
+                      }
+                      target = prefixMatches.at(0);
+                    }
+                    if (!target) {
+                      results.push(`Message ${req.messageId} not found.`);
+                      continue;
+                    }
 
-      // ── Verification: Main chat stream ──
-      if (!finalContent.trim()) console.warn('[verify:chat] Assistant response was empty');
-      if (totalPromptTokens === 0) console.warn('[verify:chat] promptTokens is 0 — possible usage tracking issue');
-      if (totalCompletionTokens === 0)
-        console.warn('[verify:chat] completionTokens is 0 — possible usage tracking issue');
-      if (finalTotalCost <= 0) console.warn('[verify:chat] Calculated cost is 0 — model:', effectiveModel.id);
-
-      // 5. Finalize DB Updates in atomic transaction
-      const latencyMs = Date.now() - loopStartTime;
-      const dbCachedTokens = totalCachedTokens;
-      const dbCacheCreationTokens = totalCacheCreationTokens;
-      const userPatch = {
-        promptTokens: totalPromptTokens,
-        failed: false,
-      };
-
-      // Finalize the assistant message. Persist the streamed reply with any
-      // scratchpad directives removed, plus usage and debug metadata.
-      const assistantContent = [contentPrefix, stripPersistReplaceComments(finalContent)].filter(Boolean).join('\n\n');
-      const assistantPatch: Partial<Message> = {
-        content: assistantContent,
-        reasoning: streamedThinking.trim(),
-        completionTokens: totalCompletionTokens,
-        totalCost: finalTotalCost,
-        failed: false,
-        model: effectiveModel.apiModelId,
-        usagePromptTokens: totalPromptTokens,
-        cachedTokens: dbCachedTokens,
-        cacheCreationTokens: dbCacheCreationTokens,
-        latencyMs,
-        searchCount: totalSearchCalls,
-        rawResponse: JSON.stringify(debugPayload),
-        ...(providerAttribution
-          ? {
-              providerId: providerAttribution.providerId,
-              providerName: providerAttribution.providerName,
-              providerFormat: providerAttribution.providerFormat,
+                    let content = target.content;
+                    if (req.startLine || req.endLine) {
+                      const lines = content.split('\n');
+                      const start = (req.startLine ?? 1) - 1;
+                      const end = req.endLine ?? lines.length;
+                      content = lines.slice(start, end).join('\n');
+                    }
+                    results.push(`[Message ${target.id}]\n${content}`);
+                  }
+                  return results.join('\n\n---\n\n');
+                } catch (e) {
+                  return `Error reading messages: ${String(e)}`;
+                }
+              }
+              if (toolName === 'list_messages') {
+                try {
+                  const activeForkId =
+                    useTopicStore.getState().topics.find((t) => t.id === topicId)?.activeForkId ?? 'main';
+                  const allMessages = await athenaDb.messages
+                    .where('topicId')
+                    .equals(topicId)
+                    .and((m) => m.forkId === activeForkId)
+                    .sortBy('created');
+                  const lines = allMessages
+                    .filter((m) => !m.isDeleted && (m.type === 'user' || m.type === 'assistant'))
+                    .map((m) => {
+                      const snippet = m.content.substring(0, 150).replace(/\n/g, ' ').trim();
+                      return `[ID: ${m.id.slice(0, SHORTENED_ID_LENGTH)}] ${m.type === 'user' ? 'User' : 'Assistant'}: "${snippet}..."`;
+                    });
+                  return `CHRONOLOGICAL DIRECTORY OF TOPIC "${useTopicStore.getState().topics.find((t) => t.id === topicId)?.name ?? 'Untitled'}":\n\n${lines.join('\n')}\n\nUse 'read_messages' with any of these IDs to see full content.`;
+                } catch (e) {
+                  return `Error listing messages: ${String(e)}`;
+                }
+              }
+              if (toolName === 'web_search') {
+                try {
+                  const parsedArgs = JSON.parse(argsJson) as { query?: string; count?: number };
+                  const response = await executeWebSearch(parsedArgs.query ?? '', {
+                    count: parsedArgs.count,
+                    signal: controller.signal,
+                  });
+                  if (response.billable) billableSearchCalls++;
+                  return response.text;
+                } catch (e) {
+                  return `Error running web_search: ${e instanceof Error ? e.message : String(e)}`;
+                }
+              }
+              if (toolName === 'fetch_url') {
+                try {
+                  const parsedArgs = JSON.parse(argsJson) as { url?: string };
+                  const response = await executeFetch(parsedArgs.url ?? '', { signal: controller.signal });
+                  if (response.billable) billableFetchCalls++;
+                  return response.text;
+                } catch (e) {
+                  return `Error running fetch_url: ${e instanceof Error ? e.message : String(e)}`;
+                }
+              }
+              if (toolName.startsWith('pixel_')) {
+                return executePixelTool(toolName, argsJson, { defaultDocumentId: spriteForTopic?.id });
+              }
+              return 'Tool not implemented.';
+            } finally {
+              set((state) => ({
+                streaming:
+                  state.streaming?.assistantMessageId === assistantId
+                    ? { ...state.streaming, activity: 'thinking' }
+                    : state.streaming,
+              }));
             }
-          : {}),
-        ...(peakMultiplier !== undefined ? { peakMultiplier } : {}),
-      };
+          },
+          onToolLogCallback,
+          ((): LlmTool[] => {
+            if (isCuratorRequest) return [];
+            const authState = useAuthStore.getState();
+            const tools = [SCRATCHPAD_TOOL];
+            if (authState.messageRetrievalEnabled) {
+              tools.push(READ_MESSAGES_TOOL, LIST_MESSAGES_TOOL);
+            }
+            if (get().webSearchEnabled && hasWebSearchApiKey() && effectiveModel.supportsTools) {
+              tools.push(WEB_SEARCH_TOOL, FETCH_URL_TOOL);
+            }
+            if (effectiveModel.supportsTools && spriteForTopic) {
+              tools.push(...PIXEL_TOOLS);
+            }
+            return tools;
+          })(),
+          controller.signal,
+          { includeCustomInstructions: !isCuratorRequest },
+        );
 
-      await athenaDb.transaction('rw', athenaDb.messages, async () => {
-        if (!canContinueRequest()) throw new DOMException('Request stopped', 'AbortError');
-        if (!isContinuation) {
-          await athenaDb.messages.update(userMessage.id, userPatch);
-          if (!canContinueRequest()) throw new DOMException('Request stopped', 'AbortError');
+        if (!canContinueRequest()) return;
+        // Re-fetch topic after async ops — it may have been deleted mid-stream
+        const refreshedTopic = useTopicStore.getState().topics.find((t) => t.id === topicId);
+        if (!refreshedTopic) {
+          throw new DOMException('Topic deleted mid-stream', 'AbortError');
         }
-        await athenaDb.messages.update(assistantId, assistantPatch);
-        if (!canContinueRequest()) throw new DOMException('Request stopped', 'AbortError');
-      });
 
-      if (!canContinueRequest()) return;
-      // Update state in one go
-      set((state) => ({
-        messagesByTopic: {
-          ...state.messagesByTopic,
-          [topicId]: (state.messagesByTopic[topicId] ?? []).map((m) => {
-            if (m.id === userMessage.id) return { ...m, ...userPatch };
-            if (m.id === assistantId) return { ...m, ...assistantPatch };
-            return m;
-          }),
-        },
-        streaming: null,
-      }));
+        const finalContent = primaryResult.finalContent;
+        const totalPromptTokens = primaryResult.totalPromptTokens;
+        const totalCompletionTokens = primaryResult.totalCompletionTokens;
+        const totalCachedTokens = primaryResult.totalCachedTokens;
+        const totalCacheCreationTokens = primaryResult.totalCacheCreationTokens;
+        const lastResult = primaryResult.lastResult;
+        const promptTokensDetails =
+          totalCachedTokens > 0 || totalCacheCreationTokens > 0
+            ? { cached_tokens: totalCachedTokens, cache_creation_tokens: totalCacheCreationTokens }
+            : undefined;
+        const providerFormat = getProviderFormatForModel(effectiveModel);
+        const peakMultiplier = getRecordedPeakMultiplier(effectiveModel);
+        const providerAttribution = getProviderAttributionForModel(effectiveModel);
+        const finalTotalCost =
+          calculateCostUSD(
+            effectiveModel,
+            totalPromptTokens,
+            totalCompletionTokens,
+            promptTokensDetails,
+            peakMultiplier,
+            providerFormat,
+          ) +
+          billableSearchCalls * SEARCH_COST_PER_CALL +
+          billableFetchCalls * FETCH_COST_PER_CALL;
+        const totalSearchCalls = billableSearchCalls + billableFetchCalls;
 
-      // Fire-and-forget TTS if enabled and auto-read is on
-      if (useAuthStore.getState().ttsEnabled && get().autoReadEnabled && assistantContent.trim()) {
-        const ttsText = stripMarkdown(assistantContent.trim());
-        void speakText(ttsText, assistantId, topicId).catch((err: unknown) => {
-          console.warn('TTS playback failed:', err);
+        const debugPayload: LlmDebugPayload = {
+          rawContent: lastResult.rawContent,
+          responseId: lastResult.responseId,
+          actualModel: lastResult.actualModel,
+          systemFingerprint: lastResult.systemFingerprint,
+          finishReason: lastResult.finishReason,
+          usageDetails: {
+            promptTokens: totalPromptTokens,
+            completionTokens: totalCompletionTokens,
+            cachedTokens: totalCachedTokens,
+            reasoningTokens: lastResult.completionTokensDetails?.reasoning_tokens,
+            cacheCreationTokens: totalCacheCreationTokens,
+            cacheReadTokens: lastResult.cacheReadTokens,
+          },
+          toolLoopTrace: primaryResult.toolLoopTrace,
+          timestamp: new Date().toISOString(),
+        };
+
+        // ── Verification: Main chat stream ──
+        if (!finalContent.trim()) console.warn('[verify:chat] Assistant response was empty');
+        if (totalPromptTokens === 0) console.warn('[verify:chat] promptTokens is 0 — possible usage tracking issue');
+        if (totalCompletionTokens === 0)
+          console.warn('[verify:chat] completionTokens is 0 — possible usage tracking issue');
+        if (finalTotalCost <= 0) console.warn('[verify:chat] Calculated cost is 0 — model:', effectiveModel.id);
+
+        // 5. Finalize DB Updates in atomic transaction
+        const latencyMs = Date.now() - loopStartTime;
+        const dbCachedTokens = totalCachedTokens;
+        const dbCacheCreationTokens = totalCacheCreationTokens;
+        const userPatch = {
+          promptTokens: totalPromptTokens,
+          failed: false,
+        };
+
+        // Finalize the assistant message. Persist the streamed reply with any
+        // scratchpad directives removed, plus usage and debug metadata.
+        const assistantContent = [contentPrefix, stripPersistReplaceComments(finalContent)]
+          .filter(Boolean)
+          .join('\n\n');
+        const assistantPatch: Partial<Message> = {
+          content: assistantContent,
+          reasoning: streamedThinking.trim(),
+          completionTokens: totalCompletionTokens,
+          totalCost: finalTotalCost,
+          failed: false,
+          model: effectiveModel.apiModelId,
+          usagePromptTokens: totalPromptTokens,
+          cachedTokens: dbCachedTokens,
+          cacheCreationTokens: dbCacheCreationTokens,
+          latencyMs,
+          searchCount: totalSearchCalls,
+          rawResponse: JSON.stringify(debugPayload),
+          ...(providerAttribution
+            ? {
+                providerId: providerAttribution.providerId,
+                providerName: providerAttribution.providerName,
+                providerFormat: providerAttribution.providerFormat,
+              }
+            : {}),
+          ...(peakMultiplier !== undefined ? { peakMultiplier } : {}),
+        };
+
+        await athenaDb.transaction('rw', athenaDb.messages, async () => {
+          if (!canContinueRequest()) throw new DOMException('Request stopped', 'AbortError');
+          if (!isContinuation) {
+            await athenaDb.messages.update(userMessage.id, userPatch);
+            if (!canContinueRequest()) throw new DOMException('Request stopped', 'AbortError');
+          }
+          await athenaDb.messages.update(assistantId, assistantPatch);
+          if (!canContinueRequest()) throw new DOMException('Request stopped', 'AbortError');
         });
-      }
 
-      // Fire-and-forget summarization is intentionally not started here. Long
-      // messages are summarized lazily when a prompt actually needs to
-      // represent them with a summary or truncated preview.
+        if (!canContinueRequest()) return;
+        // Update state in one go
+        set((state) => ({
+          messagesByTopic: {
+            ...state.messagesByTopic,
+            [topicId]: (state.messagesByTopic[topicId] ?? []).map((m) => {
+              if (m.id === userMessage.id) return { ...m, ...userPatch };
+              if (m.id === assistantId) return { ...m, ...assistantPatch };
+              return m;
+            }),
+          },
+          streaming: null,
+        }));
 
-      void topicStoreState.generateTopicName(topicId, content);
+        // Fire-and-forget TTS if enabled and auto-read is on
+        if (useAuthStore.getState().ttsEnabled && get().autoReadEnabled && assistantContent.trim()) {
+          const ttsText = stripMarkdown(assistantContent.trim());
+          void speakText(ttsText, assistantId, topicId).catch((err: unknown) => {
+            console.warn('TTS playback failed:', err);
+          });
+        }
 
-      // Fire-and-forget analytics rollup after successful message
-      void rollupAnalytics();
+        // Fire-and-forget summarization is intentionally not started here. Long
+        // messages are summarized lazily when a prompt actually needs to
+        // represent them with a summary or truncated preview.
 
-      // Generate reply predictions if enabled
-      const finalAssistantContent = assistantPatch.content ?? '';
-      const { replyPredictionEnabled, replyPredictionModel } = useAuthStore.getState();
-      if (replyPredictionEnabled) {
-        set({ isSuggestionsLoading: true });
-        void (async (): Promise<void> => {
-          try {
-            const suggestionContext: LlmMessage[] =
-              replyPredictionModel === 'same' || replyPredictionModel === 'local'
-                ? [
-                    ...llmContext,
-                    { role: 'assistant', content: finalAssistantContent },
-                    {
-                      role: 'user',
-                      content:
-                        'Based on this conversation, suggest exactly 3 short follow-up questions the user might want to ask next. Reply with ONLY a JSON array of 3 strings. No explanation, no markdown, just the raw JSON array.',
-                    },
-                  ]
-                : [
-                    { role: 'user', content },
-                    { role: 'assistant', content: finalAssistantContent },
-                    {
-                      role: 'user',
-                      content:
-                        'Based on this conversation, suggest exactly 3 short follow-up questions the user might want to ask next. Reply with ONLY a JSON array of 3 strings. No explanation, no markdown, just the raw JSON array.',
-                    },
-                  ];
+        void topicStoreState.generateTopicName(topicId, content);
 
-            const targetModel =
-              replyPredictionModel === 'same' || replyPredictionModel === 'local'
-                ? selectedModel
-                : (useProviderStore
-                    .getState()
-                    .models.find((m) => m.id === replyPredictionModel || m.apiModelId === replyPredictionModel) ??
-                  selectedModel);
-            const result = await trackOperationFailure({ topicId, operationType: 'reply_prediction', model: targetModel }, askLlm(targetModel, 0.7, suggestionContext, undefined, undefined, {
-              includeCustomInstructions: false,
-            }));
-            const peakMultiplier = getRecordedPeakMultiplier(targetModel);
-            void trackOperationUsage({
-              topicId,
-              operationType: 'reply_prediction',
-              model: targetModel,
-              promptTokens: result.promptTokens,
-              completionTokens: result.completionTokens,
-              cachedTokens: result.promptTokensDetails?.cached_tokens ?? 0,
-              cacheCreationTokens: result.promptTokensDetails?.cache_creation_tokens ?? 0,
-              totalCost: calculateCostUSD(
-                targetModel,
-                result.promptTokens,
-                result.completionTokens,
-                result.promptTokensDetails,
+        // Fire-and-forget analytics rollup after successful message
+        void rollupAnalytics();
+
+        // Generate reply predictions if enabled
+        const finalAssistantContent = assistantPatch.content ?? '';
+        const { replyPredictionEnabled, replyPredictionModel } = useAuthStore.getState();
+        if (replyPredictionEnabled) {
+          set({ isSuggestionsLoading: true });
+          void (async (): Promise<void> => {
+            try {
+              const suggestionContext: LlmMessage[] =
+                replyPredictionModel === 'same' || replyPredictionModel === 'local'
+                  ? [
+                      ...llmContext,
+                      { role: 'assistant', content: finalAssistantContent },
+                      {
+                        role: 'user',
+                        content:
+                          'Based on this conversation, suggest exactly 3 short follow-up questions the user might want to ask next. Reply with ONLY a JSON array of 3 strings. No explanation, no markdown, just the raw JSON array.',
+                      },
+                    ]
+                  : [
+                      { role: 'user', content },
+                      { role: 'assistant', content: finalAssistantContent },
+                      {
+                        role: 'user',
+                        content:
+                          'Based on this conversation, suggest exactly 3 short follow-up questions the user might want to ask next. Reply with ONLY a JSON array of 3 strings. No explanation, no markdown, just the raw JSON array.',
+                      },
+                    ];
+
+              const targetModel =
+                replyPredictionModel === 'same' || replyPredictionModel === 'local'
+                  ? selectedModel
+                  : (useProviderStore
+                      .getState()
+                      .models.find((m) => m.id === replyPredictionModel || m.apiModelId === replyPredictionModel) ??
+                    selectedModel);
+              const result = await trackOperationFailure(
+                { topicId, operationType: 'reply_prediction', model: targetModel },
+                askLlm(targetModel, 0.7, suggestionContext, undefined, undefined, {
+                  includeCustomInstructions: false,
+                }),
+              );
+              const peakMultiplier = getRecordedPeakMultiplier(targetModel);
+              void trackOperationUsage({
+                topicId,
+                operationType: 'reply_prediction',
+                model: targetModel,
+                promptTokens: result.promptTokens,
+                completionTokens: result.completionTokens,
+                cachedTokens: result.promptTokensDetails?.cached_tokens ?? 0,
+                cacheCreationTokens: result.promptTokensDetails?.cache_creation_tokens ?? 0,
+                totalCost: calculateCostUSD(
+                  targetModel,
+                  result.promptTokens,
+                  result.completionTokens,
+                  result.promptTokensDetails,
+                  peakMultiplier,
+                  getProviderFormatForModel(targetModel),
+                ),
                 peakMultiplier,
-                getProviderFormatForModel(targetModel),
-              ),
-              peakMultiplier,
-            });
-            const raw = result.content.trim();
-            const suggestions = parseStringArray(raw)?.slice(0, 3) ?? null;
+              });
+              const raw = result.content.trim();
+              const suggestions = parseStringArray(raw)?.slice(0, 3) ?? null;
 
-            if (!suggestions)
-              console.warn('[verify:replies] Failed to parse JSON array from response:', raw.slice(0, 200));
-            else if (suggestions.length === 0)
-              console.warn('[verify:replies] Parsed JSON but got 0 suggestions:', raw.slice(0, 200));
-            else if (suggestions.length < 3)
-              console.warn('[verify:replies] Expected 3 suggestions, got %d', suggestions.length);
+              if (!suggestions)
+                console.warn('[verify:replies] Failed to parse JSON array from response:', raw.slice(0, 200));
+              else if (suggestions.length === 0)
+                console.warn('[verify:replies] Parsed JSON but got 0 suggestions:', raw.slice(0, 200));
+              else if (suggestions.length < 3)
+                console.warn('[verify:replies] Expected 3 suggestions, got %d', suggestions.length);
 
-            if (suggestions && suggestions.length > 0) {
-              set({ pendingSuggestions: suggestions, isSuggestionsLoading: false });
-            } else {
+              if (suggestions && suggestions.length > 0) {
+                set({ pendingSuggestions: suggestions, isSuggestionsLoading: false });
+              } else {
+                set({ isSuggestionsLoading: false });
+              }
+            } catch (err) {
+              // Suggestion errors are non-critical; log for diagnostics but don't surface to the user
+              console.warn('Failed to generate reply suggestions:', err);
               set({ isSuggestionsLoading: false });
             }
-          } catch (err) {
-            // Suggestion errors are non-critical; log for diagnostics but don't surface to the user
-            console.warn('Failed to generate reply suggestions:', err);
-            set({ isSuggestionsLoading: false });
-          }
-        })();
-      }
-    } catch (err) {
-      if (err instanceof Error && err.name === 'AbortError') {
-        return;
-      }
-      console.error('LLM request failed', err);
-      const msg = err instanceof Error ? err.message : String(err);
-      useNotificationStore.getState().addNotification('LLM request failed', msg);
+          })();
+        }
+      } catch (err) {
+        if (err instanceof Error && err.name === 'AbortError') {
+          return;
+        }
+        console.error('LLM request failed', err);
+        const msg = err instanceof Error ? err.message : String(err);
+        useNotificationStore.getState().addNotification('LLM request failed', msg);
 
-      if (isContinuation) {
-        await get().updateMessage(assistantId, { failed: true });
-      } else {
-        await get().updateMessage(userMessage.id, { failed: true });
-        await get().updateMessage(assistantId, { isDeleted: true });
+        if (isContinuation) {
+          await get().updateMessage(assistantId, { failed: true });
+        } else {
+          await get().updateMessage(userMessage.id, { failed: true });
+          await get().updateMessage(assistantId, { isDeleted: true });
+        }
+      } finally {
+        releaseRequest();
       }
-    } finally {
-      releaseRequest();
-    }
     } catch (setupError) {
       if (!(setupError instanceof Error && setupError.name === 'AbortError')) {
         console.error('LLM request setup failed', setupError);
@@ -1702,8 +1710,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
           [requestTopicId]: (state.messagesByTopic[requestTopicId] ?? []).filter((m) => !idsToDelete.includes(m.id)),
         };
         const stillOwnsLifecycle =
-          state.abortController === abortController &&
-          state.currentRequestMessageIds?.userMessageId === userMessageId;
+          state.abortController === abortController && state.currentRequestMessageIds?.userMessageId === userMessageId;
         if (!stillOwnsLifecycle) return { messagesByTopic };
         return {
           sending: false,
@@ -1779,7 +1786,12 @@ export const useChatStore = create<ChatStore>((set, get) => ({
     }
   },
 
-  _runSummarize: async (messageId: string, content: string, contextMessages?: LlmMessage[], model?: ChatModel): Promise<void> => {
+  _runSummarize: async (
+    messageId: string,
+    content: string,
+    contextMessages?: LlmMessage[],
+    model?: ChatModel,
+  ): Promise<void> => {
     const selectedModel = model ?? get().selectedModel;
 
     try {

@@ -139,7 +139,10 @@ export const REORDER_CHECKLIST_ITEMS_TOOL: LlmTool = {
       type: 'object',
       properties: {
         itemId: { type: 'string', description: 'The short ID of the task to move.' },
-        toIndex: { type: 'integer', description: "The zero-based destination position within the task's current group." },
+        toIndex: {
+          type: 'integer',
+          description: "The zero-based destination position within the task's current group.",
+        },
       },
       required: ['itemId', 'toIndex'],
     },
@@ -156,7 +159,11 @@ export const SET_CHECKLIST_ITEM_ORDER_TOOL: LlmTool = {
       type: 'object',
       properties: {
         groupId: { type: 'string', description: 'The short ID of the group to reorder.' },
-        itemIds: { type: 'array', items: { type: 'string' }, description: 'All task IDs in the group, in the desired order.' },
+        itemIds: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'All task IDs in the group, in the desired order.',
+        },
       },
       required: ['groupId', 'itemIds'],
     },

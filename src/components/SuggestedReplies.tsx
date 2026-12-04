@@ -24,11 +24,12 @@ const SuggestedReplies: React.FC<Props> = ({ suggestions, onSelect }) => {
           from: { opacity: 0, transform: 'translateY(8px)' },
           to: { opacity: 1, transform: 'translateY(0)' },
         },
-      }}
-    >
+      }}>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, opacity: 0.5 }}>
         <AutoAwesomeIcon sx={{ fontSize: 12 }} />
-        <Typography variant="caption" sx={{ fontSize: '0.65rem' }}>
+        <Typography
+          variant="caption"
+          sx={{ fontSize: '0.65rem' }}>
           Suggested replies
         </Typography>
       </Box>

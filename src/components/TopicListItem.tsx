@@ -39,13 +39,15 @@ import { Topic } from '../database/AthenaDb';
 export const TopicListItem = memo(function TopicListItem({ topic }: { topic: Topic }): JSX.Element {
   const { topicId } = useParams();
   const navigate = useNavigate();
-  const { isMobile, closeDrawer, isSelecting, isSelected, toggleTopicSelection } = useUiStore(useShallow((state) => ({
-    isMobile: state.isMobile,
-    closeDrawer: state.closeDrawer,
-    isSelecting: state.selectedTopicIds.size > 0,
-    isSelected: state.selectedTopicIds.has(topic.id),
-    toggleTopicSelection: state.toggleTopicSelection,
-  })));
+  const { isMobile, closeDrawer, isSelecting, isSelected, toggleTopicSelection } = useUiStore(
+    useShallow((state) => ({
+      isMobile: state.isMobile,
+      closeDrawer: state.closeDrawer,
+      isSelecting: state.selectedTopicIds.size > 0,
+      isSelected: state.selectedTopicIds.has(topic.id),
+      toggleTopicSelection: state.toggleTopicSelection,
+    })),
+  );
   const chatFontSize = useAuthStore((state) => state.chatFontSize);
   const renameTopic = useTopicStore((state) => state.renameTopic);
   const deleteTopic = useTopicStore((state) => state.deleteTopic);
@@ -127,7 +129,9 @@ export const TopicListItem = memo(function TopicListItem({ topic }: { topic: Top
 
   return (
     <>
-      <ListItem component="div" disablePadding>
+      <ListItem
+        component="div"
+        disablePadding>
         {isEditing ? (
           <Box
             display="flex"
@@ -345,7 +349,11 @@ export const TopicListItem = memo(function TopicListItem({ topic }: { topic: Top
         </DialogContent>
 
         <DialogActions>
-          <Button ref={cancelDeleteRef} onClick={closeConfirmation}>Cancel</Button>
+          <Button
+            ref={cancelDeleteRef}
+            onClick={closeConfirmation}>
+            Cancel
+          </Button>
 
           <Button
             onClick={(): void => {

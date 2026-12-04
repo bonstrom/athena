@@ -120,9 +120,8 @@ jest.mock('../../store/TopicStore', () => ({
   useTopicStore: {
     getState: (): TopicStoreState => ({
       topics: [mockBaseTopic],
-      getTopicContext: (
-        ...args: [string, string | undefined, string | undefined, boolean | undefined]
-      ) => mockGetTopicContext(...args),
+      getTopicContext: (...args: [string, string | undefined, string | undefined, boolean | undefined]) =>
+        mockGetTopicContext(...args),
       updateTopicTimestamp: (...args: [string]) => mockUpdateTopicTimestamp(...args),
       generateTopicName: (...args: [string, string]) => mockGenerateTopicName(...args),
       updateTopicScratchpad: (...args: [string, string]) => mockUpdateTopicScratchpad(...args),
@@ -205,8 +204,8 @@ jest.mock('../../database/AthenaDb', () => ({
       }),
     },
     llmOperationUsages: { add: (...args: [LlmOperationUsage]): Promise<string> => mockAddOperationUsage(...args) },
-    transaction: (mode: string, table: unknown, callback: () => Promise<void>): Promise<void> => mockDbTransaction(mode, table, callback),
-
+    transaction: (mode: string, table: unknown, callback: () => Promise<void>): Promise<void> =>
+      mockDbTransaction(mode, table, callback),
   },
 }));
 
@@ -236,8 +235,7 @@ describe('ChatStore', () => {
   let consoleDebugSpy: jest.SpiedFunction<typeof console.debug>;
 
   beforeEach(() => {
-    consoleDebugSpy = jest.spyOn(console, 'debug').mockImplementation((..._args: unknown[]): void => {
-    });
+    consoleDebugSpy = jest.spyOn(console, 'debug').mockImplementation((..._args: unknown[]): void => {});
 
     jest.clearAllMocks();
 
@@ -318,8 +316,7 @@ describe('ChatStore', () => {
     'STR-02 releases request ownership after %s setup fails',
     async (path) => {
       // These failure paths are expected to log; keep the test output clean.
-      const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation((..._args: unknown[]): void => {
-      });
+      const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation((..._args: unknown[]): void => {});
       try {
         if (path === 'context') mockGetTopicContext.mockRejectedValueOnce(new Error('Context unavailable'));
         await useChatStore
@@ -374,7 +371,12 @@ describe('ChatStore', () => {
   });
 
   it('STR-06 ignores a successful late result from a stopped continuation', async () => {
-    const assistant = createMessage({ id: 'existing-answer', topicId: 'topic-1', type: 'assistant', content: 'Original answer' });
+    const assistant = createMessage({
+      id: 'existing-answer',
+      topicId: 'topic-1',
+      type: 'assistant',
+      content: 'Original answer',
+    });
     mockDbGet.mockResolvedValueOnce(assistant);
     useChatStore.setState({ messagesByTopic: { 'topic-1': [assistant] } });
     const firstStarted = createDeferred<null>();
@@ -405,7 +407,13 @@ describe('ChatStore', () => {
       totalCacheCreationTokens: 0,
       totalSearchCount: 0,
       toolLoopTrace: [],
-      lastResult: { content: 'Canceled partial reply', rawContent: '', promptTokens: 10, completionTokens: 5, searchCount: 0 },
+      lastResult: {
+        content: 'Canceled partial reply',
+        rawContent: '',
+        promptTokens: 10,
+        completionTokens: 5,
+        searchCount: 0,
+      },
     });
     await first;
     const afterLateResult = useChatStore.getState();
@@ -419,7 +427,9 @@ describe('ChatStore', () => {
     expect(afterLateResult.abortController).toBe(replacement.abortController);
     expect(afterLateResult.currentRequestMessageIds).toEqual(replacement.currentRequestMessageIds);
     expect(afterLateResult.streaming).toEqual(replacement.streaming);
-    expect(afterLateResult.messagesByTopic['topic-1']?.find(({ id }) => id === assistant.id)?.content).toBe('Original answer');
+    expect(afterLateResult.messagesByTopic['topic-1']?.find(({ id }) => id === assistant.id)?.content).toBe(
+      'Original answer',
+    );
   });
 
   it('STR-06 does not publish a stopped request after its final transaction settles late', async () => {
@@ -472,7 +482,9 @@ describe('ChatStore', () => {
 
   it('STR-01 ignores a stopped setup continuation after a replacement request starts', async () => {
     const firstContext = createDeferred<Message[]>();
-    mockGetTopicContext.mockImplementationOnce((): Promise<Message[]> => firstContext.promise).mockResolvedValueOnce([]);
+    mockGetTopicContext
+      .mockImplementationOnce((): Promise<Message[]> => firstContext.promise)
+      .mockResolvedValueOnce([]);
     const first = useChatStore.getState().sendMessageStream('First setup', 'topic-1');
     await Promise.resolve();
     await useChatStore.getState().stopSending();
@@ -717,10 +729,13 @@ describe('ChatStore', () => {
 
   it('reports real tool activity and returns to thinking when each tool finishes', async () => {
     const searchSpy = jest.spyOn(webSearchService, 'executeWebSearch').mockResolvedValue({
-      text: 'Search results', resultCount: 1, billable: false,
+      text: 'Search results',
+      resultCount: 1,
+      billable: false,
     });
     const fetchSpy = jest.spyOn(webSearchService, 'executeFetch').mockResolvedValue({
-      text: 'Page content', billable: false,
+      text: 'Page content',
+      billable: false,
     });
     mockOrchestrateLlmLoop.mockImplementation(async (...args: LlmLoopArgs): Promise<LlmLoopResult> => {
       const execute = args[6];
@@ -736,7 +751,10 @@ describe('ChatStore', () => {
       await execute('unknown_tool', '{}', 1);
       expect(useChatStore.getState().streaming?.activity).toBe('thinking');
       return {
-        finalContent: 'Done', totalPromptTokens: 10, totalCompletionTokens: 5, totalSearchCount: 0,
+        finalContent: 'Done',
+        totalPromptTokens: 10,
+        totalCompletionTokens: 5,
+        totalSearchCount: 0,
         toolLoopTrace: [],
         lastResult: { content: 'Done', rawContent: 'Done', promptTokens: 10, completionTokens: 5, searchCount: 0 },
       };
@@ -797,7 +815,11 @@ describe('ChatStore', () => {
     });
     mockAuthGetState.mockReturnValue({ ...mockAuthGetState(), customInstructions: 'Always answer in pirate prose' });
     mockOrchestrateLlmLoop.mockResolvedValue({
-      finalContent: '{}', totalPromptTokens: 1, totalCompletionTokens: 1, totalSearchCount: 0, toolLoopTrace: [],
+      finalContent: '{}',
+      totalPromptTokens: 1,
+      totalCompletionTokens: 1,
+      totalSearchCount: 0,
+      toolLoopTrace: [],
       lastResult: { content: '{}', rawContent: '{}', promptTokens: 1, completionTokens: 1, searchCount: 0 },
     });
 
@@ -810,7 +832,9 @@ describe('ChatStore', () => {
       const call = mockOrchestrateLlmLoop.mock.calls[0];
       expect(call[8]).toEqual([]);
       expect(call[10]?.includeCustomInstructions).toBe(false);
-      expect(call[2].map((message) => message.content)).not.toContainEqual(expect.stringContaining('Private chat memory'));
+      expect(call[2].map((message) => message.content)).not.toContainEqual(
+        expect.stringContaining('Private chat memory'),
+      );
     } finally {
       topicSpy.mockRestore();
       ratingsSpy.mockRestore();
@@ -820,7 +844,11 @@ describe('ChatStore', () => {
   it('sends the completed answer only once in a contextual summary request', async () => {
     const target = 'Distinctive assistant answer about the Edinburgh inventory.';
     const precedingContext = [{ role: 'user' as const, content: 'Explain handedness' }];
-    mockAskLlm.mockResolvedValue({ content: 'Discusses the Edinburgh inventory.', promptTokens: 1, completionTokens: 1 });
+    mockAskLlm.mockResolvedValue({
+      content: 'Discusses the Edinburgh inventory.',
+      promptTokens: 1,
+      completionTokens: 1,
+    });
 
     await useChatStore.getState()._runSummarize('summary-target', target, precedingContext);
     const requestMessages = mockAskLlm.mock.calls[0][2];
@@ -2116,7 +2144,9 @@ describe('ChatStore', () => {
     mockAuthGetState.mockReturnValue({ ...mockAuthGetState(), aiSummaryEnabled: true });
     mockDbGet.mockImplementation((id) => Promise.resolve(createMessage({ id, content: 'x'.repeat(600) })));
     let finish: () => void = () => undefined;
-    const first = new Promise<void>((resolve) => { finish = resolve; });
+    const first = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
     const original = useChatStore.getState()._runSummarize;
     const run = jest.fn().mockReturnValue(first);
     useChatStore.setState({ _runSummarize: run, summarizingMessageIds: new Set() });
@@ -2139,7 +2169,9 @@ describe('ChatStore', () => {
     mockAuthGetState.mockReturnValue({ ...mockAuthGetState(), aiSummaryEnabled: true });
     mockDbGet.mockImplementation((id) => Promise.resolve(createMessage({ id, content: 'x'.repeat(600) })));
     let finish: () => void = () => undefined;
-    const first = new Promise<void>((resolve) => { finish = resolve; });
+    const first = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
     const original = useChatStore.getState()._runSummarize;
     const model = createUserChatModel({ id: 'first' });
     const run = jest.fn().mockReturnValueOnce(first).mockResolvedValue(undefined);
@@ -2320,8 +2352,9 @@ describe('ChatStore', () => {
     );
     mockAskLlm.mockResolvedValueOnce({ content: 'A brief summary.', promptTokens: 10, completionTokens: 3 });
 
-    await useChatStore.getState()._runSummarize('msg-qwen2b', 'Some moderately long content for summarization test purposes.');
-
+    await useChatStore
+      .getState()
+      ._runSummarize('msg-qwen2b', 'Some moderately long content for summarization test purposes.');
 
     expect(mockDbUpdate).toHaveBeenCalledWith('msg-qwen2b', expect.objectContaining({ summary: 'A brief summary.' }));
   });
@@ -2588,9 +2621,13 @@ describe('ChatStore', () => {
     await useChatStore.getState().sendMessageStream('Generate an image of a cat', 'topic-1');
 
     expect(generateImage).toHaveBeenCalledWith('Generate an image of a cat', expect.any(AbortSignal));
-    expect(mockAddOperationUsage).toHaveBeenCalledWith(expect.objectContaining({
-      topicId: 'topic-1', operationType: 'media_image', failed: false,
-    }));
+    expect(mockAddOperationUsage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        topicId: 'topic-1',
+        operationType: 'media_image',
+        failed: false,
+      }),
+    );
     expect(useChatStore.getState().imageGenerationEnabled).toBe(false);
 
     const assistant = (useChatStore.getState().messagesByTopic['topic-1'] ?? []).find((m) => m.type === 'assistant');
@@ -2610,9 +2647,13 @@ describe('ChatStore', () => {
     await useChatStore.getState().sendMessageStream('Generate an image', 'topic-1');
 
     expect(generateImage).toHaveBeenCalled();
-    expect(mockAddOperationUsage).toHaveBeenCalledWith(expect.objectContaining({
-      topicId: 'topic-1', operationType: 'media_image', failed: true,
-    }));
+    expect(mockAddOperationUsage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        topicId: 'topic-1',
+        operationType: 'media_image',
+        failed: true,
+      }),
+    );
 
     const assistant = (useChatStore.getState().messagesByTopic['topic-1'] ?? []).find((m) => m.type === 'assistant');
     expect(assistant?.failed).toBe(true);
@@ -2636,9 +2677,13 @@ describe('ChatStore', () => {
     await useChatStore.getState().sendMessageStream('Generate some music', 'topic-1');
 
     expect(generateMusic).toHaveBeenCalledWith('Generate some music', expect.any(AbortSignal));
-    expect(mockAddOperationUsage).toHaveBeenCalledWith(expect.objectContaining({
-      topicId: 'topic-1', operationType: 'media_music', failed: false,
-    }));
+    expect(mockAddOperationUsage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        topicId: 'topic-1',
+        operationType: 'media_music',
+        failed: false,
+      }),
+    );
     expect(useChatStore.getState().musicGenerationEnabled).toBe(false);
 
     const assistant = (useChatStore.getState().messagesByTopic['topic-1'] ?? []).find((m) => m.type === 'assistant');
@@ -2657,9 +2702,13 @@ describe('ChatStore', () => {
 
     await useChatStore.getState().sendMessageStream('Generate music', 'topic-1');
 
-    expect(mockAddOperationUsage).toHaveBeenCalledWith(expect.objectContaining({
-      topicId: 'topic-1', operationType: 'media_music', failed: true,
-    }));
+    expect(mockAddOperationUsage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        topicId: 'topic-1',
+        operationType: 'media_music',
+        failed: true,
+      }),
+    );
 
     const assistant = (useChatStore.getState().messagesByTopic['topic-1'] ?? []).find((m) => m.type === 'assistant');
     expect(assistant?.failed).toBe(true);
@@ -3024,8 +3073,11 @@ describe('ChatStore', () => {
 
     await useChatStore.getState().sendMessageStream('Existing question', 'topic-1', 'u-existing');
 
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
-    expect(mockDbUpdate).toHaveBeenCalledWith('u-existing', expect.objectContaining({ activeResponseId: expect.any(String) }));
+    expect(mockDbUpdate).toHaveBeenCalledWith(
+      'u-existing',
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+      expect.objectContaining({ activeResponseId: expect.any(String) }),
+    );
   });
 
   it('fetchMessages restores model from topic.modelId when switching topics', async () => {

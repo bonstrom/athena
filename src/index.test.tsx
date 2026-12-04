@@ -15,7 +15,10 @@ jest.mock('./reportWebVitals', () => ({
 }));
 
 jest.mock('./store/AuthStore', () => ({
-  useAuthStore: (): { themeMode: 'light' | 'dark'; colorTheme: string } => ({ themeMode: 'dark', colorTheme: 'default' }),
+  useAuthStore: (): { themeMode: 'light' | 'dark'; colorTheme: string } => ({
+    themeMode: 'dark',
+    colorTheme: 'default',
+  }),
 }));
 
 jest.mock('./theme', () => ({

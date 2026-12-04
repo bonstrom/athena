@@ -139,14 +139,29 @@ const ProvidersSettings: React.FC = () => {
           borderRadius: 1,
           mb: 1.5,
           bgcolor: (theme) => (theme.palette.mode === 'dark' ? 'rgba(255,255,255,0.02)' : 'rgba(0,0,0,0.01)'),
-        }}
-      >
-        <Box display="flex" alignItems="center" justifyContent="space-between" flexWrap="wrap" gap={1}>
-          <Box display="flex" alignItems="center" gap={1} flexWrap="wrap">
-            <Typography variant="body2" fontWeight="bold">
+        }}>
+        <Box
+          display="flex"
+          alignItems="center"
+          justifyContent="space-between"
+          flexWrap="wrap"
+          gap={1}>
+          <Box
+            display="flex"
+            alignItems="center"
+            gap={1}
+            flexWrap="wrap">
+            <Typography
+              variant="body2"
+              fontWeight="bold">
               {provider.name}
             </Typography>
-            <Chip label={provider.messageFormat} size="small" variant="outlined" sx={{ fontSize: '0.65rem' }} />
+            <Chip
+              label={provider.messageFormat}
+              size="small"
+              variant="outlined"
+              sx={{ fontSize: '0.65rem' }}
+            />
             {hasKey ? (
               <Chip
                 label="Key set"
@@ -155,24 +170,46 @@ const ProvidersSettings: React.FC = () => {
                 size="small"
               />
             ) : (
-              <Chip label="No key" color="warning" variant="outlined" size="small" />
+              <Chip
+                label="No key"
+                color="warning"
+                variant="outlined"
+                size="small"
+              />
             )}
-            {provider.supportsWebSearch && <Chip label="Web Search" size="small" variant="outlined" sx={{ fontSize: '0.65rem' }} />}
+            {provider.supportsWebSearch && (
+              <Chip
+                label="Web Search"
+                size="small"
+                variant="outlined"
+                sx={{ fontSize: '0.65rem' }}
+              />
+            )}
           </Box>
-          <Box display="flex" gap={0.5}>
+          <Box
+            display="flex"
+            gap={0.5}>
             <Tooltip title="Edit">
-              <IconButton size="small" onClick={(): void => openEdit(provider)}>
+              <IconButton
+                size="small"
+                onClick={(): void => openEdit(provider)}>
                 <EditIcon fontSize="small" />
               </IconButton>
             </Tooltip>
             <Tooltip title="Delete">
-              <IconButton size="small" color="error" onClick={(): void => handleDelete(provider)}>
+              <IconButton
+                size="small"
+                color="error"
+                onClick={(): void => handleDelete(provider)}>
                 <DeleteIcon fontSize="small" />
               </IconButton>
             </Tooltip>
           </Box>
         </Box>
-        <Typography variant="caption" color="text.secondary" sx={{ wordBreak: 'break-all' }}>
+        <Typography
+          variant="caption"
+          color="text.secondary"
+          sx={{ wordBreak: 'break-all' }}>
           {provider.baseUrl}
         </Typography>
       </Box>
@@ -191,7 +228,11 @@ const ProvidersSettings: React.FC = () => {
       {showAddForm && <ProviderForm />}
 
       {!isFormOpen && (
-        <Button variant="outlined" startIcon={<AddIcon />} onClick={openAdd} size="small">
+        <Button
+          variant="outlined"
+          startIcon={<AddIcon />}
+          onClick={openAdd}
+          size="small">
           Add Provider
         </Button>
       )}
@@ -212,8 +253,12 @@ const ProvidersSettings: React.FC = () => {
 
   function ProviderForm(): React.ReactElement {
     return (
-      <Paper variant="outlined" sx={{ p: 2, mb: 1.5 }}>
-        <Typography variant="subtitle2" gutterBottom>
+      <Paper
+        variant="outlined"
+        sx={{ p: 2, mb: 1.5 }}>
+        <Typography
+          variant="subtitle2"
+          gutterBottom>
           {editingId ? 'Edit Provider' : 'New Provider'}
         </Typography>
         <TextField
@@ -233,13 +278,15 @@ const ProvidersSettings: React.FC = () => {
           helperText="e.g. https://api.openai.com/v1/chat/completions"
           sx={{ mb: 1.5 }}
         />
-        <FormControl fullWidth size="small" sx={{ mb: 1.5 }}>
+        <FormControl
+          fullWidth
+          size="small"
+          sx={{ mb: 1.5 }}>
           <InputLabel>Message Format</InputLabel>
           <Select
             value={form.messageFormat}
             label="Message Format"
-            onChange={(e): void => setForm((f) => ({ ...f, messageFormat: e.target.value as 'openai' | 'anthropic' }))}
-          >
+            onChange={(e): void => setForm((f) => ({ ...f, messageFormat: e.target.value as 'openai' | 'anthropic' }))}>
             <MenuItem value="openai">OpenAI (compatible with most providers)</MenuItem>
             <MenuItem value="anthropic">Anthropic (Claude, MiniMax)</MenuItem>
           </Select>
@@ -255,8 +302,13 @@ const ProvidersSettings: React.FC = () => {
         />
 
         {/* Advanced */}
-        <Box sx={{ display: 'flex', alignItems: 'center', cursor: 'pointer', mb: 0.5 }} onClick={(): void => setExpandedAdvanced((v) => !v)}>
-          <Typography variant="caption" color="text.secondary" fontWeight="bold">
+        <Box
+          sx={{ display: 'flex', alignItems: 'center', cursor: 'pointer', mb: 0.5 }}
+          onClick={(): void => setExpandedAdvanced((v) => !v)}>
+          <Typography
+            variant="caption"
+            color="text.secondary"
+            fontWeight="bold">
             ADVANCED
           </Typography>
           {expandedAdvanced ? <ExpandLessIcon fontSize="small" /> : <ExpandMoreIcon fontSize="small" />}
@@ -281,7 +333,9 @@ const ProvidersSettings: React.FC = () => {
                   onChange={(e): void => setForm((f) => ({ ...f, requiresReasoningFallback: e.target.checked }))}
                 />
               }
-              label={<Typography variant="caption">Requires reasoning_content fallback in assistant messages</Typography>}
+              label={
+                <Typography variant="caption">Requires reasoning_content fallback in assistant messages</Typography>
+              }
             />
             <TextField
               label="Payload Overrides (JSON)"
@@ -302,11 +356,20 @@ const ProvidersSettings: React.FC = () => {
         </Collapse>
 
         <Divider sx={{ mb: 1.5 }} />
-        <Box display="flex" justifyContent="flex-end" gap={1}>
-          <Button size="small" onClick={closeForm}>
+        <Box
+          display="flex"
+          justifyContent="flex-end"
+          gap={1}>
+          <Button
+            size="small"
+            onClick={closeForm}>
             Cancel
           </Button>
-          <Button size="small" variant="contained" disabled={!isFormValid} onClick={handleSave}>
+          <Button
+            size="small"
+            variant="contained"
+            disabled={!isFormValid}
+            onClick={handleSave}>
             {editingId ? 'Save Changes' : 'Add Provider'}
           </Button>
         </Box>

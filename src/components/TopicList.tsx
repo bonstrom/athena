@@ -37,24 +37,28 @@ export const TopicList = (): JSX.Element => {
     visibleTopicCount,
     increaseVisibleTopicCount,
     deleteTopics,
-  } = useTopicStore(useShallow((state) => ({
-    topics: state.topics,
-    loading: state.loading,
-    topicsLoaded: state.topicsLoaded,
-    loadTopics: state.loadTopics,
-    visibleTopicCount: state.visibleTopicCount,
-    increaseVisibleTopicCount: state.increaseVisibleTopicCount,
-    deleteTopics: state.deleteTopics,
-  })));
+  } = useTopicStore(
+    useShallow((state) => ({
+      topics: state.topics,
+      loading: state.loading,
+      topicsLoaded: state.topicsLoaded,
+      loadTopics: state.loadTopics,
+      visibleTopicCount: state.visibleTopicCount,
+      increaseVisibleTopicCount: state.increaseVisibleTopicCount,
+      deleteTopics: state.deleteTopics,
+    })),
+  );
   const preloadTopics = useChatStore((state) => state.preloadTopics);
   const topicPreloadCount = useAuthStore((state) => state.topicPreloadCount);
   const pixelDocuments = usePixelStore((state) => state.documents);
-  const { selectedTopicIds, selectAllTopics, clearTopicSelection, sidebarFilter } = useUiStore(useShallow((state) => ({
-    selectedTopicIds: state.selectedTopicIds,
-    selectAllTopics: state.selectAllTopics,
-    clearTopicSelection: state.clearTopicSelection,
-    sidebarFilter: state.sidebarFilter,
-  })));
+  const { selectedTopicIds, selectAllTopics, clearTopicSelection, sidebarFilter } = useUiStore(
+    useShallow((state) => ({
+      selectedTopicIds: state.selectedTopicIds,
+      selectAllTopics: state.selectAllTopics,
+      clearTopicSelection: state.clearTopicSelection,
+      sidebarFilter: state.sidebarFilter,
+    })),
+  );
   const { topicId } = useParams();
   const navigate = useNavigate();
   const [bulkDeleteConfirmOpen, setBulkDeleteConfirmOpen] = useState(false);
@@ -75,7 +79,10 @@ export const TopicList = (): JSX.Element => {
     snapshot.current.ready = topicsLoaded;
   }
 
-  const courseRevision = topics.filter((topic) => topic.mode === 'curator').map((topic) => `${topic.id}:${topic.updatedOn}`).join('|');
+  const courseRevision = topics
+    .filter((topic) => topic.mode === 'curator')
+    .map((topic) => `${topic.id}:${topic.updatedOn}`)
+    .join('|');
   useEffect(() => {
     void loadTopics().then(() => {
       const recentIds = useTopicStore
@@ -210,11 +217,12 @@ export const TopicList = (): JSX.Element => {
         <TopicSelectionMarker listRef={listRef} />
         <TransitionGroup
           component={null}
-          childFactory={
-            (child: React.ReactElement<TopicListTransitionProps>): React.ReactElement<TopicListTransitionProps> =>
-              React.cloneElement(child, {
-                animateExit: topicsLoaded && !loading && child.props.topicIds.every((id) => !liveTopicIds.has(id)),
-              })
+          childFactory={(
+            child: React.ReactElement<TopicListTransitionProps>,
+          ): React.ReactElement<TopicListTransitionProps> =>
+            React.cloneElement(child, {
+              animateExit: topicsLoaded && !loading && child.props.topicIds.every((id) => !liveTopicIds.has(id)),
+            })
           }>
           {sections.flatMap((group) => [
             <TopicListTransition

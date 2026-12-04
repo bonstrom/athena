@@ -45,7 +45,10 @@ jest.mock('../../database/AthenaDb', () => ({
         sortBy: (): Promise<AnalyticsSnapshot[]> => mockSnapshotToArray(),
       }),
       orderBy: (): {
-        reverse: () => { limit: (n: number) => { toArray: () => Promise<AnalyticsSnapshot[]> }; toArray: () => Promise<AnalyticsSnapshot[]> };
+        reverse: () => {
+          limit: (n: number) => { toArray: () => Promise<AnalyticsSnapshot[]> };
+          toArray: () => Promise<AnalyticsSnapshot[]>;
+        };
       } => ({
         reverse: () => ({
           limit: (_n: number) => ({
@@ -96,9 +99,12 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockSnapshots = [];
   mockSnapshotToArray.mockImplementation((): Promise<AnalyticsSnapshot[]> => Promise.resolve([...mockSnapshots]));
-  mockReverseLimitToArray.mockImplementation((): Promise<AnalyticsSnapshot[]> => Promise.resolve([...mockSnapshots].reverse()));
+  mockReverseLimitToArray.mockImplementation(
+    (): Promise<AnalyticsSnapshot[]> => Promise.resolve([...mockSnapshots].reverse()),
+  );
   mockSnapshotGet.mockImplementation(
-    (date: string): Promise<AnalyticsSnapshot | undefined> => Promise.resolve(mockSnapshots.find((s) => s.date === date)),
+    (date: string): Promise<AnalyticsSnapshot | undefined> =>
+      Promise.resolve(mockSnapshots.find((s) => s.date === date)),
   );
   mockMessagesToArray.mockResolvedValue([]);
   mockOperationUsagesToArray.mockResolvedValue([]);
@@ -324,10 +330,35 @@ describe('split message attribution', () => {
   it('pairs a single legacy response and uses recorded prompt tokens for newer retries', async () => {
     mockMessagesToArray.mockResolvedValue([
       makeMsg({ id: 'u1', type: 'user', model: undefined, promptTokens: 100, completionTokens: 0 }),
-      makeMsg({ id: 'a1', parentMessageId: 'u1', model: 'gpt', providerName: 'Provider A', providerFormat: 'openai', promptTokens: 0, cachedTokens: 40 }),
+      makeMsg({
+        id: 'a1',
+        parentMessageId: 'u1',
+        model: 'gpt',
+        providerName: 'Provider A',
+        providerFormat: 'openai',
+        promptTokens: 0,
+        cachedTokens: 40,
+      }),
       makeMsg({ id: 'u2', type: 'user', model: undefined, promptTokens: 200, completionTokens: 0 }),
-      makeMsg({ id: 'a2', parentMessageId: 'u2', model: 'gpt', providerName: 'Provider B', providerFormat: 'openai', promptTokens: 0, cachedTokens: 30, usagePromptTokens: 150 }),
-      makeMsg({ id: 'a3', parentMessageId: 'u2', model: 'gpt', providerName: 'Provider B', providerFormat: 'openai', promptTokens: 0, cachedTokens: 50 }),
+      makeMsg({
+        id: 'a2',
+        parentMessageId: 'u2',
+        model: 'gpt',
+        providerName: 'Provider B',
+        providerFormat: 'openai',
+        promptTokens: 0,
+        cachedTokens: 30,
+        usagePromptTokens: 150,
+      }),
+      makeMsg({
+        id: 'a3',
+        parentMessageId: 'u2',
+        model: 'gpt',
+        providerName: 'Provider B',
+        providerFormat: 'openai',
+        promptTokens: 0,
+        cachedTokens: 50,
+      }),
     ]);
     const stats = await computeLocalStats();
     expect(stats.cacheByFormat!.openai).toMatchObject({ promptTokens: 250, cachedTokens: 70, recordCount: 2 });
@@ -337,12 +368,27 @@ describe('split message attribution', () => {
 
   it('attributes summaries independently of the message model', async () => {
     mockMessagesToArray.mockResolvedValue([
-      makeMsg({ id: 'u', type: 'user', model: undefined, summary: 'user summary', summaryModel: 'summarizer', summaryProviderName: 'Provider', summaryCost: 2 }),
+      makeMsg({
+        id: 'u',
+        type: 'user',
+        model: undefined,
+        summary: 'user summary',
+        summaryModel: 'summarizer',
+        summaryProviderName: 'Provider',
+        summaryCost: 2,
+      }),
       makeMsg({ id: 'a', model: 'response-model', summary: 'legacy', summaryCost: 3 }),
     ]);
     const stats = await computeLocalStats();
-    expect(stats.modelUsage!.find((row) => row.model === 'summarizer')).toMatchObject({ provider: 'Provider', summaryCalls: 1, summaryCost: 2 });
-    expect(stats.modelUsage!.find((row) => row.model === 'Unknown model')).toMatchObject({ summaryCalls: 1, summaryCost: 3 });
+    expect(stats.modelUsage!.find((row) => row.model === 'summarizer')).toMatchObject({
+      provider: 'Provider',
+      summaryCalls: 1,
+      summaryCost: 2,
+    });
+    expect(stats.modelUsage!.find((row) => row.model === 'Unknown model')).toMatchObject({
+      summaryCalls: 1,
+      summaryCost: 3,
+    });
   });
 
   it('keeps models from providers with the same name but different IDs separate', async () => {
@@ -742,7 +788,11 @@ describe('exportAnalytics / importAnalytics backward compatibility', () => {
   const origCreate = URL.createObjectURL;
 
   beforeAll(() => {
-    Object.defineProperty(URL, 'createObjectURL', { value: jest.fn((): string => 'blob:test'), configurable: true, writable: true });
+    Object.defineProperty(URL, 'createObjectURL', {
+      value: jest.fn((): string => 'blob:test'),
+      configurable: true,
+      writable: true,
+    });
     Object.defineProperty(URL, 'revokeObjectURL', { value: jest.fn(), configurable: true, writable: true });
   });
 
@@ -782,9 +832,8 @@ describe('exportAnalytics / importAnalytics backward compatibility', () => {
       },
     ];
 
-     
     const appendChildSpy = jest.spyOn(document.body, 'appendChild').mockImplementation(jest.fn());
-     
+
     const removeChildSpy = jest.spyOn(document.body, 'removeChild').mockImplementation(jest.fn());
     const clickSpy = jest.fn();
     const createElementSpy = jest

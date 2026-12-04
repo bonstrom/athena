@@ -265,14 +265,10 @@ function attributedPromptTokens(messages: Message[]): Map<string, number> {
   return result;
 }
 
-function aggregateProviderBreakdown(
-  messages: Message[],
-  operationUsages: LlmOperationUsage[],
-): ProviderBreakdown[] {
+function aggregateProviderBreakdown(messages: Message[], operationUsages: LlmOperationUsage[]): ProviderBreakdown[] {
   const merged: Record<string, { messages: number; cost: number; tokens: number }> = {};
   const promptTokens = attributedPromptTokens(messages);
   const addUsage = (provider: string): { messages: number; cost: number; tokens: number } => {
-     
     merged[provider] = merged[provider] ?? { messages: 0, cost: 0, tokens: 0 };
     return merged[provider];
   };
@@ -323,8 +319,12 @@ function aggregateModelUsage(messages: Message[], operationUsages: LlmOperationU
   const promptTokens = attributedPromptTokens(messages);
   const ensure = (model: string, provider: string, providerId?: string): ModelUsageRow => {
     const key = JSON.stringify([model, providerId ?? provider]);
-     
-    merged[key] = merged[key] ?? { ...createEmptyModelUsageRow(model), provider, ...(providerId ? { providerId } : {}) };
+
+    merged[key] = merged[key] ?? {
+      ...createEmptyModelUsageRow(model),
+      provider,
+      ...(providerId ? { providerId } : {}),
+    };
     return merged[key];
   };
 
@@ -341,14 +341,22 @@ function aggregateModelUsage(messages: Message[], operationUsages: LlmOperationU
 
     if (m.summary) {
       const summaryModel = m.summaryModel ?? 'Unknown model';
-      const summaryEntry = ensure(summaryModel, m.summaryProviderName ?? resolveProviderName(m.summaryModel) ?? 'Unknown', m.summaryProviderId);
+      const summaryEntry = ensure(
+        summaryModel,
+        m.summaryProviderName ?? resolveProviderName(m.summaryModel) ?? 'Unknown',
+        m.summaryProviderId,
+      );
       summaryEntry.summaryCalls++;
       summaryEntry.summaryCost += m.summaryCost ?? 0;
     }
   }
 
   for (const operation of operationUsages) {
-    const entry = ensure(operation.model ?? 'Unknown model', operation.providerName ?? resolveProviderName(operation.model) ?? 'Unknown', operation.providerId);
+    const entry = ensure(
+      operation.model ?? 'Unknown model',
+      operation.providerName ?? resolveProviderName(operation.model) ?? 'Unknown',
+      operation.providerId,
+    );
     entry.operations++;
     entry.promptTokens += operation.promptTokens;
     entry.completionTokens += operation.completionTokens;
@@ -366,7 +374,6 @@ function aggregateModelUsage(messages: Message[], operationUsages: LlmOperationU
 function aggregateOperationUsage(operationUsages: LlmOperationUsage[]): OperationUsageRow[] {
   const merged: Record<string, OperationUsageRow> = {};
   for (const operation of operationUsages) {
-     
     const entry = (merged[operation.operationType] ??= {
       operation: operation.operationType,
       calls: 0,
@@ -384,9 +391,7 @@ function aggregateOperationUsage(operationUsages: LlmOperationUsage[]): Operatio
     if (operation.usageUnknown) entry.usageUnknownCount++;
   }
 
-  return Object.values(merged).sort(
-    (a, b) => b.calls - a.calls || a.operation.localeCompare(b.operation),
-  );
+  return Object.values(merged).sort((a, b) => b.calls - a.calls || a.operation.localeCompare(b.operation));
 }
 
 export async function computeLocalStats(): Promise<AnalyticsStats> {
@@ -498,7 +503,13 @@ export async function computeLocalStats(): Promise<AnalyticsStats> {
     stats.totalWebSearches += operation.searchCount ?? 0;
     const format = operation.providerFormat ?? resolveProviderFormat(operation.model);
     if (format !== 'openai' || (operation.cachedTokens ?? 0) <= operation.promptTokens) {
-      addCacheUsage(cacheByFormat, format, operation.promptTokens, operation.cachedTokens ?? 0, operation.cacheCreationTokens ?? 0);
+      addCacheUsage(
+        cacheByFormat,
+        format,
+        operation.promptTokens,
+        operation.cachedTokens ?? 0,
+        operation.cacheCreationTokens ?? 0,
+      );
     }
   }
 
@@ -552,7 +563,7 @@ export function saveImportedSource(source: AnalyticsExport): void {
 
 export function removeImportedSource(deviceId: string): void {
   const sources = getImportedSourcesRaw();
-   
+
   const { [deviceId]: _removed, ...rest } = sources;
   localStorage.setItem('analyticsImportedSources', JSON.stringify(rest));
 }
@@ -674,7 +685,6 @@ export async function computeToolUsageBreakdown(): Promise<ToolUsageRow[]> {
   const merged: Record<string, { calls: number; successCount: number; errors: string[] }> = {};
   for (const snap of snapshots) {
     for (const [tool, stats] of Object.entries(snap.toolStats ?? {})) {
-       
       merged[tool] = merged[tool] ?? { calls: 0, successCount: 0, errors: [] };
       merged[tool].calls += stats.calls;
       merged[tool].successCount += stats.successCount;
@@ -721,7 +731,6 @@ async function computeToolUsageFromMessages(): Promise<ToolUsageRow[]> {
           const resultStr = trObj.result;
           if (typeof toolName !== 'string') continue;
 
-           
           merged[toolName] = merged[toolName] ?? { calls: 0, successCount: 0, errors: [] };
           merged[toolName].calls++;
           if (typeof resultStr !== 'string' || !resultStr.startsWith('Error')) {
@@ -850,7 +859,7 @@ export function getCombinedStats(local?: AnalyticsStats): CombinedStats {
       totalForks: 0,
       debateTopicCount: 0,
       messagesWithReasoning: 0,
-        totalLatencyMs: 0,
+      totalLatencyMs: 0,
       latencyCount: 0,
       latencyCompletionTokens: 0,
       firstMessageAt: null,

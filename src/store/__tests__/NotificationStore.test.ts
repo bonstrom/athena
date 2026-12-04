@@ -21,7 +21,8 @@ function loadNotificationStore(): NotificationStoreLike {
 
   jest.isolateModules(() => {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
-    loadedStore = (require('../NotificationStore') as { useNotificationStore: NotificationStoreLike }).useNotificationStore;
+    loadedStore = (require('../NotificationStore') as { useNotificationStore: NotificationStoreLike })
+      .useNotificationStore;
   });
 
   return loadedStore;
@@ -56,7 +57,10 @@ describe('NotificationStore', () => {
   it('removes only the targeted notification id', () => {
     Object.defineProperty(globalThis, 'crypto', {
       value: {
-        randomUUID: jest.fn<`${string}-${string}`, []>().mockReturnValueOnce('keep-id').mockReturnValueOnce('remove-id'),
+        randomUUID: jest
+          .fn<`${string}-${string}`, []>()
+          .mockReturnValueOnce('keep-id')
+          .mockReturnValueOnce('remove-id'),
       },
       configurable: true,
     });

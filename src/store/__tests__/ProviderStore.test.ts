@@ -76,7 +76,10 @@ describe('ProviderStore', () => {
 
   it('adds Terra to existing installations without changing the selected model', () => {
     const initial = loadProviderStore().getState();
-    localStorage.setItem('athena_models', JSON.stringify(initial.models.filter((model) => model.id !== 'builtin-gpt-6-1-terra')));
+    localStorage.setItem(
+      'athena_models',
+      JSON.stringify(initial.models.filter((model) => model.id !== 'builtin-gpt-6-1-terra')),
+    );
     localStorage.setItem('athena_selected_model', 'builtin-gpt-6-1-sol');
 
     const updated = loadProviderStore().getState();
@@ -318,9 +321,7 @@ describe('ProviderStore selectors', () => {
       expect(prevProvider).toBeDefined();
       expect(currProvider).toBeDefined();
       if (prevProvider && currProvider) {
-        const order =
-          prevProvider.name.localeCompare(currProvider.name) ||
-          prev.label.localeCompare(curr.label);
+        const order = prevProvider.name.localeCompare(currProvider.name) || prev.label.localeCompare(curr.label);
         expect(order).toBeLessThanOrEqual(0);
       }
     }
@@ -480,7 +481,10 @@ describe('ProviderStore migrations', () => {
         isBuiltIn: true,
       },
     ];
-    localStorage.setItem('athena_providers', JSON.stringify(ids.length > 0 ? allProviders.filter((p) => ids.includes(p.id)) : allProviders));
+    localStorage.setItem(
+      'athena_providers',
+      JSON.stringify(ids.length > 0 ? allProviders.filter((p) => ids.includes(p.id)) : allProviders),
+    );
   }
 
   beforeEach(() => {
@@ -618,7 +622,9 @@ describe('ProviderStore migrations', () => {
     const store = loadProviderStore();
     const updated = store.getState().models.find((m) => m.id === 'builtin-kimi-k2-6');
     expect(updated).toBeDefined();
-    if (!updated) { throw new Error('Expected model to be defined'); }
+    if (!updated) {
+      throw new Error('Expected model to be defined');
+    }
     expect(updated.forceTemperature).toBe(1.0);
   });
 
@@ -897,7 +903,10 @@ describe('ProviderStore migrations', () => {
 
   it('handles corrupt model storage and re-seeds', () => {
     localStorage.setItem('athena_models', '{not-json');
-    localStorage.setItem('athena_providers', '[{"id":"builtin-openai","name":"OpenAI","baseUrl":"https://api.openai.com/v1/chat/completions","messageFormat":"openai","apiKeyEncrypted":"","supportsWebSearch":false,"requiresReasoningFallback":false,"payloadOverridesJson":"","isBuiltIn":true}]');
+    localStorage.setItem(
+      'athena_providers',
+      '[{"id":"builtin-openai","name":"OpenAI","baseUrl":"https://api.openai.com/v1/chat/completions","messageFormat":"openai","apiKeyEncrypted":"","supportsWebSearch":false,"requiresReasoningFallback":false,"payloadOverridesJson":"","isBuiltIn":true}]',
+    );
 
     const store = loadProviderStore();
     expect(store.getState().models.length).toBeGreaterThan(0);
@@ -937,7 +946,9 @@ describe('resetProvider', () => {
 
     const provider = store.getState().providers.find((p) => p.id === 'builtin-openai');
     expect(provider).toBeDefined();
-    if (!provider) { throw new Error('Expected provider to be defined'); }
+    if (!provider) {
+      throw new Error('Expected provider to be defined');
+    }
     expect(provider.name).toBe('OpenAI');
     expect(provider.baseUrl).toBe('https://api.openai.com/v1/chat/completions');
     expect(provider.messageFormat).toBe('openai');
@@ -967,7 +978,9 @@ describe('resetProvider', () => {
 
     const provider = store.getState().providers.find((p) => p.id === 'custom-test-provider');
     expect(provider).toBeDefined();
-    if (!provider) { throw new Error('Expected provider to be defined'); }
+    if (!provider) {
+      throw new Error('Expected provider to be defined');
+    }
     expect(provider.name).toBe('Custom Test');
     expect(provider.baseUrl).toBe('https://custom.example.com/v1');
     expect(provider.supportsWebSearch).toBe(true);
@@ -1191,7 +1204,9 @@ describe('ProviderStore — input validation', () => {
 
   it('addProvider rejects empty baseUrl', () => {
     const store = loadProviderStore();
-    expect(() => store.getState().addProvider({ ...validProvider, baseUrl: '' })).toThrow('Provider base URL is required.');
+    expect(() => store.getState().addProvider({ ...validProvider, baseUrl: '' })).toThrow(
+      'Provider base URL is required.',
+    );
   });
 
   it('addProvider rejects invalid URL format', () => {

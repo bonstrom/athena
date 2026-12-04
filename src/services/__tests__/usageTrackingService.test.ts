@@ -144,10 +144,12 @@ describe('trackOperationUsage', () => {
   it('records failed calls without inventing usage and rethrows the error', async () => {
     mockAdd.mockResolvedValue('operation-1');
     const error = new Error('request failed');
-    await expect(trackOperationFailure(
-      { topicId: 'topic-1', operationType: 'curator_course', apiModelId: 'gpt-6.1-sol' },
-      Promise.reject(error),
-    )).rejects.toBe(error);
+    await expect(
+      trackOperationFailure(
+        { topicId: 'topic-1', operationType: 'curator_course', apiModelId: 'gpt-6.1-sol' },
+        Promise.reject(error),
+      ),
+    ).rejects.toBe(error);
     expect(mockAdd).toHaveBeenCalledWith(expect.objectContaining({ failed: true, usageUnknown: true, totalCost: 0 }));
   });
 });

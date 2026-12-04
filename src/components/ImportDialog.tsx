@@ -1,5 +1,15 @@
 import React, { useEffect, useState } from 'react';
-import { Dialog, DialogTitle, DialogContent, DialogActions, Button, Typography, Stack, Alert, CircularProgress } from '@mui/material';
+import {
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogActions,
+  Button,
+  Typography,
+  Stack,
+  Alert,
+  CircularProgress,
+} from '@mui/material';
 import MergeIcon from '@mui/icons-material/CallMerge';
 import RestoreIcon from '@mui/icons-material/RestoreFromTrash';
 import { BackupService } from '../services/backupService';
@@ -44,7 +54,6 @@ const ImportDialog: React.FC<ImportDialogProps> = ({ open, file, onClose, onComp
     setError(null);
     try {
       if (mode === 'merge') {
-         
         await BackupService.mergeBackup(file);
       } else {
         await BackupService.restoreBackup(file);
@@ -62,11 +71,17 @@ const ImportDialog: React.FC<ImportDialogProps> = ({ open, file, onClose, onComp
   };
 
   return (
-    <Dialog open={open} onClose={handleClose} maxWidth="sm" fullWidth>
+    <Dialog
+      open={open}
+      onClose={handleClose}
+      maxWidth="sm"
+      fullWidth>
       <DialogTitle sx={{ fontWeight: 'bold' }}>Import Backup</DialogTitle>
       <DialogContent dividers>
         <Stack spacing={2}>
-          <Typography variant="body2" color="text.secondary">
+          <Typography
+            variant="body2"
+            color="text.secondary">
             Choose how to import <strong>{file?.name}</strong>:
           </Typography>
 
@@ -82,8 +97,7 @@ const ImportDialog: React.FC<ImportDialogProps> = ({ open, file, onClose, onComp
                 gap: 1,
                 textTransform: 'none',
               },
-            }}
-          >
+            }}>
             <Button
               variant="outlined"
               color="primary"
@@ -91,12 +105,16 @@ const ImportDialog: React.FC<ImportDialogProps> = ({ open, file, onClose, onComp
               onClick={(): void => {
                 void handleImport('merge');
               }}
-              startIcon={<MergeIcon />}
-            >
-              <Typography variant="body2" fontWeight="bold">
+              startIcon={<MergeIcon />}>
+              <Typography
+                variant="body2"
+                fontWeight="bold">
                 Merge
               </Typography>
-              <Typography variant="caption" color="text.secondary" sx={{ whiteSpace: 'normal', textAlign: 'center' }}>
+              <Typography
+                variant="caption"
+                color="text.secondary"
+                sx={{ whiteSpace: 'normal', textAlign: 'center' }}>
                 Keeps existing conversations. Adds and updates from backup. A safety backup is downloaded first.
               </Typography>
             </Button>
@@ -108,21 +126,30 @@ const ImportDialog: React.FC<ImportDialogProps> = ({ open, file, onClose, onComp
               onClick={(): void => {
                 void handleImport('replace');
               }}
-              startIcon={<RestoreIcon />}
-            >
-              <Typography variant="body2" fontWeight="bold">
+              startIcon={<RestoreIcon />}>
+              <Typography
+                variant="body2"
+                fontWeight="bold">
                 Replace
               </Typography>
-              <Typography variant="caption" color="text.secondary" sx={{ whiteSpace: 'normal', textAlign: 'center' }}>
+              <Typography
+                variant="caption"
+                color="text.secondary"
+                sx={{ whiteSpace: 'normal', textAlign: 'center' }}>
                 Deletes all current conversations and replaces them with the backup.
               </Typography>
             </Button>
           </Stack>
 
           {loading && (
-            <Stack direction="row" spacing={1} alignItems="center">
+            <Stack
+              direction="row"
+              spacing={1}
+              alignItems="center">
               <CircularProgress size={16} />
-              <Typography variant="body2" color="text.secondary">
+              <Typography
+                variant="body2"
+                color="text.secondary">
                 Importing…
               </Typography>
             </Stack>
@@ -139,7 +166,9 @@ const ImportDialog: React.FC<ImportDialogProps> = ({ open, file, onClose, onComp
         </Stack>
       </DialogContent>
       <DialogActions>
-        <Button onClick={handleClose} disabled={loading}>
+        <Button
+          onClick={handleClose}
+          disabled={loading}>
           Cancel
         </Button>
       </DialogActions>

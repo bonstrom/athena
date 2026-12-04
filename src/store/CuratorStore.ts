@@ -7,7 +7,12 @@ interface CuratorState {
   loading: boolean;
 
   loadCyclesForTopic: (topicId: string) => Promise<void>;
-  createCycle: (topicId: string, topicName: string, hook: string, priorKnowledgeLevel?: 'beginner' | 'intermediate' | 'advanced') => Promise<LearningCycle>;
+  createCycle: (
+    topicId: string,
+    topicName: string,
+    hook: string,
+    priorKnowledgeLevel?: 'beginner' | 'intermediate' | 'advanced',
+  ) => Promise<LearningCycle>;
   updateCyclePhase: (cycleId: string, phase: CuratorPhase) => Promise<void>;
   updateCyclePriorKnowledge: (cycleId: string, level: 'beginner' | 'intermediate' | 'advanced') => Promise<void>;
   saveCourseParts: (
@@ -48,7 +53,10 @@ export const useCuratorStore = create<CuratorState>((set, get) => ({
     set({ loading: true });
     try {
       const cycles = await athenaDb.learningCycles.where('topicId').equals(topicId).toArray();
-      const allParts = await athenaDb.learningDays.where('cycleId').anyOf(cycles.map((c) => c.id)).toArray();
+      const allParts = await athenaDb.learningDays
+        .where('cycleId')
+        .anyOf(cycles.map((c) => c.id))
+        .toArray();
 
       const toDelete: string[] = [];
       const seen = new Map<string, Set<number>>();
@@ -79,7 +87,12 @@ export const useCuratorStore = create<CuratorState>((set, get) => ({
     }
   },
 
-  createCycle: async (topicId: string, topicName: string, hook: string, priorKnowledgeLevel?: 'beginner' | 'intermediate' | 'advanced'): Promise<LearningCycle> => {
+  createCycle: async (
+    topicId: string,
+    topicName: string,
+    hook: string,
+    priorKnowledgeLevel?: 'beginner' | 'intermediate' | 'advanced',
+  ): Promise<LearningCycle> => {
     const cycle: LearningCycle = {
       id: crypto.randomUUID(),
       topicId,
@@ -101,7 +114,10 @@ export const useCuratorStore = create<CuratorState>((set, get) => ({
     }));
   },
 
-  updateCyclePriorKnowledge: async (cycleId: string, level: 'beginner' | 'intermediate' | 'advanced'): Promise<void> => {
+  updateCyclePriorKnowledge: async (
+    cycleId: string,
+    level: 'beginner' | 'intermediate' | 'advanced',
+  ): Promise<void> => {
     await athenaDb.learningCycles.update(cycleId, { priorKnowledgeLevel: level });
     set((state) => ({
       cycles: state.cycles.map((c) => (c.id === cycleId ? { ...c, priorKnowledgeLevel: level } : c)),
@@ -156,13 +172,25 @@ export const useCuratorStore = create<CuratorState>((set, get) => ({
     }));
   },
 
-  rateCycle: async (cycleId: string, topicRating: number, contentRating: number, reflections: string): Promise<void> => {
+  rateCycle: async (
+    cycleId: string,
+    topicRating: number,
+    contentRating: number,
+    reflections: string,
+  ): Promise<void> => {
     const clampedTopic = Math.max(1, Math.min(10, Math.round(topicRating || 0)));
     const clampedContent = Math.max(1, Math.min(10, Math.round(contentRating || 0)));
-    await athenaDb.learningCycles.update(cycleId, { topicRating: clampedTopic, contentRating: clampedContent, reflections, phase: 'rated' });
+    await athenaDb.learningCycles.update(cycleId, {
+      topicRating: clampedTopic,
+      contentRating: clampedContent,
+      reflections,
+      phase: 'rated',
+    });
     set((state) => ({
       cycles: state.cycles.map((c) =>
-        c.id === cycleId ? { ...c, topicRating: clampedTopic, contentRating: clampedContent, reflections, phase: 'rated' } : c,
+        c.id === cycleId
+          ? { ...c, topicRating: clampedTopic, contentRating: clampedContent, reflections, phase: 'rated' }
+          : c,
       ),
     }));
   },
@@ -180,9 +208,10 @@ export const useCuratorStore = create<CuratorState>((set, get) => ({
   incrementCategoryCount: async (categoryId: string): Promise<void> => {
     await athenaDb.transaction('rw', athenaDb.userSettings, async () => {
       const setting = await athenaDb.userSettings.get('learningCategoryCounts');
-      const counts: Record<string, number> = (setting && typeof setting.value === 'object' && setting.value !== null)
-        ? (setting.value as Record<string, number>)
-        : {};
+      const counts: Record<string, number> =
+        setting && typeof setting.value === 'object' && setting.value !== null
+          ? (setting.value as Record<string, number>)
+          : {};
       counts[categoryId] = (counts[categoryId] || 0) + 1;
       await athenaDb.userSettings.put({ id: 'learningCategoryCounts', value: counts });
     });
@@ -198,7 +227,7 @@ export const useCuratorStore = create<CuratorState>((set, get) => ({
 
   addPickedQuestion: async (categoryId: string, question: string): Promise<void> => {
     const questions = await get().getPickedQuestions();
-     
+
     const list = questions[categoryId] ?? [];
     if (!list.includes(question)) {
       list.push(question);
@@ -231,9 +260,8 @@ export const useCuratorStore = create<CuratorState>((set, get) => ({
     if (rated.length === 0) {
       return {
         ratingsContext: 'No past ratings yet. Go broad and varied with your topic suggestions.',
-        completedCourseNames: completedCourses.length > 0
-          ? `Courses the user has completed: ${completedCourses.join(', ')}`
-          : '',
+        completedCourseNames:
+          completedCourses.length > 0 ? `Courses the user has completed: ${completedCourses.join(', ')}` : '',
       };
     }
 
@@ -263,17 +291,15 @@ export const useCuratorStore = create<CuratorState>((set, get) => ({
     lines.push(
       '\nUse these ratings to steer future suggestions: prefer topics and styles similar to highly-rated ones, avoid what scored low.',
     );
-    const completedCourseNames = completedCourses.length > 0
-      ? `Courses the user has completed (you can make callbacks to these): ${completedCourses.join(', ')}`
-      : '';
+    const completedCourseNames =
+      completedCourses.length > 0
+        ? `Courses the user has completed (you can make callbacks to these): ${completedCourses.join(', ')}`
+        : '';
     return { ratingsContext: lines.join('\n'), completedCourseNames };
   },
 
   getUnfinishedTopicIds: async (): Promise<Set<string>> => {
-    const allCycles = await athenaDb.learningCycles
-      .where('phase')
-      .anyOf(['active', 'suggesting'])
-      .toArray();
+    const allCycles = await athenaDb.learningCycles.where('phase').anyOf(['active', 'suggesting']).toArray();
 
     if (allCycles.length === 0) return new Set();
 

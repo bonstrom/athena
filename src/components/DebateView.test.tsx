@@ -73,15 +73,25 @@ jest.mock('./DebateComposer', () => ({
     onContinue: () => void;
   }): React.ReactElement => (
     <div data-testid="debate-composer">
-      <textarea id="athena-debate-input" aria-label="Debate question" />
-      <button data-testid="composer-send" onClick={(): void => onSend('test question')} disabled={sending}>
+      <textarea
+        id="athena-debate-input"
+        aria-label="Debate question"
+      />
+      <button
+        data-testid="composer-send"
+        onClick={(): void => onSend('test question')}
+        disabled={sending}>
         Send
       </button>
-      <button data-testid="composer-stop" onClick={onStop}>
+      <button
+        data-testid="composer-stop"
+        onClick={onStop}>
         Stop
       </button>
       {canContinue && (
-        <button data-testid="composer-continue" onClick={onContinue}>
+        <button
+          data-testid="composer-continue"
+          onClick={onContinue}>
           Continue
         </button>
       )}
@@ -91,7 +101,9 @@ jest.mock('./DebateComposer', () => ({
 
 jest.mock('./MarkdownWithCode', () => ({
   __esModule: true,
-  default: ({ children }: { children: string }): React.ReactElement => <div data-testid="markdown-content">{children}</div>,
+  default: ({ children }: { children: string }): React.ReactElement => (
+    <div data-testid="markdown-content">{children}</div>
+  ),
 }));
 
 jest.mock('./TypingIndicator', () => ({
@@ -134,7 +146,12 @@ describe('DebateView', () => {
   });
 
   it('renders info banner when no messages and not sending', () => {
-    renderWithTheme(<DebateView topic={createBaseTopic()} messages={[]} />);
+    renderWithTheme(
+      <DebateView
+        topic={createBaseTopic()}
+        messages={[]}
+      />,
+    );
 
     expect(screen.getByText(/Debates run 4 rounds/)).toBeInTheDocument();
     expect(screen.getByText('Compare two perspectives')).toBeInTheDocument();
@@ -145,7 +162,12 @@ describe('DebateView', () => {
   it('does not render info banner when sending', () => {
     setupDebateStore({ debateSending: true });
 
-    renderWithTheme(<DebateView topic={createBaseTopic()} messages={[]} />);
+    renderWithTheme(
+      <DebateView
+        topic={createBaseTopic()}
+        messages={[]}
+      />,
+    );
 
     expect(screen.queryByText(/Debates run 4 rounds/)).not.toBeInTheDocument();
   });
@@ -153,7 +175,12 @@ describe('DebateView', () => {
   it('does not render info banner when messages exist', () => {
     const messages = [createMessage({ id: 'msg-1' })];
 
-    renderWithTheme(<DebateView topic={createBaseTopic()} messages={messages} />);
+    renderWithTheme(
+      <DebateView
+        topic={createBaseTopic()}
+        messages={messages}
+      />,
+    );
 
     expect(screen.queryByText(/Debates run 4 rounds/)).not.toBeInTheDocument();
   });
@@ -162,7 +189,12 @@ describe('DebateView', () => {
     const initDebateModels = jest.fn();
     setupDebateStore({ initDebateModels });
 
-    renderWithTheme(<DebateView topic={createBaseTopic({ id: 'topic-1' })} messages={[]} />);
+    renderWithTheme(
+      <DebateView
+        topic={createBaseTopic({ id: 'topic-1' })}
+        messages={[]}
+      />,
+    );
 
     expect(initDebateModels).toHaveBeenCalledWith('topic-1');
   });
@@ -170,7 +202,12 @@ describe('DebateView', () => {
   it('renders phase banner when currentPhase is not idle', () => {
     setupDebateStore({ currentPhase: 'answer' });
 
-    renderWithTheme(<DebateView topic={createBaseTopic()} messages={[]} />);
+    renderWithTheme(
+      <DebateView
+        topic={createBaseTopic()}
+        messages={[]}
+      />,
+    );
 
     expect(screen.getByText('Round 1 — Initial Answers')).toBeInTheDocument();
   });
@@ -178,7 +215,12 @@ describe('DebateView', () => {
   it('renders phase banner text when phase has no mapped banner', () => {
     setupDebateStore({ currentPhase: 'custom-phase' as unknown as string });
 
-    renderWithTheme(<DebateView topic={createBaseTopic()} messages={[]} />);
+    renderWithTheme(
+      <DebateView
+        topic={createBaseTopic()}
+        messages={[]}
+      />,
+    );
 
     expect(screen.getByText('custom-phase')).toBeInTheDocument();
   });
@@ -186,7 +228,12 @@ describe('DebateView', () => {
   it('renders user messages in both left and right columns', () => {
     const messages = [createMessage({ id: 'user-1', type: 'user', content: 'My question' })];
 
-    renderWithTheme(<DebateView topic={createBaseTopic()} messages={messages} />);
+    renderWithTheme(
+      <DebateView
+        topic={createBaseTopic()}
+        messages={messages}
+      />,
+    );
 
     const userBubbles = screen.getAllByTestId(/message-bubble-user-1/);
     expect(userBubbles.length).toBe(2);
@@ -198,7 +245,12 @@ describe('DebateView', () => {
       createAssistantMsg({ id: 'left-1', debateSide: 'left', debatePhase: 'answer' }),
     ];
 
-    renderWithTheme(<DebateView topic={createBaseTopic()} messages={messages} />);
+    renderWithTheme(
+      <DebateView
+        topic={createBaseTopic()}
+        messages={messages}
+      />,
+    );
 
     const leftBubbles = screen.getAllByTestId(/message-bubble-left-1/);
     expect(leftBubbles.length).toBe(1);
@@ -211,7 +263,12 @@ describe('DebateView', () => {
       createAssistantMsg({ id: 'right-1', debateSide: 'right', debatePhase: 'answer' }),
     ];
 
-    renderWithTheme(<DebateView topic={createBaseTopic()} messages={messages} />);
+    renderWithTheme(
+      <DebateView
+        topic={createBaseTopic()}
+        messages={messages}
+      />,
+    );
 
     expect(screen.getByTestId('message-bubble-right-1')).toBeInTheDocument();
   });
@@ -222,7 +279,12 @@ describe('DebateView', () => {
       debateModelB: { id: 'model-b', label: 'Right Model' },
     });
 
-    renderWithTheme(<DebateView topic={createBaseTopic()} messages={[]} />);
+    renderWithTheme(
+      <DebateView
+        topic={createBaseTopic()}
+        messages={[]}
+      />,
+    );
 
     const selectors = screen.getAllByTestId('model-selector');
     expect(selectors.length).toBe(2);
@@ -231,7 +293,12 @@ describe('DebateView', () => {
   });
 
   it('renders DebateComposer', () => {
-    renderWithTheme(<DebateView topic={createBaseTopic()} messages={[]} />);
+    renderWithTheme(
+      <DebateView
+        topic={createBaseTopic()}
+        messages={[]}
+      />,
+    );
 
     expect(screen.getByTestId('debate-composer')).toBeInTheDocument();
   });
@@ -240,7 +307,12 @@ describe('DebateView', () => {
     const sendDebateRound = jest.fn((): Promise<void> => Promise.resolve());
     setupDebateStore({ sendDebateRound });
 
-    renderWithTheme(<DebateView topic={createBaseTopic({ id: 'topic-1' })} messages={[]} />);
+    renderWithTheme(
+      <DebateView
+        topic={createBaseTopic({ id: 'topic-1' })}
+        messages={[]}
+      />,
+    );
 
     fireEvent.click(screen.getByTestId('composer-send'));
 
@@ -251,7 +323,12 @@ describe('DebateView', () => {
     const stopDebate = jest.fn();
     setupDebateStore({ stopDebate, debateSending: true });
 
-    renderWithTheme(<DebateView topic={createBaseTopic()} messages={[]} />);
+    renderWithTheme(
+      <DebateView
+        topic={createBaseTopic()}
+        messages={[]}
+      />,
+    );
 
     fireEvent.click(screen.getByTestId('composer-stop'));
 
@@ -261,7 +338,12 @@ describe('DebateView', () => {
   it('shows typing indicator while waiting for first token during sending', () => {
     setupDebateStore({ debateSending: true, streamingContentA: '', streamingContentB: '' });
 
-    renderWithTheme(<DebateView topic={createBaseTopic()} messages={[]} />);
+    renderWithTheme(
+      <DebateView
+        topic={createBaseTopic()}
+        messages={[]}
+      />,
+    );
 
     const indicators = screen.getAllByTestId('typing-indicator');
     expect(indicators.length).toBe(2);
@@ -275,7 +357,12 @@ describe('DebateView', () => {
       currentPhase: 'answer',
     });
 
-    renderWithTheme(<DebateView topic={createBaseTopic()} messages={[]} />);
+    renderWithTheme(
+      <DebateView
+        topic={createBaseTopic()}
+        messages={[]}
+      />,
+    );
 
     expect(screen.getByText('Left streaming...')).toBeInTheDocument();
     expect(screen.getByText('Right streaming...')).toBeInTheDocument();
@@ -288,7 +375,12 @@ describe('DebateView', () => {
       currentPhase: 'answer',
     });
 
-    renderWithTheme(<DebateView topic={createBaseTopic()} messages={[]} />);
+    renderWithTheme(
+      <DebateView
+        topic={createBaseTopic()}
+        messages={[]}
+      />,
+    );
 
     expect(screen.getByText('Initial Answer')).toBeInTheDocument();
   });
@@ -299,7 +391,12 @@ describe('DebateView', () => {
       createAssistantMsg({ id: 'left-review', debateSide: 'left', debatePhase: 'review' }),
     ];
 
-    renderWithTheme(<DebateView topic={createBaseTopic()} messages={messages} />);
+    renderWithTheme(
+      <DebateView
+        topic={createBaseTopic()}
+        messages={messages}
+      />,
+    );
 
     expect(screen.getByText('Review')).toBeInTheDocument();
   });
@@ -310,7 +407,12 @@ describe('DebateView', () => {
       createAssistantMsg({ id: 'consensus-1', debateSide: 'left', debatePhase: 'consensus', content: 'We agree' }),
     ];
 
-    renderWithTheme(<DebateView topic={createBaseTopic()} messages={messages} />);
+    renderWithTheme(
+      <DebateView
+        topic={createBaseTopic()}
+        messages={messages}
+      />,
+    );
 
     const consensusLabels = screen.getAllByText('Consensus');
     expect(consensusLabels.length).toBeGreaterThanOrEqual(1);
@@ -324,7 +426,12 @@ describe('DebateView', () => {
       debateSending: true,
     });
 
-    renderWithTheme(<DebateView topic={createBaseTopic()} messages={[]} />);
+    renderWithTheme(
+      <DebateView
+        topic={createBaseTopic()}
+        messages={[]}
+      />,
+    );
 
     expect(screen.getByText('Round 4 — Consensus')).toBeInTheDocument();
     expect(screen.getByText('Streaming consensus...')).toBeInTheDocument();
@@ -337,7 +444,12 @@ describe('DebateView', () => {
       debateSending: true,
     });
 
-    renderWithTheme(<DebateView topic={createBaseTopic()} messages={[]} />);
+    renderWithTheme(
+      <DebateView
+        topic={createBaseTopic()}
+        messages={[]}
+      />,
+    );
 
     const indicators = screen.getAllByTestId('typing-indicator');
     expect(indicators).toHaveLength(1);
@@ -353,7 +465,12 @@ describe('DebateView', () => {
       streamingContentA: 'Completed answer',
       streamingContentB: 'Still writing',
     });
-    renderWithTheme(<DebateView topic={createBaseTopic()} messages={[]} />);
+    renderWithTheme(
+      <DebateView
+        topic={createBaseTopic()}
+        messages={[]}
+      />,
+    );
     expect(screen.getAllByRole('status')).toHaveLength(1);
     expect(screen.getByRole('status')).toHaveTextContent('Writing');
     expect(screen.getByText('Completed answer')).toBeInTheDocument();
@@ -365,7 +482,12 @@ describe('DebateView', () => {
       createAssistantMsg({ id: 'left-answer', debateSide: 'left', debatePhase: 'answer' }),
     ];
 
-    renderWithTheme(<DebateView topic={createBaseTopic()} messages={messages} />);
+    renderWithTheme(
+      <DebateView
+        topic={createBaseTopic()}
+        messages={messages}
+      />,
+    );
 
     expect(screen.getByTestId('composer-continue')).toBeInTheDocument();
   });
@@ -382,7 +504,12 @@ describe('DebateView', () => {
       createAssistantMsg({ id: 'consensus-1', debateSide: 'left', debatePhase: 'consensus' }),
     ];
 
-    renderWithTheme(<DebateView topic={createBaseTopic()} messages={messages} />);
+    renderWithTheme(
+      <DebateView
+        topic={createBaseTopic()}
+        messages={messages}
+      />,
+    );
 
     expect(screen.queryByTestId('composer-continue')).not.toBeInTheDocument();
   });
@@ -395,7 +522,12 @@ describe('DebateView', () => {
       createAssistantMsg({ id: 'left-answer', debateSide: 'left', debatePhase: 'answer' }),
     ];
 
-    renderWithTheme(<DebateView topic={createBaseTopic({ id: 'topic-1' })} messages={messages} />);
+    renderWithTheme(
+      <DebateView
+        topic={createBaseTopic({ id: 'topic-1' })}
+        messages={messages}
+      />,
+    );
 
     fireEvent.click(screen.getByTestId('composer-continue'));
 
@@ -410,7 +542,12 @@ describe('DebateView', () => {
       createAssistantMsg({ id: 'left-a2', debateSide: 'left', debatePhase: 'answer', created: '2024-01-01T00:03:00Z' }),
     ];
 
-    renderWithTheme(<DebateView topic={createBaseTopic()} messages={messages} />);
+    renderWithTheme(
+      <DebateView
+        topic={createBaseTopic()}
+        messages={messages}
+      />,
+    );
 
     expect(screen.getAllByTestId('message-bubble-user-q1')).toHaveLength(2);
     expect(screen.getAllByTestId('message-bubble-user-q2')).toHaveLength(2);
@@ -425,7 +562,12 @@ describe('DebateView', () => {
       createAssistantMsg({ id: 'left-answer', debateSide: 'left', debatePhase: 'answer' }),
     ];
 
-    renderWithTheme(<DebateView topic={createBaseTopic()} messages={messages} />);
+    renderWithTheme(
+      <DebateView
+        topic={createBaseTopic()}
+        messages={messages}
+      />,
+    );
 
     expect(screen.queryByTestId('composer-continue')).not.toBeInTheDocument();
   });

@@ -29,7 +29,13 @@ describe('ScratchpadDialog', () => {
   it('loads existing scratchpad and saves updates', async () => {
     const onClose: jest.MockedFunction<() => void> = jest.fn();
 
-    render(<ScratchpadDialog open topicId="topic-1" onClose={onClose} />);
+    render(
+      <ScratchpadDialog
+        open
+        topicId="topic-1"
+        onClose={onClose}
+      />,
+    );
 
     const input = screen.getByPlaceholderText('No notes stored yet...');
     expect(input).toHaveValue('Existing notes');

@@ -85,7 +85,9 @@ function buildSnippet(content: string, matchIndices: [number, number] | undefine
   if (matchIndices) {
     const start = Math.max(0, matchIndices[0] - 30);
     const end = Math.min(content.length, matchIndices[1] + 1 + 30);
-    return (start > 0 ? '...' : '') + content.substring(start, end).replace(/\n/g, ' ') + (end < content.length ? '...' : '');
+    return (
+      (start > 0 ? '...' : '') + content.substring(start, end).replace(/\n/g, ' ') + (end < content.length ? '...' : '')
+    );
   }
   return content.substring(0, snippetLen).replace(/\n/g, ' ') + (content.length > snippetLen ? '...' : '');
 }
@@ -198,7 +200,12 @@ export const GlobalSearch = (): JSX.Element => {
           else if (filterByMode === 'checklists' && t.mode === 'checklist') modeTopicIds.add(t.id);
           else if (filterByMode === 'messages' && (!t.mode || t.mode === 'topic')) modeTopicIds.add(t.id);
         });
-        if (filterByMode === 'courses' || filterByMode === 'debates' || filterByMode === 'checklists' || filterByMode === 'messages') {
+        if (
+          filterByMode === 'courses' ||
+          filterByMode === 'debates' ||
+          filterByMode === 'checklists' ||
+          filterByMode === 'messages'
+        ) {
           filteredMessages = allMessages.filter((m) => modeTopicIds.has(m.topicId));
         }
       } else {
@@ -372,9 +379,11 @@ export const GlobalSearch = (): JSX.Element => {
       return {
         topicId: topic.id,
         title: topic.name,
-        content: [topic.name, ...topicGroups.map((group) => group.title), ...topicItems.flatMap((item) => [item.content, item.details ?? ''])].join(
-          '\n',
-        ),
+        content: [
+          topic.name,
+          ...topicGroups.map((group) => group.title),
+          ...topicItems.flatMap((item) => [item.content, item.details ?? '']),
+        ].join('\n'),
         date: topic.updatedOn,
       };
     });
@@ -502,7 +511,9 @@ export const GlobalSearch = (): JSX.Element => {
 
   return (
     <ClickAwayListener onClickAway={(): void => setIsOpen(false)}>
-      <Box onBlur={handleBlur} sx={{ position: 'relative', width: '100%', px: 2, pb: 1, zIndex: 1200 }}>
+      <Box
+        onBlur={handleBlur}
+        sx={{ position: 'relative', width: '100%', px: 2, pb: 1, zIndex: 1200 }}>
         <TextField
           fullWidth
           size="small"
@@ -571,35 +582,46 @@ export const GlobalSearch = (): JSX.Element => {
               borderRadius: 2,
               border: (theme) => `1px solid ${theme.palette.divider}`,
               bgcolor: 'background.paper',
-            }}
-          >
+            }}>
             {searchError ? (
-              <Box p={3} textAlign="center">
-                <Typography variant="body2" color="error">
+              <Box
+                p={3}
+                textAlign="center">
+                <Typography
+                  variant="body2"
+                  color="error">
                   {searchError}
                 </Typography>
               </Box>
             ) : results.length === 0 ? (
-              <Box p={3} textAlign="center">
-                <Typography variant="body2" color="text.secondary">
+              <Box
+                p={3}
+                textAlign="center">
+                <Typography
+                  variant="body2"
+                  color="text.secondary">
                   No results found for &quot;{query}&quot;
                 </Typography>
               </Box>
             ) : (
               <List disablePadding>
                 {results.map((result) => (
-                  <ListItem key={result.id} disablePadding divider>
+                  <ListItem
+                    key={result.id}
+                    disablePadding
+                    divider>
                     <ListItemButton
                       onMouseDown={(e: React.MouseEvent): void => {
                         e.preventDefault();
                       }}
-                      onClick={(): void => handleResultClick(result)}
-                    >
+                      onClick={(): void => handleResultClick(result)}>
                       {getResultIcon(result.type)}
 
                       <ListItemText
                         primary={
-                          <Typography variant="body2" fontWeight={result.type === 'topic' || result.type === 'course' ? 'bold' : 'inherit'}>
+                          <Typography
+                            variant="body2"
+                            fontWeight={result.type === 'topic' || result.type === 'course' ? 'bold' : 'inherit'}>
                             {result.title}
                           </Typography>
                         }
@@ -614,8 +636,7 @@ export const GlobalSearch = (): JSX.Element => {
                                 WebkitBoxOrient: 'vertical',
                                 overflow: 'hidden',
                                 mt: 0.5,
-                              }}
-                            >
+                              }}>
                               {result.snippet}
                             </Typography>
                           ) : undefined

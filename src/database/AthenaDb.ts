@@ -380,7 +380,9 @@ class AthenaDatabase extends Dexie {
           const topics = (await trans.table('topics').toArray()) as Topic[];
           const groups = (await trans.table('checklistGroups').toArray()) as ChecklistGroup[];
           const history = (await trans.table('checklistHistory').toArray()) as ChecklistHistoryEntry[];
-          const checklistTopicIds = new Set(topics.filter((topic) => topic.mode === 'checklist').map((topic) => topic.id));
+          const checklistTopicIds = new Set(
+            topics.filter((topic) => topic.mode === 'checklist').map((topic) => topic.id),
+          );
           for (const group of groups) checklistTopicIds.add(group.topicId);
 
           for (const topicId of checklistTopicIds) {
@@ -443,9 +445,7 @@ class AthenaDatabase extends Dexie {
           for (const document of documents) {
             const normalized = normalizePixelDocument(document);
             if (normalized.activeColorIds.length > 0) {
-              await trans
-                .table('pixelDocuments')
-                .update(document.id, { activeColorIds: normalized.activeColorIds });
+              await trans.table('pixelDocuments').update(document.id, { activeColorIds: normalized.activeColorIds });
             }
           }
         } catch (err) {
@@ -516,7 +516,6 @@ class AthenaDatabase extends Dexie {
           throw err;
         }
       });
-
   }
 
   analyticsSnapshots!: Table<AnalyticsSnapshot, string>;

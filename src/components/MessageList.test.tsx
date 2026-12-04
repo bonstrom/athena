@@ -252,14 +252,24 @@ describe('MessageList', () => {
     try {
       const state = { visibleMessageCount: 20, increaseVisibleMessageCount: jest.fn() };
       selectorize(mockUseChatStore, { ...state, currentRequestMessageIds: null });
-      const { rerender } = render(<MessageList messages={[]} maxContextMessages={10} />);
+      const { rerender } = render(
+        <MessageList
+          messages={[]}
+          maxContextMessages={10}
+        />,
+      );
       selectorize(mockUseChatStore, {
         ...state,
         currentRequestMessageIds: { userMessageId: 'q', assistantMessageId: 'a' },
       });
       const question = createMessage({ id: 'q', content: 'Question' });
       const answer = createMessage({ id: 'a', type: 'assistant', parentMessageId: 'q', content: 'Answer' });
-      rerender(<MessageList messages={[question, answer]} maxContextMessages={10} />);
+      rerender(
+        <MessageList
+          messages={[question, answer]}
+          maxContextMessages={10}
+        />,
+      );
       const questionEntrance = screen.getByText('Question').closest('.MuiCollapse-root');
       const answerEntrance = screen.getByText('Answer').closest('.MuiCollapse-root');
       expect(questionEntrance).not.toHaveClass('MuiCollapse-hidden');
@@ -275,7 +285,12 @@ describe('MessageList', () => {
         await Promise.resolve();
       });
       expect(answerEntrance).toHaveClass('MuiCollapse-entered');
-      rerender(<MessageList messages={[question, { ...answer, content: 'Answer continues' }]} maxContextMessages={10} />);
+      rerender(
+        <MessageList
+          messages={[question, { ...answer, content: 'Answer continues' }]}
+          maxContextMessages={10}
+        />,
+      );
       expect(screen.getByText('Answer continues').closest('.MuiCollapse-root')).toBe(answerEntrance);
       expect(answerEntrance).toHaveClass('MuiCollapse-entered');
       expect(answerEntrance).toHaveStyle({ height: 'auto' });
@@ -288,13 +303,23 @@ describe('MessageList', () => {
     jest.mocked(useMediaQuery).mockReturnValue(true);
     const state = { visibleMessageCount: 20, increaseVisibleMessageCount: jest.fn() };
     selectorize(mockUseChatStore, { ...state, currentRequestMessageIds: null });
-    const { rerender } = render(<MessageList messages={[]} maxContextMessages={10} />);
+    const { rerender } = render(
+      <MessageList
+        messages={[]}
+        maxContextMessages={10}
+      />,
+    );
     selectorize(mockUseChatStore, {
       ...state,
       currentRequestMessageIds: { userMessageId: 'q', assistantMessageId: 'a' },
     });
     const answer = createMessage({ id: 'a', type: 'assistant', content: 'Immediate answer' });
-    rerender(<MessageList messages={[answer]} maxContextMessages={10} />);
+    rerender(
+      <MessageList
+        messages={[answer]}
+        maxContextMessages={10}
+      />,
+    );
     expect(screen.getByText('Immediate answer').closest('.MuiCollapse-root')).toHaveClass('MuiCollapse-entered');
   });
 

@@ -119,7 +119,9 @@ export function resolveProviderFormat(modelApiId: string | undefined): 'openai' 
   return providers.find((p) => p.id === model.providerId)?.messageFormat ?? null;
 }
 
-function parseToolUsage(rawResponse: string | undefined): Record<string, { calls: number; successCount: number; errors: string[] }> {
+function parseToolUsage(
+  rawResponse: string | undefined,
+): Record<string, { calls: number; successCount: number; errors: string[] }> {
   const result: Record<string, { calls: number; successCount: number; errors: string[] }> = {};
   if (!rawResponse) return result;
 
@@ -141,7 +143,6 @@ function parseToolUsage(rawResponse: string | undefined): Record<string, { calls
         const resultStr = trObj.result;
         if (typeof toolName !== 'string') continue;
 
-         
         result[toolName] = result[toolName] ?? { calls: 0, successCount: 0, errors: [] };
         result[toolName].calls++;
         if (typeof resultStr !== 'string' || !resultStr.startsWith('Error')) {
@@ -160,7 +161,6 @@ function parseToolUsage(rawResponse: string | undefined): Record<string, { calls
     // rawResponse may not be valid JSON (e.g. older messages)
   }
 
-   
   return result;
 }
 
@@ -249,7 +249,6 @@ function applyContribution(snapshot: PopulatedSnapshot, contribution: RecordCont
   }
 
   if (contribution.providerName !== null) {
-     
     const pStat = snapshot.providerStats[contribution.providerName] ?? { cost: 0, tokens: 0, messageCount: 0 };
     pStat.cost += sign * contribution.totalCost;
     pStat.tokens += sign * (contribution.promptTokens + contribution.completionTokens);
@@ -258,7 +257,6 @@ function applyContribution(snapshot: PopulatedSnapshot, contribution: RecordCont
   }
 
   for (const [toolName, stats] of Object.entries(contribution.toolUsage)) {
-     
     const existing = snapshot.toolStats[toolName] ?? { calls: 0, successCount: 0, errors: [] as string[] };
     existing.calls += sign * stats.calls;
     existing.successCount += sign * stats.successCount;
@@ -369,20 +367,17 @@ async function runRollup(): Promise<void> {
         const retainedErrors: { toolName: string; errors: string[] }[] = [];
         for (const [toolName, stats] of Object.entries(committed.contribution.toolUsage)) {
           const shared = stats.errors.filter((error) =>
-            hasOtherErrorContribution(
-              committedLedger,
-              item.key,
-              committed.contribution.date,
-              toolName,
-              error,
-            ),
+            hasOtherErrorContribution(committedLedger, item.key, committed.contribution.date, toolName, error),
           );
           if (shared.length > 0) retainedErrors.push({ toolName, errors: shared });
         }
         applyContribution(previousSnapshot, committed.contribution, -1);
         for (const { toolName, errors } of retainedErrors) {
           const toolStats = (
-            previousSnapshot.toolStats as Record<string, { calls: number; successCount: number; errors: string[] } | undefined>
+            previousSnapshot.toolStats as Record<
+              string,
+              { calls: number; successCount: number; errors: string[] } | undefined
+            >
           )[toolName];
           if (!toolStats) continue;
           for (const error of errors) {
@@ -411,7 +406,9 @@ async function runRollup(): Promise<void> {
     }
 
     const useIncomingCursor =
-      rebuildFromScratch || latestCreated > committedMarker || (latestCreated === committedMarker && latestId > committedLastId);
+      rebuildFromScratch ||
+      latestCreated > committedMarker ||
+      (latestCreated === committedMarker && latestId > committedLastId);
     await athenaDb.userSettings.put({
       id: ROLLUP_MARKER_KEY,
       value: useIncomingCursor ? latestCreated : committedMarker,
@@ -448,7 +445,11 @@ export async function rebuildAnalyticsOwnership(): Promise<void> {
 
     // 1. Correct ownership: zero cost/cache on user messages (assistant owns them).
     await athenaDb.messages
-      .filter((m) => m.type === 'user' && (m.totalCost !== 0 || m.cachedTokens !== undefined || m.cacheCreationTokens !== undefined))
+      .filter(
+        (m) =>
+          m.type === 'user' &&
+          (m.totalCost !== 0 || m.cachedTokens !== undefined || m.cacheCreationTokens !== undefined),
+      )
       .modify((m) => {
         m.totalCost = 0;
         m.cachedTokens = 0;

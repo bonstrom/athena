@@ -286,9 +286,7 @@ const PixelArt: React.FC = () => {
 
       const result = bitmapToPaletteRows(source, target.palette, target.width, target.height);
       // One stamp covering the canvas: atomic, single undo step.
-      const errors = applyOpsTo(targetId, [
-        { type: 'stamp', x: 0, y: 0, mode: 'replace', rows: result.rows },
-      ]);
+      const errors = applyOpsTo(targetId, [{ type: 'stamp', x: 0, y: 0, mode: 'replace', rows: result.rows }]);
       if (errors.length > 0) {
         addNotification('Import rejected', summarizeErrors(errors), 'error');
         return;
@@ -536,7 +534,9 @@ const PixelArt: React.FC = () => {
                     sx={{ minWidth: 110, maxWidth: 160 }}
                     inputProps={{ 'aria-label': 'Active sprite' }}>
                     {documents.map((document) => (
-                      <MenuItem key={document.id} value={document.id}>
+                      <MenuItem
+                        key={document.id}
+                        value={document.id}>
                         {document.name}
                       </MenuItem>
                     ))}

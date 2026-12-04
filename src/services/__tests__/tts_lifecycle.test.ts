@@ -53,8 +53,8 @@ describe('TTS Lifecycle', () => {
     mockGenerateMinimaxSpeech.mockResolvedValue({ audioHex: 'aabbcc' });
 
     const speakPromise = speakText('Hello', 'msg-123');
-    
-    // Check if it set the ID immediately or after generation? 
+
+    // Check if it set the ID immediately or after generation?
     // In our implementation, it sets it after generation starts/finishes.
     await speakPromise;
 
@@ -64,7 +64,7 @@ describe('TTS Lifecycle', () => {
 
   it('stopSpeech clears currentlySpeakingMessageId and pauses audio', async () => {
     useUiStore.getState().setCurrentlySpeakingMessageId('msg-123');
-    
+
     // We need to trigger speakText first to initialize currentAudio
     mockGenerateMinimaxSpeech.mockResolvedValue({ audioHex: 'aabbcc' });
     await speakText('Hello', 'msg-123');
@@ -80,10 +80,8 @@ describe('TTS Lifecycle', () => {
     await speakText('Hello', 'msg-123');
 
     // Find the 'ended' listener and trigger it
-    const endedCall = audioInstance.addEventListener.mock.calls.find(
-      (call) => call[0] === 'ended'
-    );
-    
+    const endedCall = audioInstance.addEventListener.mock.calls.find((call) => call[0] === 'ended');
+
     if (endedCall) {
       endedCall[1]({} as Event);
     }
@@ -96,10 +94,8 @@ describe('TTS Lifecycle', () => {
     await speakText('Hello', 'msg-123');
 
     // Find the 'error' listener and trigger it
-    const errorCall = audioInstance.addEventListener.mock.calls.find(
-      (call) => call[0] === 'error'
-    );
-    
+    const errorCall = audioInstance.addEventListener.mock.calls.find((call) => call[0] === 'error');
+
     if (errorCall) {
       errorCall[1]({} as Event);
     }

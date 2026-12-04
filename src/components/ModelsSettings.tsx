@@ -160,31 +160,80 @@ const ModelsSettings: React.FC = () => {
         borderRadius: 1,
         mb: 1,
         bgcolor: (theme) => (theme.palette.mode === 'dark' ? 'rgba(255,255,255,0.02)' : 'rgba(0,0,0,0.01)'),
-      }}
-    >
-      <Box display="flex" alignItems="center" justifyContent="space-between" flexWrap="wrap" gap={1}>
-        <Box display="flex" alignItems="center" gap={1} flexWrap="wrap">
-          <Typography variant="body2" fontWeight="bold">
+      }}>
+      <Box
+        display="flex"
+        alignItems="center"
+        justifyContent="space-between"
+        flexWrap="wrap"
+        gap={1}>
+        <Box
+          display="flex"
+          alignItems="center"
+          gap={1}
+          flexWrap="wrap">
+          <Typography
+            variant="body2"
+            fontWeight="bold">
             {model.label}
           </Typography>
-          {model.supportsTools && <Chip label="Tools" size="small" variant="outlined" sx={{ fontSize: '0.6rem' }} />}
-          {model.supportsVision && <Chip label="Vision" size="small" variant="outlined" sx={{ fontSize: '0.6rem' }} />}
-          {model.enforceAlternatingRoles && <Chip label="Alt-roles" size="small" variant="outlined" color="warning" sx={{ fontSize: '0.6rem' }} />}
+          {model.supportsTools && (
+            <Chip
+              label="Tools"
+              size="small"
+              variant="outlined"
+              sx={{ fontSize: '0.6rem' }}
+            />
+          )}
+          {model.supportsVision && (
+            <Chip
+              label="Vision"
+              size="small"
+              variant="outlined"
+              sx={{ fontSize: '0.6rem' }}
+            />
+          )}
+          {model.enforceAlternatingRoles && (
+            <Chip
+              label="Alt-roles"
+              size="small"
+              variant="outlined"
+              color="warning"
+              sx={{ fontSize: '0.6rem' }}
+            />
+          )}
           {model.forceTemperature !== null && (
-            <Chip label={`T=${model.forceTemperature}`} size="small" variant="outlined" color="info" sx={{ fontSize: '0.6rem' }} />
+            <Chip
+              label={`T=${model.forceTemperature}`}
+              size="small"
+              variant="outlined"
+              color="info"
+              sx={{ fontSize: '0.6rem' }}
+            />
           )}
         </Box>
-        <Box display="flex" alignItems="center" gap={1}>
-          <Typography variant="caption" color="text.secondary" noWrap>
+        <Box
+          display="flex"
+          alignItems="center"
+          gap={1}>
+          <Typography
+            variant="caption"
+            color="text.secondary"
+            noWrap>
             {`${formatCost(model.input, currency, 0)} | ${formatCost(model.output, currency, 0)} /1M`}
           </Typography>
           <Tooltip title="Edit">
-            <IconButton size="small" onClick={(): void => openEdit(model)}>
+            <IconButton
+              size="small"
+              onClick={(): void => openEdit(model)}>
               <EditIcon fontSize="small" />
             </IconButton>
           </Tooltip>
           <Tooltip title="Delete">
-            <IconButton size="small" color="error" onClick={(): void => handleDelete(model)}>
+            <IconButton
+              size="small"
+              color="error"
+              onClick={(): void => handleDelete(model)}>
               <DeleteIcon fontSize="small" />
             </IconButton>
           </Tooltip>
@@ -196,11 +245,19 @@ const ModelsSettings: React.FC = () => {
 
   function ModelForm(): React.ReactElement {
     return (
-      <Paper variant="outlined" sx={{ p: 2, mt: 1.5 }}>
-        <Typography variant="subtitle2" gutterBottom>
+      <Paper
+        variant="outlined"
+        sx={{ p: 2, mt: 1.5 }}>
+        <Typography
+          variant="subtitle2"
+          gutterBottom>
           {editingId ? 'Edit Model' : 'New Model'}
         </Typography>
-        <Box display="grid" gridTemplateColumns="1fr 1fr" gap={1.5} sx={{ mb: 1.5 }}>
+        <Box
+          display="grid"
+          gridTemplateColumns="1fr 1fr"
+          gap={1.5}
+          sx={{ mb: 1.5 }}>
           <TextField
             label="Display Label"
             size="small"
@@ -217,11 +274,19 @@ const ModelsSettings: React.FC = () => {
             helperText="Sent to the API, e.g. gpt-4o"
           />
         </Box>
-        <FormControl fullWidth size="small" sx={{ mb: 1.5 }}>
+        <FormControl
+          fullWidth
+          size="small"
+          sx={{ mb: 1.5 }}>
           <InputLabel>Provider</InputLabel>
-          <Select value={form.providerId} label="Provider" onChange={(e): void => setForm((f) => ({ ...f, providerId: e.target.value }))}>
+          <Select
+            value={form.providerId}
+            label="Provider"
+            onChange={(e): void => setForm((f) => ({ ...f, providerId: e.target.value }))}>
             {providers.map((p) => (
-              <MenuItem key={p.id} value={p.id}>
+              <MenuItem
+                key={p.id}
+                value={p.id}>
                 {p.name}
               </MenuItem>
             ))}
@@ -229,7 +294,11 @@ const ModelsSettings: React.FC = () => {
         </FormControl>
 
         {/* Pricing */}
-        <Box display="grid" gridTemplateColumns="1fr 1fr 1fr" gap={1.5} sx={{ mb: 1.5 }}>
+        <Box
+          display="grid"
+          gridTemplateColumns="1fr 1fr 1fr"
+          gap={1.5}
+          sx={{ mb: 1.5 }}>
           <TextField
             label="Input (USD/1M)"
             size="small"
@@ -264,7 +333,10 @@ const ModelsSettings: React.FC = () => {
         />
 
         {/* Capabilities */}
-        <Typography variant="caption" color="text.secondary" fontWeight="bold">
+        <Typography
+          variant="caption"
+          color="text.secondary"
+          fontWeight="bold">
           CAPABILITIES
         </Typography>
         <Box
@@ -274,8 +346,7 @@ const ModelsSettings: React.FC = () => {
             gap: 1,
             mt: 0.75,
             mb: 1,
-          }}
-        >
+          }}>
           {(
             [
               ['streaming', 'Streaming'],
@@ -295,11 +366,14 @@ const ModelsSettings: React.FC = () => {
                 px: 1,
                 py: 0.25,
                 bgcolor: (theme) => (theme.palette.mode === 'dark' ? 'rgba(255,255,255,0.02)' : 'rgba(0,0,0,0.01)'),
-              }}
-            >
+              }}>
               <FormControlLabel
                 control={
-                  <Switch size="small" checked={form[key] as boolean} onChange={(e): void => setForm((f) => ({ ...f, [key]: e.target.checked }))} />
+                  <Switch
+                    size="small"
+                    checked={form[key] as boolean}
+                    onChange={(e): void => setForm((f) => ({ ...f, [key]: e.target.checked }))}
+                  />
                 }
                 label={<Typography variant="caption">{label}</Typography>}
                 sx={{ m: 0, width: '100%', justifyContent: 'space-between' }}
@@ -309,8 +383,13 @@ const ModelsSettings: React.FC = () => {
         </Box>
 
         {/* Behavioral overrides */}
-        <Box sx={{ display: 'flex', alignItems: 'center', cursor: 'pointer', mb: 0.5 }} onClick={(): void => setExpandedAdvanced((v) => !v)}>
-          <Typography variant="caption" color="text.secondary" fontWeight="bold">
+        <Box
+          sx={{ display: 'flex', alignItems: 'center', cursor: 'pointer', mb: 0.5 }}
+          onClick={(): void => setExpandedAdvanced((v) => !v)}>
+          <Typography
+            variant="caption"
+            color="text.secondary"
+            fontWeight="bold">
             BEHAVIORAL OVERRIDES
           </Typography>
           {expandedAdvanced ? <ExpandLessIcon fontSize="small" /> : <ExpandMoreIcon fontSize="small" />}
@@ -325,9 +404,15 @@ const ModelsSettings: React.FC = () => {
                   onChange={(e): void => setForm((f) => ({ ...f, enforceAlternatingRoles: e.target.checked }))}
                 />
               }
-              label={<Typography variant="caption">Enforce alternating roles (required for DeepSeek Reasoner)</Typography>}
+              label={
+                <Typography variant="caption">Enforce alternating roles (required for DeepSeek Reasoner)</Typography>
+              }
             />
-            <Box display="grid" gridTemplateColumns="1fr 1fr" gap={1.5} sx={{ mt: 1 }}>
+            <Box
+              display="grid"
+              gridTemplateColumns="1fr 1fr"
+              gap={1.5}
+              sx={{ mt: 1 }}>
               <TextField
                 label="Force Temperature"
                 size="small"
@@ -347,26 +432,40 @@ const ModelsSettings: React.FC = () => {
               />
             </Box>
 
-            <Box display="grid" gridTemplateColumns="1fr 1fr" gap={1.5} sx={{ mt: 1.5 }}>
-              <FormControl fullWidth size="small">
+            <Box
+              display="grid"
+              gridTemplateColumns="1fr 1fr"
+              gap={1.5}
+              sx={{ mt: 1.5 }}>
+              <FormControl
+                fullWidth
+                size="small">
                 <InputLabel>Thinking Mode API</InputLabel>
                 <Select
                   value={form.thinkingToggle ?? ''}
                   label="Thinking Mode API"
-                  onChange={(e): void => setForm((f) => ({ ...f, thinkingToggle: (e.target.value as 'enabled' | 'disabled' | '') || null }))}
-                >
+                  onChange={(e): void =>
+                    setForm((f) => ({ ...f, thinkingToggle: (e.target.value as 'enabled' | 'disabled' | '') || null }))
+                  }>
                   <MenuItem value="">Default / N/A</MenuItem>
                   <MenuItem value="enabled">Enabled</MenuItem>
                   <MenuItem value="disabled">Disabled</MenuItem>
                 </Select>
               </FormControl>
-              <FormControl fullWidth size="small">
+              <FormControl
+                fullWidth
+                size="small">
                 <InputLabel>Reasoning Effort</InputLabel>
                 <Select
                   value={form.reasoningEffort ?? ''}
                   label="Reasoning Effort"
-                   onChange={(e): void => setForm((f) => ({ ...f, reasoningEffort: (e.target.value as 'none' | 'low' | 'medium' | 'high' | 'xhigh' | 'max' | '') || null }))}
-                >
+                  onChange={(e): void =>
+                    setForm((f) => ({
+                      ...f,
+                      reasoningEffort:
+                        (e.target.value as 'none' | 'low' | 'medium' | 'high' | 'xhigh' | 'max' | '') || null,
+                    }))
+                  }>
                   <MenuItem value="">Default / N/A</MenuItem>
                   <MenuItem value="none">None</MenuItem>
                   <MenuItem value="low">Low</MenuItem>
@@ -379,23 +478,34 @@ const ModelsSettings: React.FC = () => {
             </Box>
 
             {/* Thinking / Reasoning extraction */}
-            <Typography variant="caption" color="text.secondary" fontWeight="bold" sx={{ display: 'block', mt: 1.5, mb: 0.75 }}>
+            <Typography
+              variant="caption"
+              color="text.secondary"
+              fontWeight="bold"
+              sx={{ display: 'block', mt: 1.5, mb: 0.75 }}>
               THINKING EXTRACTION
             </Typography>
-            <FormControl fullWidth size="small" sx={{ mb: 1 }}>
+            <FormControl
+              fullWidth
+              size="small"
+              sx={{ mb: 1 }}>
               <InputLabel>Parse Mode</InputLabel>
               <Select
                 value={form.thinkingParseMode ?? 'api-native'}
                 label="Parse Mode"
-                onChange={(e): void => setForm((f) => ({ ...f, thinkingParseMode: e.target.value as UserChatModel['thinkingParseMode'] }))}
-              >
+                onChange={(e): void =>
+                  setForm((f) => ({ ...f, thinkingParseMode: e.target.value as UserChatModel['thinkingParseMode'] }))
+                }>
                 <MenuItem value="api-native">API Native (reasoning_content / thinking blocks)</MenuItem>
                 <MenuItem value="tag-based">Tag-Based (e.g. &lt;think&gt;…&lt;/think&gt;)</MenuItem>
                 <MenuItem value="none">None (never extract reasoning)</MenuItem>
               </Select>
             </FormControl>
             {(form.thinkingParseMode ?? 'api-native') === 'tag-based' && (
-              <Box display="grid" gridTemplateColumns="1fr 1fr" gap={1.5}>
+              <Box
+                display="grid"
+                gridTemplateColumns="1fr 1fr"
+                gap={1.5}>
                 <TextField
                   label="Open Tag"
                   size="small"
@@ -416,11 +526,20 @@ const ModelsSettings: React.FC = () => {
         </Collapse>
 
         <Divider sx={{ mb: 1.5 }} />
-        <Box display="flex" justifyContent="flex-end" gap={1}>
-          <Button size="small" onClick={closeForm}>
+        <Box
+          display="flex"
+          justifyContent="flex-end"
+          gap={1}>
+          <Button
+            size="small"
+            onClick={closeForm}>
             Cancel
           </Button>
-          <Button size="small" variant="contained" disabled={!isFormValid} onClick={handleSave}>
+          <Button
+            size="small"
+            variant="contained"
+            disabled={!isFormValid}
+            onClick={handleSave}>
             {editingId ? 'Save Changes' : 'Add Model'}
           </Button>
         </Box>
@@ -431,20 +550,27 @@ const ModelsSettings: React.FC = () => {
   return (
     <Box>
       {byProvider.map(({ provider, models: providerModels }) => (
-        <Box key={provider.id} sx={{ mb: 2 }}>
+        <Box
+          key={provider.id}
+          sx={{ mb: 2 }}>
           <Typography
             variant="caption"
             color="text.secondary"
             fontWeight="bold"
-            sx={{ textTransform: 'uppercase', letterSpacing: '0.05em', display: 'block', mb: 0.5 }}
-          >
+            sx={{ textTransform: 'uppercase', letterSpacing: '0.05em', display: 'block', mb: 0.5 }}>
             {provider.name}
           </Typography>
           {providerModels.map((m) => (
-            <ModelRow key={m.id} model={m} />
+            <ModelRow
+              key={m.id}
+              model={m}
+            />
           ))}
           {providerModels.length === 0 && (
-            <Typography variant="caption" color="text.secondary" sx={{ pl: 1 }}>
+            <Typography
+              variant="caption"
+              color="text.secondary"
+              sx={{ pl: 1 }}>
               No models for this provider.
             </Typography>
           )}
@@ -452,11 +578,17 @@ const ModelsSettings: React.FC = () => {
       ))}
       {ungrouped.length > 0 && (
         <Box sx={{ mb: 2 }}>
-          <Typography variant="caption" color="text.secondary" fontWeight="bold">
+          <Typography
+            variant="caption"
+            color="text.secondary"
+            fontWeight="bold">
             Unknown Provider
           </Typography>
           {ungrouped.map((m) => (
-            <ModelRow key={m.id} model={m} />
+            <ModelRow
+              key={m.id}
+              model={m}
+            />
           ))}
         </Box>
       )}
@@ -464,7 +596,11 @@ const ModelsSettings: React.FC = () => {
       {showAddForm && <ModelForm />}
 
       {!showAddForm && editingId === null && (
-        <Button variant="outlined" startIcon={<AddIcon />} onClick={openAdd} size="small">
+        <Button
+          variant="outlined"
+          startIcon={<AddIcon />}
+          onClick={openAdd}
+          size="small">
           Add Model
         </Button>
       )}

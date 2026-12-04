@@ -74,7 +74,9 @@ describe('ProvidersSettings', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Add Provider' }));
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Custom API' } });
-    fireEvent.change(screen.getByLabelText('Base URL'), { target: { value: 'https://example.com/v1/chat/completions' } });
+    fireEvent.change(screen.getByLabelText('Base URL'), {
+      target: { value: 'https://example.com/v1/chat/completions' },
+    });
     fireEvent.change(screen.getByLabelText('API Key'), { target: { value: 'secret-key' } });
     fireEvent.click(screen.getByRole('button', { name: /^Add Provider$/i }));
 

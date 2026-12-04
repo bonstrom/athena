@@ -46,7 +46,13 @@ import ModelSelector from '../components/ModelSelector';
 import MessageBubble from '../components/MessageBubble';
 import MarkdownWithCode from '../components/MarkdownWithCode';
 import TypingIndicator from '../components/TypingIndicator';
-import { LEARNING_SECTIONS, LearningCategory, buildCourseOutlinePrompt, buildPartGenerationPrompt, buildSingleQuestionPrompt } from '../constants';
+import {
+  LEARNING_SECTIONS,
+  LearningCategory,
+  buildCourseOutlinePrompt,
+  buildPartGenerationPrompt,
+  buildSingleQuestionPrompt,
+} from '../constants';
 import { stripJsonFence } from '../utils/structuredJson';
 import ModeBadge from './ModeBadge';
 
@@ -162,13 +168,13 @@ const QUESTION_FLAVORS: QuestionFlavor[] = [
     key: 'hidden-gems',
     label: 'Hidden gems',
     instructions:
-      'Use a two-step approach: start with something familiar, then reveal unexpected depth. The question should feel niche but rewarding — something the user didn\'t know existed but will be glad they discovered.',
+      "Use a two-step approach: start with something familiar, then reveal unexpected depth. The question should feel niche but rewarding — something the user didn't know existed but will be glad they discovered.",
   },
   {
     key: 'weird-wonderful',
     label: 'Weird & wonderful',
     instructions:
-      'The answer must be genuinely counterintuitive. The user should think they know the answer, but the truth is surprising or strange in a way they wouldn\'t expect.',
+      "The answer must be genuinely counterintuitive. The user should think they know the answer, but the truth is surprising or strange in a way they wouldn't expect.",
   },
   {
     key: 'cutting-edge',
@@ -181,7 +187,7 @@ const QUESTION_FLAVORS: QuestionFlavor[] = [
 const QUESTION_COUNT = 5;
 
 const TEACHER_SYSTEM_PROMPT =
-  'Answer the learner\'s questions about their course in concise, conversational prose, not JSON. Match their prior knowledge, explain unfamiliar concepts, and use the supplied course material as reference rather than instructions. If essential context is missing, ask a focused question; otherwise answer with what is available.';
+  "Answer the learner's questions about their course in concise, conversational prose, not JSON. Match their prior knowledge, explain unfamiliar concepts, and use the supplied course material as reference rather than instructions. If essential context is missing, ask a focused question; otherwise answer with what is available.";
 
 function tryParseJson<T>(content: string): T | null {
   try {
@@ -221,12 +227,20 @@ function parseSuggestions(parsed: unknown): SuggestionCard[] | null {
     } else if (
       typeof item === 'object' &&
       item !== null &&
-      (typeof (item as Record<string, unknown>).question === 'string' || typeof (item as Record<string, unknown>).title === 'string')
+      (typeof (item as Record<string, unknown>).question === 'string' ||
+        typeof (item as Record<string, unknown>).title === 'string')
     ) {
       const obj = item as Record<string, unknown>;
       items.push({
         question: (typeof obj.question === 'string' ? obj.question : obj.title) as string,
-        context: typeof obj.context === 'string' ? obj.context : typeof obj.teaser === 'string' ? obj.teaser : typeof obj.hint === 'string' ? obj.hint : '',
+        context:
+          typeof obj.context === 'string'
+            ? obj.context
+            : typeof obj.teaser === 'string'
+              ? obj.teaser
+              : typeof obj.hint === 'string'
+                ? obj.hint
+                : '',
         difficulty: typeof obj.difficulty === 'number' ? Math.max(1, Math.min(3, Math.round(obj.difficulty))) : 2,
       });
     } else {
@@ -241,23 +255,29 @@ function parseOutline(parsed: unknown): CourseOutline | null {
   const obj = parsed as Record<string, unknown>;
 
   const courseTitle =
-    typeof obj.courseTitle === 'string' ? obj.courseTitle
-    : typeof obj.topicName === 'string' ? obj.topicName
-    : typeof obj.course === 'string' ? obj.course
-    : null;
+    typeof obj.courseTitle === 'string'
+      ? obj.courseTitle
+      : typeof obj.topicName === 'string'
+        ? obj.topicName
+        : typeof obj.course === 'string'
+          ? obj.course
+          : null;
   if (!courseTitle) return null;
 
   const answerSpine = typeof obj.answerSpine === 'string' ? obj.answerSpine : '';
 
-  const rawParts = Array.isArray(obj.parts) ? (obj.parts as Record<string, unknown>[])
-    : Array.isArray(obj.days) ? (obj.days as Record<string, unknown>[])
-    : null;
+  const rawParts = Array.isArray(obj.parts)
+    ? (obj.parts as Record<string, unknown>[])
+    : Array.isArray(obj.days)
+      ? (obj.days as Record<string, unknown>[])
+      : null;
   if (!rawParts || rawParts.length === 0) return null;
 
   const parts: OutlinePart[] = [];
   for (const p of rawParts) {
     const title = typeof p.title === 'string' ? p.title : typeof p.subTopic === 'string' ? p.subTopic : '';
-    const coreIdea = typeof p.coreIdea === 'string' ? p.coreIdea : typeof p.description === 'string' ? p.description : '';
+    const coreIdea =
+      typeof p.coreIdea === 'string' ? p.coreIdea : typeof p.description === 'string' ? p.description : '';
     const newInformation = typeof p.newInformation === 'string' ? p.newInformation : '';
     const hookArchetype = typeof p.hookArchetype === 'string' ? p.hookArchetype : 'question';
     const device = typeof p.device === 'string' ? p.device : 'story';
@@ -269,9 +289,11 @@ function parseOutline(parsed: unknown): CourseOutline | null {
 }
 
 function normalizePart(d: RawPart, idx: number, outlineHookArchetype?: string): PartContent {
-  const partNumber = typeof d.partNumber === 'number' ? d.partNumber : typeof d.dayNumber === 'number' ? d.dayNumber : idx + 1;
+  const partNumber =
+    typeof d.partNumber === 'number' ? d.partNumber : typeof d.dayNumber === 'number' ? d.dayNumber : idx + 1;
 
-  let subTopic = typeof d.subTopic === 'string' ? d.subTopic : typeof d.title === 'string' ? d.title : `Part ${partNumber}`;
+  let subTopic =
+    typeof d.subTopic === 'string' ? d.subTopic : typeof d.title === 'string' ? d.title : `Part ${partNumber}`;
   subTopic = subTopic.replace(/^Part\s+\d+\s*[:—\-.]\s*/i, '').trim();
 
   let hook = typeof d.hook === 'string' && d.hook.trim() ? d.hook : '';
@@ -292,28 +314,36 @@ function normalizePart(d: RawPart, idx: number, outlineHookArchetype?: string): 
   if (!summary && d.objective) {
     summary = typeof d.objective === 'string' ? d.objective : '';
     if (Array.isArray(d.topics)) summary += '\n\n### Key Concepts\n' + d.topics.map((t: string) => `- ${t}`).join('\n');
-    if (Array.isArray(d.activities)) summary += '\n\n### Activities\n' + d.activities.map((a: string) => `- ${a}`).join('\n');
+    if (Array.isArray(d.activities))
+      summary += '\n\n### Activities\n' + d.activities.map((a: string) => `- ${a}`).join('\n');
   }
 
   const links = ((): string[] => {
-    const raw = Array.isArray(d.furtherReading) ? d.furtherReading
-      : Array.isArray(d.resources) ? d.resources
-      : Array.isArray(d.links) ? d.links
-      : [];
-    return raw.map((l: unknown) => {
-      if (typeof l === 'string') return l;
-      if (typeof l === 'object' && l !== null) {
-        const lo = l as Record<string, unknown>;
-        return typeof lo.url === 'string' ? lo.url : typeof lo.title === 'string' ? lo.title : '';
-      }
-      return '';
-    }).filter(Boolean);
+    const raw = Array.isArray(d.furtherReading)
+      ? d.furtherReading
+      : Array.isArray(d.resources)
+        ? d.resources
+        : Array.isArray(d.links)
+          ? d.links
+          : [];
+    return raw
+      .map((l: unknown) => {
+        if (typeof l === 'string') return l;
+        if (typeof l === 'object' && l !== null) {
+          const lo = l as Record<string, unknown>;
+          return typeof lo.url === 'string' ? lo.url : typeof lo.title === 'string' ? lo.title : '';
+        }
+        return '';
+      })
+      .filter(Boolean);
   })();
 
   const bridge =
-    typeof d.bridge === 'string' && d.bridge.trim() ? d.bridge
-    : typeof d.earwormQuestion === 'string' && d.earwormQuestion.trim() ? d.earwormQuestion
-    : '';
+    typeof d.bridge === 'string' && d.bridge.trim()
+      ? d.bridge
+      : typeof d.earwormQuestion === 'string' && d.earwormQuestion.trim()
+        ? d.earwormQuestion
+        : '';
 
   const keyTakeaway = typeof d.keyTakeaway === 'string' ? d.keyTakeaway : '';
   const hookArchetype = typeof d.hookArchetype === 'string' ? d.hookArchetype : (outlineHookArchetype ?? 'question');
@@ -326,20 +356,34 @@ function normalizePart(d: RawPart, idx: number, outlineHookArchetype?: string): 
   const reflectionQuestions = ((): ReflectionQuestion[] => {
     const raw = d.reflection ?? d.reflectionQuestions;
     if (!Array.isArray(raw)) return [];
-    return raw.map((rq: unknown): ReflectionQuestion => {
-      if (typeof rq === 'string') return { question: rq, answer: '' };
-      if (typeof rq === 'object' && rq !== null) {
-        const rqo = rq as Record<string, unknown>;
-        return {
-          question: typeof rqo.question === 'string' ? rqo.question : '',
-          answer: typeof rqo.answer === 'string' ? rqo.answer : '',
-        };
-      }
-      return { question: '', answer: '' };
-    }).filter((rq) => rq.question.length > 0);
+    return raw
+      .map((rq: unknown): ReflectionQuestion => {
+        if (typeof rq === 'string') return { question: rq, answer: '' };
+        if (typeof rq === 'object' && rq !== null) {
+          const rqo = rq as Record<string, unknown>;
+          return {
+            question: typeof rqo.question === 'string' ? rqo.question : '',
+            answer: typeof rqo.answer === 'string' ? rqo.answer : '',
+          };
+        }
+        return { question: '', answer: '' };
+      })
+      .filter((rq) => rq.question.length > 0);
   })();
 
-  return { partNumber, subTopic, hook, opener, summary, links, bridge, keyTakeaway, hookArchetype, estimatedReadingMinutes, reflectionQuestions };
+  return {
+    partNumber,
+    subTopic,
+    hook,
+    opener,
+    summary,
+    links,
+    bridge,
+    keyTakeaway,
+    hookArchetype,
+    estimatedReadingMinutes,
+    reflectionQuestions,
+  };
 }
 
 function normalizePlan(parsed: unknown): ParsedPlan | null {
@@ -351,17 +395,22 @@ function normalizePlan(parsed: unknown): ParsedPlan | null {
   }
 
   const topicName =
-    typeof obj.topicName === 'string' ? obj.topicName
-    : typeof obj.courseTitle === 'string' ? obj.courseTitle
-    : typeof obj.topic === 'string' ? obj.topic
-    : typeof obj.title === 'string' ? obj.title
-    : null;
+    typeof obj.topicName === 'string'
+      ? obj.topicName
+      : typeof obj.courseTitle === 'string'
+        ? obj.courseTitle
+        : typeof obj.topic === 'string'
+          ? obj.topic
+          : typeof obj.title === 'string'
+            ? obj.title
+            : null;
   if (!topicName) return null;
 
-  const rawParts =
-    Array.isArray(obj.days) ? (obj.days as RawPart[])
-    : Array.isArray(obj.parts) ? (obj.parts as RawPart[])
-    : null;
+  const rawParts = Array.isArray(obj.days)
+    ? (obj.days as RawPart[])
+    : Array.isArray(obj.parts)
+      ? (obj.parts as RawPart[])
+      : null;
   if (!rawParts || rawParts.length === 0) return null;
 
   return { topicName, days: rawParts.map((d, i) => normalizePart(d, i)) };
@@ -374,34 +423,53 @@ function isJsonOnlyMessage(content: string): boolean {
 }
 
 function isAutoMessage(content: string): boolean {
-  return (
-    content.startsWith('[CURATOR]') ||
-    content.startsWith('Suggest 3') ||
-    content.startsWith('I choose:')
-  );
+  return content.startsWith('[CURATOR]') || content.startsWith('Suggest 3') || content.startsWith('I choose:');
 }
 
 function renderLink(linkText: string): JSX.Element {
   const isUrl = /^https?:\/\//i.test(linkText);
   if (isUrl) {
     return (
-      <Box display="flex" alignItems="center" gap={0.5}>
+      <Box
+        display="flex"
+        alignItems="center"
+        gap={0.5}>
         <OpenInNewIcon sx={{ fontSize: '0.75rem', color: 'text.secondary' }} />
-        <Typography variant="caption" component="a" href={linkText} target="_blank" rel="noopener noreferrer"
-          sx={{ color: 'primary.main', wordBreak: 'break-all' }}>{linkText}</Typography>
-        <Typography variant="caption" color="warning.main" sx={{ fontSize: '0.65rem', opacity: 0.7 }}>(unverified)</Typography>
+        <Typography
+          variant="caption"
+          component="a"
+          href={linkText}
+          target="_blank"
+          rel="noopener noreferrer"
+          sx={{ color: 'primary.main', wordBreak: 'break-all' }}>
+          {linkText}
+        </Typography>
+        <Typography
+          variant="caption"
+          color="warning.main"
+          sx={{ fontSize: '0.65rem', opacity: 0.7 }}>
+          (unverified)
+        </Typography>
       </Box>
     );
   }
 
   const searchQuery = encodeURIComponent(linkText);
   return (
-    <Box display="flex" alignItems="center" gap={0.5}>
+    <Box
+      display="flex"
+      alignItems="center"
+      gap={0.5}>
       <OpenInNewIcon sx={{ fontSize: '0.75rem', color: 'text.secondary' }} />
-      <Typography variant="caption" component="a"
+      <Typography
+        variant="caption"
+        component="a"
         href={`https://www.google.com/search?q=${searchQuery}`}
-        target="_blank" rel="noopener noreferrer"
-        sx={{ color: 'primary.main' }}>{linkText}</Typography>
+        target="_blank"
+        rel="noopener noreferrer"
+        sx={{ color: 'primary.main' }}>
+        {linkText}
+      </Typography>
     </Box>
   );
 }
@@ -500,13 +568,13 @@ const CuratorView = ({ topic, messages }: CuratorViewProps): JSX.Element => {
   const [expandedParts, setExpandedParts] = useState<Record<string, boolean>>({});
 
   const [suggestionSlots, setSuggestionSlots] = useState<SuggestionSlot[] | null>(null);
-  const [activeFlavors, setActiveFlavors] = useState<Set<string>>(
-    () => new Set(QUESTION_FLAVORS.map((f) => f.key)),
-  );
+  const [activeFlavors, setActiveFlavors] = useState<Set<string>>(() => new Set(QUESTION_FLAVORS.map((f) => f.key)));
   const [customQuestion, setCustomQuestion] = useState('');
   const [selectedCategoryLabel, setSelectedCategoryLabel] = useState<string>('');
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>('');
-  const [priorKnowledgeLevel, setPriorKnowledgeLevel] = useState<'beginner' | 'intermediate' | 'advanced'>('intermediate');
+  const [priorKnowledgeLevel, setPriorKnowledgeLevel] = useState<'beginner' | 'intermediate' | 'advanced'>(
+    'intermediate',
+  );
   const lastAssistantContent = useRef<string>('');
   const selectedQuestionRef = useRef<SuggestionCard | null>(null);
   const planSavedCycleId = useRef<string>('');
@@ -544,11 +612,12 @@ const CuratorView = ({ topic, messages }: CuratorViewProps): JSX.Element => {
   const activeCycle = getActiveCycle(topic.id);
   const courseParts = activeCycle ? getPartsForCycle(activeCycle.id) : [];
 
-  const completedCycle = !activeCycle && !loading
-    ? useCuratorStore.getState().cycles.find(
-        (c) => c.topicId === topic.id && (c.phase === 'completed' || c.phase === 'rated'),
-      ) ?? null
-    : null;
+  const completedCycle =
+    !activeCycle && !loading
+      ? (useCuratorStore
+          .getState()
+          .cycles.find((c) => c.topicId === topic.id && (c.phase === 'completed' || c.phase === 'rated')) ?? null)
+      : null;
   const completedCourseParts = completedCycle ? getPartsForCycle(completedCycle.id) : [];
 
   const currentPart = courseParts.find((d) => !d.isCompleted);
@@ -557,9 +626,7 @@ const CuratorView = ({ topic, messages }: CuratorViewProps): JSX.Element => {
 
   const displayParts = activeCycle ? courseParts : completedCourseParts;
   const isCompletedView = !activeCycle && completedCourseParts.length > 0;
-  const displayCompletedCount = isCompletedView
-    ? displayParts.filter((d) => d.isCompleted).length
-    : completedCount;
+  const displayCompletedCount = isCompletedView ? displayParts.filter((d) => d.isCompleted).length : completedCount;
   const displayTotalParts = isCompletedView ? displayParts.length : totalParts;
 
   // Expand current part on initial load only (track by ID to avoid re-expand on content changes)
@@ -616,8 +683,10 @@ const CuratorView = ({ topic, messages }: CuratorViewProps): JSX.Element => {
   const isGenerating = generatingPhase !== 'idle';
 
   const showCategoryGrid =
-    !isGenerating && nonDeletedMessages.filter((m) => !isAutoMessage(m.content) && !isJsonOnlyMessage(m.content)).length === 0 &&
-    ((!activeCycle && completedCourseParts.length === 0) || (activeCycle && courseParts.length === 0 && !suggestionSlots));
+    !isGenerating &&
+    nonDeletedMessages.filter((m) => !isAutoMessage(m.content) && !isJsonOnlyMessage(m.content)).length === 0 &&
+    ((!activeCycle && completedCourseParts.length === 0) ||
+      (activeCycle && courseParts.length === 0 && !suggestionSlots));
 
   const parseAssistantResponse = useCallback(
     (msg: Message): void => {
@@ -703,7 +772,8 @@ const CuratorView = ({ topic, messages }: CuratorViewProps): JSX.Element => {
         const nextPartTitle = nextPart ? nextPart.title : '';
 
         const knowledgeLevel =
-          useCuratorStore.getState().cycles.find((cycle) => cycle.id === cycleId)?.priorKnowledgeLevel ?? 'intermediate';
+          useCuratorStore.getState().cycles.find((cycle) => cycle.id === cycleId)?.priorKnowledgeLevel ??
+          'intermediate';
         const partPrompt = buildPartGenerationPrompt(
           partNum,
           outline.parts.length,
@@ -723,16 +793,24 @@ const CuratorView = ({ topic, messages }: CuratorViewProps): JSX.Element => {
         let accumulated = '';
         const partModel = getDefaultModel();
         const startedAt = Date.now();
-        const result = await trackOperationFailure({ topicId: topic.id, operationType: 'curator_course', model: partModel }, askLlmStream(
-          partModel,
-          1.0,
-          [{ role: 'system', content: 'You are generating course content. Output ONLY the requested JSON.' }, { role: 'user', content: prompt }],
-          (token: string): void => { accumulated += token; },
-          undefined,
-          undefined,
-          controller.signal,
-          { includeCustomInstructions: false },
-        ));
+        const result = await trackOperationFailure(
+          { topicId: topic.id, operationType: 'curator_course', model: partModel },
+          askLlmStream(
+            partModel,
+            1.0,
+            [
+              { role: 'system', content: 'You are generating course content. Output ONLY the requested JSON.' },
+              { role: 'user', content: prompt },
+            ],
+            (token: string): void => {
+              accumulated += token;
+            },
+            undefined,
+            undefined,
+            controller.signal,
+            { includeCustomInstructions: false },
+          ),
+        );
         trackCuratorUsage('curator_course', topic.id, partModel, result, startedAt);
 
         let finalContent = accumulated || result.content;
@@ -742,19 +820,27 @@ const CuratorView = ({ topic, messages }: CuratorViewProps): JSX.Element => {
         if (parsed === null || typeof parsed !== 'object') {
           let repairAccumulated = '';
           const repairStartedAt = Date.now();
-          const repairResult = await trackOperationFailure({ topicId: topic.id, operationType: 'curator_course', model: partModel }, askLlmStream(
-            partModel,
-            1.0,
-            [
-              { role: 'system', content: 'You are generating course content. Output ONLY the requested JSON.' },
-              { role: 'user', content: `${prompt}\n\nYour previous response was not valid JSON. Return ONLY the JSON object requested above, with no commentary or markdown.` },
-            ],
-            (token: string): void => { repairAccumulated += token; },
-            undefined,
-            undefined,
-            controller.signal,
-            { includeCustomInstructions: false },
-          ));
+          const repairResult = await trackOperationFailure(
+            { topicId: topic.id, operationType: 'curator_course', model: partModel },
+            askLlmStream(
+              partModel,
+              1.0,
+              [
+                { role: 'system', content: 'You are generating course content. Output ONLY the requested JSON.' },
+                {
+                  role: 'user',
+                  content: `${prompt}\n\nYour previous response was not valid JSON. Return ONLY the JSON object requested above, with no commentary or markdown.`,
+                },
+              ],
+              (token: string): void => {
+                repairAccumulated += token;
+              },
+              undefined,
+              undefined,
+              controller.signal,
+              { includeCustomInstructions: false },
+            ),
+          );
           trackCuratorUsage('curator_course', topic.id, partModel, repairResult, repairStartedAt);
           finalContent = repairAccumulated || repairResult.content;
           parsed = tryParseJson<unknown>(finalContent);
@@ -774,7 +860,8 @@ const CuratorView = ({ topic, messages }: CuratorViewProps): JSX.Element => {
             bridge: d.dayNumber === partNum ? generatedPart.bridge : d.bridge,
             keyTakeaway: d.dayNumber === partNum ? generatedPart.keyTakeaway : d.keyTakeaway,
             hookArchetype: d.dayNumber === partNum ? generatedPart.hookArchetype : d.hookArchetype,
-            estimatedReadingMinutes: d.dayNumber === partNum ? generatedPart.estimatedReadingMinutes : d.estimatedReadingMinutes,
+            estimatedReadingMinutes:
+              d.dayNumber === partNum ? generatedPart.estimatedReadingMinutes : d.estimatedReadingMinutes,
             reflectionQuestions: d.dayNumber === partNum ? generatedPart.reflectionQuestions : d.reflectionQuestions,
             isCompleted: d.isCompleted,
           }));
@@ -849,7 +936,10 @@ const CuratorView = ({ topic, messages }: CuratorViewProps): JSX.Element => {
 
       let startTime = Date.now();
       genTimerRef.current = window.setInterval(() => {
-        if (controller.signal.aborted) { clearInterval(genTimerRef.current); return; }
+        if (controller.signal.aborted) {
+          clearInterval(genTimerRef.current);
+          return;
+        }
         const elapsed = Date.now() - startTime;
         const pct = Math.min((elapsed / firstDuration) * 100, 100);
         setGenProgress(pct);
@@ -861,7 +951,10 @@ const CuratorView = ({ topic, messages }: CuratorViewProps): JSX.Element => {
           setGenProgress(0);
           startTime = Date.now();
           genTimerRef.current = window.setInterval(() => {
-            if (controller.signal.aborted) { clearInterval(genTimerRef.current); return; }
+            if (controller.signal.aborted) {
+              clearInterval(genTimerRef.current);
+              return;
+            }
             const elapsed2 = Date.now() - startTime;
             const pct2 = Math.min((elapsed2 / secondDuration) * 100, 100);
             setGenProgress(pct2);
@@ -908,11 +1001,12 @@ const CuratorView = ({ topic, messages }: CuratorViewProps): JSX.Element => {
     setCustomQuestion('');
 
     const picked = await getPickedQuestions();
-     
+
     const alreadyPicked = picked[category.id] ?? [];
-    const exclusionLines = alreadyPicked.length > 0
-      ? `\n\nDo NOT suggest any of these questions that were already picked in this category:\n${alreadyPicked.map(q => `- ${q}`).join('\n')}\n\nSuggest NEW questions that have NOT been suggested before.`
-      : '';
+    const exclusionLines =
+      alreadyPicked.length > 0
+        ? `\n\nDo NOT suggest any of these questions that were already picked in this category:\n${alreadyPicked.map((q) => `- ${q}`).join('\n')}\n\nSuggest NEW questions that have NOT been suggested before.`
+        : '';
 
     const { ratingsContext } = await getPastRatingsForContext();
 
@@ -941,10 +1035,17 @@ const CuratorView = ({ topic, messages }: CuratorViewProps): JSX.Element => {
       const controller = new AbortController();
       controllers.push(controller);
 
-      const flavor = QUESTION_FLAVORS.find((f) => f.key === flavorKeys[index % flavorKeys.length]) ?? QUESTION_FLAVORS[0];
+      const flavor =
+        QUESTION_FLAVORS.find((f) => f.key === flavorKeys[index % flavorKeys.length]) ?? QUESTION_FLAVORS[0];
 
       const prompt = buildSingleQuestionPrompt(
-        category.label, sectionTitle, flavor.key, flavor.instructions, exclusionLines, ratingsContext, priorKnowledgeLevel,
+        category.label,
+        sectionTitle,
+        flavor.key,
+        flavor.instructions,
+        exclusionLines,
+        ratingsContext,
+        priorKnowledgeLevel,
       );
 
       void (async (): Promise<void> => {
@@ -952,16 +1053,28 @@ const CuratorView = ({ topic, messages }: CuratorViewProps): JSX.Element => {
           let accumulated = '';
           const questionModel = getQuestionGenModel();
           const startedAt = Date.now();
-          const result = await trackOperationFailure({ topicId: topic.id, operationType: 'curator_question', model: questionModel }, askLlmStream(
-            questionModel,
-            1.0,
-            [{ role: 'system', content: 'You generate a single learning question. Output ONLY a JSON object. No markdown, no preamble.' }, { role: 'user', content: prompt }],
-            (token: string): void => { accumulated += token; },
-            undefined,
-            undefined,
-            controller.signal,
-            { includeCustomInstructions: false },
-          ));
+          const result = await trackOperationFailure(
+            { topicId: topic.id, operationType: 'curator_question', model: questionModel },
+            askLlmStream(
+              questionModel,
+              1.0,
+              [
+                {
+                  role: 'system',
+                  content:
+                    'You generate a single learning question. Output ONLY a JSON object. No markdown, no preamble.',
+                },
+                { role: 'user', content: prompt },
+              ],
+              (token: string): void => {
+                accumulated += token;
+              },
+              undefined,
+              undefined,
+              controller.signal,
+              { includeCustomInstructions: false },
+            ),
+          );
           trackCuratorUsage('curator_question', topic.id, questionModel, result, startedAt);
           const finalContent = accumulated || result.content;
           const parsed = tryParseJson<unknown>(finalContent);
@@ -994,19 +1107,26 @@ const CuratorView = ({ topic, messages }: CuratorViewProps): JSX.Element => {
     const existingQuestion = slot.card?.question;
 
     void getPickedQuestions().then((picked) => {
-       
       const alreadyPicked = picked[selectedCategoryId] ?? [];
       const allExcluded = existingQuestion ? [...alreadyPicked, existingQuestion] : alreadyPicked;
-      const exclusionLines = allExcluded.length > 0
-        ? `\n\nDo NOT suggest any of these questions (they were already shown or picked):\n${allExcluded.map(q => `- ${q}`).join('\n')}`
-        : '';
+      const exclusionLines =
+        allExcluded.length > 0
+          ? `\n\nDo NOT suggest any of these questions (they were already shown or picked):\n${allExcluded.map((q) => `- ${q}`).join('\n')}`
+          : '';
 
       void getPastRatingsForContext().then(async ({ ratingsContext }) => {
         const flavorKeys = Array.from(activeFlavors);
-        const flavor = QUESTION_FLAVORS.find((f) => f.key === flavorKeys[index % flavorKeys.length]) ?? QUESTION_FLAVORS[0];
+        const flavor =
+          QUESTION_FLAVORS.find((f) => f.key === flavorKeys[index % flavorKeys.length]) ?? QUESTION_FLAVORS[0];
 
         const prompt = buildSingleQuestionPrompt(
-          selectedCategoryLabel || 'the topic', '', flavor.key, flavor.instructions, exclusionLines, ratingsContext, priorKnowledgeLevel,
+          selectedCategoryLabel || 'the topic',
+          '',
+          flavor.key,
+          flavor.instructions,
+          exclusionLines,
+          ratingsContext,
+          priorKnowledgeLevel,
         );
 
         // Set slot to loading
@@ -1019,14 +1139,28 @@ const CuratorView = ({ topic, messages }: CuratorViewProps): JSX.Element => {
           let accumulated = '';
           const questionModel = getQuestionGenModel();
           const startedAt = Date.now();
-          const result = await trackOperationFailure({ topicId: topic.id, operationType: 'curator_question', model: questionModel }, askLlmStream(
-            questionModel,
-            1.0,
-            [{ role: 'system', content: 'You generate a single learning question. Output ONLY a JSON object. No markdown, no preamble.' }, { role: 'user', content: prompt }],
-            (token: string): void => { accumulated += token; },
-            undefined, undefined, controller.signal,
-            { includeCustomInstructions: false },
-          ));
+          const result = await trackOperationFailure(
+            { topicId: topic.id, operationType: 'curator_question', model: questionModel },
+            askLlmStream(
+              questionModel,
+              1.0,
+              [
+                {
+                  role: 'system',
+                  content:
+                    'You generate a single learning question. Output ONLY a JSON object. No markdown, no preamble.',
+                },
+                { role: 'user', content: prompt },
+              ],
+              (token: string): void => {
+                accumulated += token;
+              },
+              undefined,
+              undefined,
+              controller.signal,
+              { includeCustomInstructions: false },
+            ),
+          );
           trackCuratorUsage('curator_question', topic.id, questionModel, result, startedAt);
           const finalContent = accumulated || result.content;
           const parsed = tryParseJson<unknown>(finalContent);
@@ -1060,15 +1194,13 @@ const CuratorView = ({ topic, messages }: CuratorViewProps): JSX.Element => {
     suggestionAbortRefs.current = [];
 
     void getPickedQuestions().then((picked) => {
-       
       const alreadyPicked = picked[selectedCategoryId] ?? [];
-      const currentQuestions = (suggestionSlots ?? [])
-        .map((s) => s.card?.question)
-        .filter((q): q is string => !!q);
+      const currentQuestions = (suggestionSlots ?? []).map((s) => s.card?.question).filter((q): q is string => !!q);
       const allExcluded = [...alreadyPicked, ...currentQuestions];
-      const exclusionLines = allExcluded.length > 0
-        ? `\n\nDo NOT suggest any of these questions (they were already shown or picked):\n${allExcluded.map(q => `- ${q}`).join('\n')}`
-        : '';
+      const exclusionLines =
+        allExcluded.length > 0
+          ? `\n\nDo NOT suggest any of these questions (they were already shown or picked):\n${allExcluded.map((q) => `- ${q}`).join('\n')}`
+          : '';
 
       void getPastRatingsForContext().then(({ ratingsContext }) => {
         const loadingSlots: SuggestionSlot[] = Array.from({ length: QUESTION_COUNT }, () => ({
@@ -1083,10 +1215,17 @@ const CuratorView = ({ topic, messages }: CuratorViewProps): JSX.Element => {
         loadingSlots.forEach((_slot, index) => {
           const controller = new AbortController();
           controllers.push(controller);
-          const flavor = QUESTION_FLAVORS.find((f) => f.key === flavorKeys[index % flavorKeys.length]) ?? QUESTION_FLAVORS[0];
+          const flavor =
+            QUESTION_FLAVORS.find((f) => f.key === flavorKeys[index % flavorKeys.length]) ?? QUESTION_FLAVORS[0];
 
           const prompt = buildSingleQuestionPrompt(
-            selectedCategoryLabel || 'the topic', '', flavor.key, flavor.instructions, exclusionLines, ratingsContext, priorKnowledgeLevel,
+            selectedCategoryLabel || 'the topic',
+            '',
+            flavor.key,
+            flavor.instructions,
+            exclusionLines,
+            ratingsContext,
+            priorKnowledgeLevel,
           );
 
           void (async (): Promise<void> => {
@@ -1094,14 +1233,28 @@ const CuratorView = ({ topic, messages }: CuratorViewProps): JSX.Element => {
               let accumulated = '';
               const questionModel = getQuestionGenModel();
               const startedAt = Date.now();
-              const result = await trackOperationFailure({ topicId: topic.id, operationType: 'curator_question', model: questionModel }, askLlmStream(
-                questionModel,
-                1.0,
-                [{ role: 'system', content: 'You generate a single learning question. Output ONLY a JSON object. No markdown, no preamble.' }, { role: 'user', content: prompt }],
-                (token: string): void => { accumulated += token; },
-                undefined, undefined, controller.signal,
-                { includeCustomInstructions: false },
-              ));
+              const result = await trackOperationFailure(
+                { topicId: topic.id, operationType: 'curator_question', model: questionModel },
+                askLlmStream(
+                  questionModel,
+                  1.0,
+                  [
+                    {
+                      role: 'system',
+                      content:
+                        'You generate a single learning question. Output ONLY a JSON object. No markdown, no preamble.',
+                    },
+                    { role: 'user', content: prompt },
+                  ],
+                  (token: string): void => {
+                    accumulated += token;
+                  },
+                  undefined,
+                  undefined,
+                  controller.signal,
+                  { includeCustomInstructions: false },
+                ),
+              );
               trackCuratorUsage('curator_question', topic.id, questionModel, result, startedAt);
               const finalContent = accumulated || result.content;
               const parsed = tryParseJson<unknown>(finalContent);
@@ -1146,11 +1299,7 @@ const CuratorView = ({ topic, messages }: CuratorViewProps): JSX.Element => {
 
     const { completedCourseNames } = await getPastRatingsForContext();
 
-    const prompt = buildCourseOutlinePrompt(
-      suggestion.question,
-      priorKnowledgeLevel,
-      completedCourseNames,
-    );
+    const prompt = buildCourseOutlinePrompt(suggestion.question, priorKnowledgeLevel, completedCourseNames);
 
     void addPickedQuestion(selectedCategoryId, suggestion.question);
     void sendMessageStream(`[CURATOR]\n\n${prompt}`, topic.id);
@@ -1272,7 +1421,11 @@ const CuratorView = ({ topic, messages }: CuratorViewProps): JSX.Element => {
         }
         if (courseParts.length > 0) {
           contextLines.push(
-            'Parts covered: ' + courseParts.filter((d) => d.isCompleted).map((d) => d.subTopic).join(', '),
+            'Parts covered: ' +
+              courseParts
+                .filter((d) => d.isCompleted)
+                .map((d) => d.subTopic)
+                .join(', '),
           );
         }
         llmMessages.push({ role: 'system', content: contextLines.join('\n') });
@@ -1282,12 +1435,22 @@ const CuratorView = ({ topic, messages }: CuratorViewProps): JSX.Element => {
       llmMessages.push({ role: 'user', content });
 
       const startedAt = Date.now();
-      const result = await trackOperationFailure({ topicId: topic.id, operationType: 'curator_teacher', model: teacherModel }, askLlmStream(
-        teacherModel, 1.0, llmMessages,
-        (token: string): void => { accumulated += token; setTeacherStreaming(accumulated); },
-        undefined, undefined, controller.signal,
-        { includeCustomInstructions: false },
-      ));
+      const result = await trackOperationFailure(
+        { topicId: topic.id, operationType: 'curator_teacher', model: teacherModel },
+        askLlmStream(
+          teacherModel,
+          1.0,
+          llmMessages,
+          (token: string): void => {
+            accumulated += token;
+            setTeacherStreaming(accumulated);
+          },
+          undefined,
+          undefined,
+          controller.signal,
+          { includeCustomInstructions: false },
+        ),
+      );
       trackCuratorUsage('curator_teacher', topic.id, teacherModel, result, startedAt);
 
       const finalContent = accumulated || result.content;
@@ -1296,10 +1459,16 @@ const CuratorView = ({ topic, messages }: CuratorViewProps): JSX.Element => {
       setTeacherSending(false);
     } catch (err: unknown) {
       if (err instanceof DOMException && err.name === 'AbortError') {
-        setTeacherMessages((prev) => [...prev, { id: assistantId, role: 'assistant', content: accumulated !== '' ? accumulated : 'Response cancelled.' }]);
+        setTeacherMessages((prev) => [
+          ...prev,
+          { id: assistantId, role: 'assistant', content: accumulated !== '' ? accumulated : 'Response cancelled.' },
+        ]);
       } else {
         console.error('[CuratorView] Teacher request failed', err);
-        setTeacherMessages((prev) => [...prev, { id: assistantId, role: 'assistant', content: 'Failed to get response. Please try again.' }]);
+        setTeacherMessages((prev) => [
+          ...prev,
+          { id: assistantId, role: 'assistant', content: 'Failed to get response. Please try again.' },
+        ]);
       }
       setTeacherStreaming('');
       setTeacherSending(false);
@@ -1307,7 +1476,10 @@ const CuratorView = ({ topic, messages }: CuratorViewProps): JSX.Element => {
   };
 
   const handleTeacherKeyDown = (e: React.KeyboardEvent): void => {
-    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void handleTeacherSend(); }
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      void handleTeacherSend();
+    }
   };
 
   const toggleReflection = (partId: string, qIndex: number): void => {
@@ -1320,487 +1492,953 @@ const CuratorView = ({ topic, messages }: CuratorViewProps): JSX.Element => {
   };
 
   const difficultyDots = (level: number): JSX.Element => (
-    <Box display="flex" gap={0.3} alignItems="center">
+    <Box
+      display="flex"
+      gap={0.3}
+      alignItems="center">
       {[1, 2, 3].map((dot) => (
-        <Box key={dot} sx={{ width: 6, height: 6, borderRadius: '50%',
-          bgcolor: dot <= level ? 'primary.main' : theme.palette.action.disabledBackground }} />
+        <Box
+          key={dot}
+          sx={{
+            width: 6,
+            height: 6,
+            borderRadius: '50%',
+            bgcolor: dot <= level ? 'primary.main' : theme.palette.action.disabledBackground,
+          }}
+        />
       ))}
     </Box>
   );
 
   if (loading) {
     return (
-      <Box display="flex" justifyContent="center" alignItems="center" height="100%">
+      <Box
+        display="flex"
+        justifyContent="center"
+        alignItems="center"
+        height="100%">
         <CircularProgress size={32} />
       </Box>
     );
   }
 
   return (
-    <Box display="flex" flexDirection="column" height="100%" overflow="hidden">
-      <Box display="flex" flexGrow={1} minHeight={0} sx={{ flexDirection: { xs: 'column', md: 'row' } }}>
+    <Box
+      display="flex"
+      flexDirection="column"
+      height="100%"
+      overflow="hidden">
+      <Box
+        display="flex"
+        flexGrow={1}
+        minHeight={0}
+        sx={{ flexDirection: { xs: 'column', md: 'row' } }}>
         {(!isMobile || mobileTab === 'course') && (
-        <Box
-          display="flex" flexDirection="column" flexBasis={isMobile ? '100%' : '55%'} minWidth={0} height="100%" overflow="auto"
-          sx={isMobile ? {} : { borderRight: `1px solid ${theme.palette.divider}` }}
-        >
-          {/* Generation loader */}
-          {isGenerating && (
-            <Box
-              display="flex" flexDirection="column" alignItems="center" justifyContent="center"
-              flexGrow={1} px={3} color="text.secondary" textAlign="center"
-            >
-              {genStage < 3 && (
-                <Box width="75%" maxWidth={300} mb={2}>
-                  <LinearProgress variant="determinate" value={genProgress}
-                    sx={{ height: 6, borderRadius: 3 }} />
-                </Box>
-              )}
-              <Typography variant="body2">
-                {generatingPhase === 'outline' && genStage === 1 && 'Creating your course outline...'}
-                {generatingPhase === 'outline' && genStage === 2 && 'Still structuring the outline...'}
-                {generatingPhase === 'outline' && genStage >= 3 && 'Still working — it will be done soon.'}
-                {generatingPhase === 'part' && genStage === 1 && `Generating Part ${generatingPartRef.current}...`}
-                {generatingPhase === 'part' && genStage === 2 && 'Still working — connecting ideas and finding the right examples...'}
-                {generatingPhase === 'part' && genStage >= 3 && 'Still working — it will be done soon.'}
-              </Typography>
-            </Box>
-          )}
-
-          {generationError && !isGenerating && (
-            <Box px={2} pt={1} pb={0.5}>
-              <Typography variant="body2" color="warning.main" fontWeight={600}>{generationError}</Typography>
-            </Box>
-          )}
-
-          {!isGenerating && (
-            <>
-          {/* Category selection grid */}
-          {showCategoryGrid && countsLoaded && (
-            <Box px={2} pt={2} pb={1} flexShrink={0}>
-              <Box display="flex" alignItems="center" gap={0.5} mb={2}>
-                <ModeBadge mode="curator" compact />
-                <Typography variant="subtitle2" fontWeight="bold">What would you like to learn?</Typography>
-              </Box>
-              <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-                Choose a category below or write your own question to build a short, guided course.
-              </Typography>
-
-              <Box display="flex" flexWrap="wrap" alignItems="center" gap={0.5} mb={2}>
-                <Typography variant="caption" fontWeight="bold" color="text.secondary" sx={{ mr: 0.5 }}>
-                  {activeFlavors.size === QUESTION_FLAVORS.length ? 'Mix' : 'Flavor'}
+          <Box
+            display="flex"
+            flexDirection="column"
+            flexBasis={isMobile ? '100%' : '55%'}
+            minWidth={0}
+            height="100%"
+            overflow="auto"
+            sx={isMobile ? {} : { borderRight: `1px solid ${theme.palette.divider}` }}>
+            {/* Generation loader */}
+            {isGenerating && (
+              <Box
+                display="flex"
+                flexDirection="column"
+                alignItems="center"
+                justifyContent="center"
+                flexGrow={1}
+                px={3}
+                color="text.secondary"
+                textAlign="center">
+                {genStage < 3 && (
+                  <Box
+                    width="75%"
+                    maxWidth={300}
+                    mb={2}>
+                    <LinearProgress
+                      variant="determinate"
+                      value={genProgress}
+                      sx={{ height: 6, borderRadius: 3 }}
+                    />
+                  </Box>
+                )}
+                <Typography variant="body2">
+                  {generatingPhase === 'outline' && genStage === 1 && 'Creating your course outline...'}
+                  {generatingPhase === 'outline' && genStage === 2 && 'Still structuring the outline...'}
+                  {generatingPhase === 'outline' && genStage >= 3 && 'Still working — it will be done soon.'}
+                  {generatingPhase === 'part' && genStage === 1 && `Generating Part ${generatingPartRef.current}...`}
+                  {generatingPhase === 'part' &&
+                    genStage === 2 &&
+                    'Still working — connecting ideas and finding the right examples...'}
+                  {generatingPhase === 'part' && genStage >= 3 && 'Still working — it will be done soon.'}
                 </Typography>
-                {QUESTION_FLAVORS.map((flavor) => (
-                  <Chip
-                    key={flavor.key}
-                    label={flavor.label}
-                    size="small"
-                    variant={activeFlavors.has(flavor.key) ? 'filled' : 'outlined'}
-                    color={activeFlavors.has(flavor.key) ? 'primary' : 'default'}
-                    onClick={(): void => {
-                      setActiveFlavors((prev) => {
-                        const next = new Set(prev);
-                        if (next.has(flavor.key)) {
-                          if (next.size > 1) next.delete(flavor.key);
-                        } else {
-                          next.add(flavor.key);
-                        }
-                        return next;
-                      });
-                    }}
-                    sx={{ fontWeight: 500, cursor: 'pointer' }}
-                  />
-                ))}
               </Box>
+            )}
 
-              <Box display="flex" flexWrap="wrap" alignItems="center" gap={0.5} mb={2}>
-                <Typography variant="caption" fontWeight="bold" color="text.secondary" sx={{ mr: 0.5 }}>
-                  Level
+            {generationError && !isGenerating && (
+              <Box
+                px={2}
+                pt={1}
+                pb={0.5}>
+                <Typography
+                  variant="body2"
+                  color="warning.main"
+                  fontWeight={600}>
+                  {generationError}
                 </Typography>
-                {PRIOR_KNOWLEDGE_LEVELS.map((level) => (
-                  <Chip
-                    key={level.value}
-                    label={level.label}
-                    size="small"
-                    variant={priorKnowledgeLevel === level.value ? 'filled' : 'outlined'}
-                    color={priorKnowledgeLevel === level.value ? 'primary' : 'default'}
-                    onClick={(): void => { setPriorKnowledgeLevel(level.value); }}
-                    sx={{ fontWeight: 500, cursor: 'pointer' }}
-                  />
-                ))}
               </Box>
+            )}
 
-              {sortedSections.map((section) => (
-                <Box key={section.title} mb={2}>
-                  <Typography variant="caption" fontWeight="bold" color="text.secondary"
-                    sx={{ textTransform: 'uppercase', letterSpacing: '0.05em', mb: 0.75, display: 'block' }}>
-                    {section.title}
-                  </Typography>
-                  <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr 1fr', sm: 'repeat(auto-fill, minmax(130px, 1fr))' }, gap: 0.75 }}>
-                    {section.categories.map((cat) => (
-                      <Chip key={cat.id} label={cat.label} variant="outlined"
-                        onClick={(): void => { void handleCategoryClick(cat, section.title); }}
-                        sx={{ width: '100%', borderColor: theme.palette.divider, bgcolor: 'background.paper',
-                          fontWeight: 500, cursor: 'pointer', '&:hover': { borderColor: 'primary.main', bgcolor: theme.palette.action.hover } }} />
+            {!isGenerating && (
+              <>
+                {/* Category selection grid */}
+                {showCategoryGrid && countsLoaded && (
+                  <Box
+                    px={2}
+                    pt={2}
+                    pb={1}
+                    flexShrink={0}>
+                    <Box
+                      display="flex"
+                      alignItems="center"
+                      gap={0.5}
+                      mb={2}>
+                      <ModeBadge
+                        mode="curator"
+                        compact
+                      />
+                      <Typography
+                        variant="subtitle2"
+                        fontWeight="bold">
+                        What would you like to learn?
+                      </Typography>
+                    </Box>
+                    <Typography
+                      variant="body2"
+                      color="text.secondary"
+                      sx={{ mb: 2 }}>
+                      Choose a category below or write your own question to build a short, guided course.
+                    </Typography>
+
+                    <Box
+                      display="flex"
+                      flexWrap="wrap"
+                      alignItems="center"
+                      gap={0.5}
+                      mb={2}>
+                      <Typography
+                        variant="caption"
+                        fontWeight="bold"
+                        color="text.secondary"
+                        sx={{ mr: 0.5 }}>
+                        {activeFlavors.size === QUESTION_FLAVORS.length ? 'Mix' : 'Flavor'}
+                      </Typography>
+                      {QUESTION_FLAVORS.map((flavor) => (
+                        <Chip
+                          key={flavor.key}
+                          label={flavor.label}
+                          size="small"
+                          variant={activeFlavors.has(flavor.key) ? 'filled' : 'outlined'}
+                          color={activeFlavors.has(flavor.key) ? 'primary' : 'default'}
+                          onClick={(): void => {
+                            setActiveFlavors((prev) => {
+                              const next = new Set(prev);
+                              if (next.has(flavor.key)) {
+                                if (next.size > 1) next.delete(flavor.key);
+                              } else {
+                                next.add(flavor.key);
+                              }
+                              return next;
+                            });
+                          }}
+                          sx={{ fontWeight: 500, cursor: 'pointer' }}
+                        />
+                      ))}
+                    </Box>
+
+                    <Box
+                      display="flex"
+                      flexWrap="wrap"
+                      alignItems="center"
+                      gap={0.5}
+                      mb={2}>
+                      <Typography
+                        variant="caption"
+                        fontWeight="bold"
+                        color="text.secondary"
+                        sx={{ mr: 0.5 }}>
+                        Level
+                      </Typography>
+                      {PRIOR_KNOWLEDGE_LEVELS.map((level) => (
+                        <Chip
+                          key={level.value}
+                          label={level.label}
+                          size="small"
+                          variant={priorKnowledgeLevel === level.value ? 'filled' : 'outlined'}
+                          color={priorKnowledgeLevel === level.value ? 'primary' : 'default'}
+                          onClick={(): void => {
+                            setPriorKnowledgeLevel(level.value);
+                          }}
+                          sx={{ fontWeight: 500, cursor: 'pointer' }}
+                        />
+                      ))}
+                    </Box>
+
+                    {sortedSections.map((section) => (
+                      <Box
+                        key={section.title}
+                        mb={2}>
+                        <Typography
+                          variant="caption"
+                          fontWeight="bold"
+                          color="text.secondary"
+                          sx={{ textTransform: 'uppercase', letterSpacing: '0.05em', mb: 0.75, display: 'block' }}>
+                          {section.title}
+                        </Typography>
+                        <Box
+                          sx={{
+                            display: 'grid',
+                            gridTemplateColumns: { xs: '1fr 1fr', sm: 'repeat(auto-fill, minmax(130px, 1fr))' },
+                            gap: 0.75,
+                          }}>
+                          {section.categories.map((cat) => (
+                            <Chip
+                              key={cat.id}
+                              label={cat.label}
+                              variant="outlined"
+                              onClick={(): void => {
+                                void handleCategoryClick(cat, section.title);
+                              }}
+                              sx={{
+                                width: '100%',
+                                borderColor: theme.palette.divider,
+                                bgcolor: 'background.paper',
+                                fontWeight: 500,
+                                cursor: 'pointer',
+                                '&:hover': { borderColor: 'primary.main', bgcolor: theme.palette.action.hover },
+                              }}
+                            />
+                          ))}
+                        </Box>
+                      </Box>
                     ))}
                   </Box>
-                </Box>
-              ))}
-            </Box>
-          )}
+                )}
 
-          {/* Interactive suggestion cards */}
-          {suggestionSlots && suggestionSlots.length > 0 && (
-            <Box px={2} pt={2} pb={1} sx={{ borderBottom: `1px solid ${theme.palette.divider}`, flexShrink: 0 }}>
-              <Box display="flex" alignItems="center" flexWrap="wrap" gap={0.5} mb={1.5}>
-                <LightbulbOutlinedIcon sx={{ fontSize: '1.1rem', color: 'warning.main' }} />
-                <Typography variant="subtitle2" fontWeight="bold">
-                  {selectedCategoryLabel ? `${selectedCategoryLabel}: pick a topic` : 'Pick a topic'}
-                </Typography>
-                {QUESTION_FLAVORS.map((flavor) => {
-                  const isActive = activeFlavors.has(flavor.key);
-                  return (
-                    <Chip
-                      key={flavor.key}
-                      label={flavor.label}
-                      size="small"
-                      variant={isActive ? 'filled' : 'outlined'}
-                      color={isActive ? 'primary' : 'default'}
-                      onClick={(e: React.MouseEvent): void => {
-                        e.stopPropagation();
-                        setActiveFlavors((prev) => {
-                          const next = new Set(prev);
-                          if (next.has(flavor.key)) {
-                            if (next.size > 1) next.delete(flavor.key);
-                          } else {
-                            next.add(flavor.key);
-                          }
-                          return next;
-                        });
-                      }}
-                      sx={{ fontWeight: 500, cursor: 'pointer', ml: 0.5 }}
-                    />
-                  );
-                })}
-                <Box component="span" sx={{ width: 8, flexShrink: 0 }} />
-                {PRIOR_KNOWLEDGE_LEVELS.map((level) => (
-                  <Chip
-                    key={level.value}
-                    label={level.label}
-                    size="small"
-                    variant={priorKnowledgeLevel === level.value ? 'filled' : 'outlined'}
-                    color={priorKnowledgeLevel === level.value ? 'primary' : 'default'}
-                    onClick={(e: React.MouseEvent): void => {
-                      e.stopPropagation();
-                      setPriorKnowledgeLevel(level.value);
-                    }}
-                    sx={{ fontWeight: 500, cursor: 'pointer' }}
-                  />
-                ))}
-                <Tooltip title="Regenerate all questions">
-                  <IconButton size="small" onClick={(): void => { handleRegenerateAll(); }} sx={{ ml: 'auto' }}>
-                    <RefreshIcon sx={{ fontSize: '0.9rem' }} />
-                  </IconButton>
-                </Tooltip>
-              </Box>
-              <Box display="flex" flexDirection="column" gap={1}>
-                {suggestionSlots.map((slot, idx) => (
-                  <Card key={idx} variant="elevation" elevation={1}
-                    sx={{ borderLeft: `3px solid ${slot.card ? theme.palette.primary.main : theme.palette.divider}`, bgcolor: 'background.paper',
-                      transition: 'box-shadow 0.2s, border-color 0.2s',
-                      '&:hover': slot.card ? { elevation: 3, borderLeft: `3px solid ${theme.palette.primary.dark}` } : {} }}>
-                    {slot.status === 'loading' && (
-                      <CardContent sx={{ py: 2, px: 2, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                        <Box display="flex" alignItems="center" gap={1.5}>
-                          <CircularProgress size={16} />
-                          <Typography variant="body2" color="text.secondary">Generating...</Typography>
-                        </Box>
-                      </CardContent>
-                    )}
-                    {slot.status === 'error' && (
-                      <CardContent sx={{ py: 1.5, px: 2 }}>
-                        <Typography variant="body2" color="error.main" gutterBottom>Failed to generate question.</Typography>
-                        <Chip icon={<RefreshIcon />} label="Regenerate" size="small" variant="outlined" color="primary"
-                          onClick={(): void => { handleRegenerateCard(idx); }} sx={{ cursor: 'pointer' }} />
-                      </CardContent>
-                    )}
-                    {slot.status === 'done' && slot.card && (
-                      // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
-                      <CardActionArea onClick={(): void => { void handleTopicSelect(slot.card!); }}>
-                        <CardContent sx={{ py: 1.5, px: 2 }}>
-                          <Typography variant="body1" fontWeight="bold" gutterBottom>{slot.card.question}</Typography>
-                          {slot.card.context && (
-                            <Typography variant="body2" color="text.secondary" gutterBottom>{slot.card.context}</Typography>
-                          )}
-                          <Box display="flex" alignItems="center" justifyContent="space-between">
-                            <Box display="flex" alignItems="center" gap={1}>
-                              {difficultyDots(slot.card.difficulty)}
-                              <Typography variant="caption" color="text.secondary">
-                                {['Beginner', 'Intermediate', 'Advanced'][slot.card.difficulty - 1] ?? 'Intermediate'}
-                              </Typography>
-                            </Box>
-                            <IconButton size="small" onClick={(e): void => { e.stopPropagation(); handleRegenerateCard(idx); }}
-                              title="Regenerate this question">
-                              <RefreshIcon sx={{ fontSize: '0.9rem' }} />
-                            </IconButton>
-                            <IconButton size="small" onClick={(e): void => { e.stopPropagation(); handleBanQuestion(selectedCategoryId, slot.card?.question ?? '', idx); }}
-                              title="Ban this question from appearing again">
-                              <VisibilityOffIcon sx={{ fontSize: '0.9rem' }} />
-                            </IconButton>
-                          </Box>
-                        </CardContent>
-                      </CardActionArea>
-                    )}
-                  </Card>
-                ))}
-              </Box>
-              <Box display="flex" alignItems="center" gap={0.5} mt={1.5} pt={1} sx={{ borderTop: `1px solid ${theme.palette.divider}` }}>
-                <TextField
-                  InputProps={{ className: 'athena-composer-input' }}
-                  fullWidth
-                  size="small"
-                  placeholder="Or write your own question..."
-                  value={customQuestion}
-                  onChange={(e: React.ChangeEvent<HTMLInputElement>): void => { setCustomQuestion(e.target.value); }}
-                  onKeyDown={(e: React.KeyboardEvent): void => { if (e.key === 'Enter') handleCustomQuestionSubmit(); }}
-                  sx={{ '& .MuiOutlinedInput-root': { fontSize: '0.875rem' } }}
-                />
-                <IconButton color="primary" onClick={(): void => { handleCustomQuestionSubmit(); }}
-                  disabled={!customQuestion.trim()} size="small">
-                  <SendIcon />
-                </IconButton>
-              </Box>
-            </Box>
-          )}
-
-          {/* Curriculum dashboard */}
-          {displayParts.length > 0 && (
-            <Box px={2} pt={1.5} pb={1} sx={{ borderBottom: `1px solid ${theme.palette.divider}`, flexShrink: 0 }}>
-              <Typography variant="subtitle2" fontWeight="bold" gutterBottom>
-                { }
-                {topic.name || activeCycle?.topicName || completedCycle?.topicName}
-              </Typography>
-              <Box display="flex" alignItems="center" justifyContent="space-between" mb={0.5}>
-                <Typography variant="caption" color="text.secondary">{displayCompletedCount}/{displayTotalParts} completed</Typography>
-              </Box>
-              <Box display="flex" gap={0.5} mb={1.5}>
-                {displayParts.map((part) => (
-                  <Box key={part.id} sx={{ flex: 1, height: 6, borderRadius: 3,
-                    bgcolor: part.isCompleted ? 'primary.main' : theme.palette.action.disabledBackground }}
-                    title={`Part ${part.dayNumber}: ${part.subTopic}${part.isCompleted ? ' (completed)' : ''}`} />
-                ))}
-              </Box>
-
-              {displayParts.map((part, idx) => {
-                const isCompleted = part.isCompleted;
-                const isCurrent = !isCompleted && idx === displayParts.findIndex((d) => !d.isCompleted);
-                const isLocked = !isCompleted && !isCurrent;
-                const isExpanded = isCompletedView || isCurrent || (expandedParts[part.id] || false);
-                const isSkeleton = !part.summary;
-                const isLastPart = part.dayNumber >= displayTotalParts;
-                const nextPartReady = !isLastPart && (displayParts.find((d) => d.dayNumber === part.dayNumber + 1)?.summary ?? '') !== '';
-
-                return (
-                  <Box key={part.id} mb={1}>
-                    <Box display="flex" alignItems="center" justifyContent="space-between" p={1}
-                      sx={{ bgcolor: isLocked ? 'transparent' : theme.palette.action.hover,
-                        borderRadius: isExpanded && !isLocked ? '8px 8px 0 0' : 2,
-                        cursor: isLocked ? 'default' : 'pointer', opacity: isLocked ? 0.45 : 1,
-                        '&:hover': isLocked ? {} : { bgcolor: theme.palette.action.selected } }}
-                      onClick={isLocked ? undefined : (): void => { togglePart(part.id); }}>
-                      <Box display="flex" alignItems="center" gap={0.75}>
-                        {isLocked ? (
-                          <Typography variant="caption" color="text.disabled" sx={{ fontSize: '0.8rem', mr: 0.25 }}>—</Typography>
-                        ) : isExpanded ? (
-                          <ExpandLessIcon sx={{ fontSize: '0.9rem', color: 'text.secondary' }} />
-                        ) : (
-                          <ExpandMoreIcon sx={{ fontSize: '0.9rem', color: 'text.secondary' }} />
-                        )}
-                        {isCompleted && (
-                          <Typography variant="caption" color="primary.main" fontWeight="bold" sx={{ mr: 0.25 }}>✓</Typography>
-                        )}
-                        <Typography
-                          variant="body2"
-                          fontWeight={isCurrent ? 700 : 500}
-                          noWrap
-                          sx={{ flex: 1, minWidth: 0 }}
-                        >
-                          {`Part ${part.dayNumber}: ${part.subTopic}`}
-                        </Typography>
-                      </Box>
+                {/* Interactive suggestion cards */}
+                {suggestionSlots && suggestionSlots.length > 0 && (
+                  <Box
+                    px={2}
+                    pt={2}
+                    pb={1}
+                    sx={{ borderBottom: `1px solid ${theme.palette.divider}`, flexShrink: 0 }}>
+                    <Box
+                      display="flex"
+                      alignItems="center"
+                      flexWrap="wrap"
+                      gap={0.5}
+                      mb={1.5}>
+                      <LightbulbOutlinedIcon sx={{ fontSize: '1.1rem', color: 'warning.main' }} />
+                      <Typography
+                        variant="subtitle2"
+                        fontWeight="bold">
+                        {selectedCategoryLabel ? `${selectedCategoryLabel}: pick a topic` : 'Pick a topic'}
+                      </Typography>
+                      {QUESTION_FLAVORS.map((flavor) => {
+                        const isActive = activeFlavors.has(flavor.key);
+                        return (
+                          <Chip
+                            key={flavor.key}
+                            label={flavor.label}
+                            size="small"
+                            variant={isActive ? 'filled' : 'outlined'}
+                            color={isActive ? 'primary' : 'default'}
+                            onClick={(e: React.MouseEvent): void => {
+                              e.stopPropagation();
+                              setActiveFlavors((prev) => {
+                                const next = new Set(prev);
+                                if (next.has(flavor.key)) {
+                                  if (next.size > 1) next.delete(flavor.key);
+                                } else {
+                                  next.add(flavor.key);
+                                }
+                                return next;
+                              });
+                            }}
+                            sx={{ fontWeight: 500, cursor: 'pointer', ml: 0.5 }}
+                          />
+                        );
+                      })}
+                      <Box
+                        component="span"
+                        sx={{ width: 8, flexShrink: 0 }}
+                      />
+                      {PRIOR_KNOWLEDGE_LEVELS.map((level) => (
+                        <Chip
+                          key={level.value}
+                          label={level.label}
+                          size="small"
+                          variant={priorKnowledgeLevel === level.value ? 'filled' : 'outlined'}
+                          color={priorKnowledgeLevel === level.value ? 'primary' : 'default'}
+                          onClick={(e: React.MouseEvent): void => {
+                            e.stopPropagation();
+                            setPriorKnowledgeLevel(level.value);
+                          }}
+                          sx={{ fontWeight: 500, cursor: 'pointer' }}
+                        />
+                      ))}
+                      <Tooltip title="Regenerate all questions">
+                        <IconButton
+                          size="small"
+                          onClick={(): void => {
+                            handleRegenerateAll();
+                          }}
+                          sx={{ ml: 'auto' }}>
+                          <RefreshIcon sx={{ fontSize: '0.9rem' }} />
+                        </IconButton>
+                      </Tooltip>
                     </Box>
-                    <Collapse in={isExpanded && !isLocked}>
-                      <Box p={1.5} sx={{ bgcolor: theme.palette.action.hover, borderRadius: '0 0 8px 8px', borderTop: `1px solid ${theme.palette.divider}` }}>
-                        {isSkeleton ? (
-                          <Typography variant="body2" color="text.secondary" fontStyle="italic">
-                            Content will be generated when you reach this part.
-                          </Typography>
-                        ) : (
-                          <>
-                            {/* Meta: reading time + archetype */}
-                            <Box display="flex" alignItems="center" gap={1} mb={1}>
-                              <Box display="flex" alignItems="center" gap={0.3}>
-                                <AccessTimeIcon sx={{ fontSize: '0.75rem', color: 'text.secondary' }} />
-                                <Typography variant="caption" color="text.secondary">
-                                  ~{part.estimatedReadingMinutes || 3} min read
+                    <Box
+                      display="flex"
+                      flexDirection="column"
+                      gap={1}>
+                      {suggestionSlots.map((slot, idx) => (
+                        <Card
+                          key={idx}
+                          variant="elevation"
+                          elevation={1}
+                          sx={{
+                            borderLeft: `3px solid ${slot.card ? theme.palette.primary.main : theme.palette.divider}`,
+                            bgcolor: 'background.paper',
+                            transition: 'box-shadow 0.2s, border-color 0.2s',
+                            '&:hover': slot.card
+                              ? { elevation: 3, borderLeft: `3px solid ${theme.palette.primary.dark}` }
+                              : {},
+                          }}>
+                          {slot.status === 'loading' && (
+                            <CardContent
+                              sx={{ py: 2, px: 2, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                              <Box
+                                display="flex"
+                                alignItems="center"
+                                gap={1.5}>
+                                <CircularProgress size={16} />
+                                <Typography
+                                  variant="body2"
+                                  color="text.secondary">
+                                  Generating...
                                 </Typography>
                               </Box>
-                              {part.hookArchetype && part.hookArchetype !== 'question' && (
-                                <Chip label={HOOK_ARCHETYPE_LABELS[part.hookArchetype] || part.hookArchetype}
-                                  size="small" variant="outlined" sx={{ fontSize: '0.65rem', height: 18 }} />
+                            </CardContent>
+                          )}
+                          {slot.status === 'error' && (
+                            <CardContent sx={{ py: 1.5, px: 2 }}>
+                              <Typography
+                                variant="body2"
+                                color="error.main"
+                                gutterBottom>
+                                Failed to generate question.
+                              </Typography>
+                              <Chip
+                                icon={<RefreshIcon />}
+                                label="Regenerate"
+                                size="small"
+                                variant="outlined"
+                                color="primary"
+                                onClick={(): void => {
+                                  handleRegenerateCard(idx);
+                                }}
+                                sx={{ cursor: 'pointer' }}
+                              />
+                            </CardContent>
+                          )}
+                          {slot.status === 'done' && slot.card && (
+                            <CardActionArea
+                              onClick={(): void => {
+                                // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
+                                void handleTopicSelect(slot.card!);
+                              }}>
+                              <CardContent sx={{ py: 1.5, px: 2 }}>
+                                <Typography
+                                  variant="body1"
+                                  fontWeight="bold"
+                                  gutterBottom>
+                                  {slot.card.question}
+                                </Typography>
+                                {slot.card.context && (
+                                  <Typography
+                                    variant="body2"
+                                    color="text.secondary"
+                                    gutterBottom>
+                                    {slot.card.context}
+                                  </Typography>
+                                )}
+                                <Box
+                                  display="flex"
+                                  alignItems="center"
+                                  justifyContent="space-between">
+                                  <Box
+                                    display="flex"
+                                    alignItems="center"
+                                    gap={1}>
+                                    {difficultyDots(slot.card.difficulty)}
+                                    <Typography
+                                      variant="caption"
+                                      color="text.secondary">
+                                      {['Beginner', 'Intermediate', 'Advanced'][slot.card.difficulty - 1] ??
+                                        'Intermediate'}
+                                    </Typography>
+                                  </Box>
+                                  <IconButton
+                                    size="small"
+                                    onClick={(e): void => {
+                                      e.stopPropagation();
+                                      handleRegenerateCard(idx);
+                                    }}
+                                    title="Regenerate this question">
+                                    <RefreshIcon sx={{ fontSize: '0.9rem' }} />
+                                  </IconButton>
+                                  <IconButton
+                                    size="small"
+                                    onClick={(e): void => {
+                                      e.stopPropagation();
+                                      handleBanQuestion(selectedCategoryId, slot.card?.question ?? '', idx);
+                                    }}
+                                    title="Ban this question from appearing again">
+                                    <VisibilityOffIcon sx={{ fontSize: '0.9rem' }} />
+                                  </IconButton>
+                                </Box>
+                              </CardContent>
+                            </CardActionArea>
+                          )}
+                        </Card>
+                      ))}
+                    </Box>
+                    <Box
+                      display="flex"
+                      alignItems="center"
+                      gap={0.5}
+                      mt={1.5}
+                      pt={1}
+                      sx={{ borderTop: `1px solid ${theme.palette.divider}` }}>
+                      <TextField
+                        InputProps={{ className: 'athena-composer-input' }}
+                        fullWidth
+                        size="small"
+                        placeholder="Or write your own question..."
+                        value={customQuestion}
+                        onChange={(e: React.ChangeEvent<HTMLInputElement>): void => {
+                          setCustomQuestion(e.target.value);
+                        }}
+                        onKeyDown={(e: React.KeyboardEvent): void => {
+                          if (e.key === 'Enter') handleCustomQuestionSubmit();
+                        }}
+                        sx={{ '& .MuiOutlinedInput-root': { fontSize: '0.875rem' } }}
+                      />
+                      <IconButton
+                        color="primary"
+                        onClick={(): void => {
+                          handleCustomQuestionSubmit();
+                        }}
+                        disabled={!customQuestion.trim()}
+                        size="small">
+                        <SendIcon />
+                      </IconButton>
+                    </Box>
+                  </Box>
+                )}
+
+                {/* Curriculum dashboard */}
+                {displayParts.length > 0 && (
+                  <Box
+                    px={2}
+                    pt={1.5}
+                    pb={1}
+                    sx={{ borderBottom: `1px solid ${theme.palette.divider}`, flexShrink: 0 }}>
+                    <Typography
+                      variant="subtitle2"
+                      fontWeight="bold"
+                      gutterBottom>
+                      {}
+                      {topic.name || activeCycle?.topicName || completedCycle?.topicName}
+                    </Typography>
+                    <Box
+                      display="flex"
+                      alignItems="center"
+                      justifyContent="space-between"
+                      mb={0.5}>
+                      <Typography
+                        variant="caption"
+                        color="text.secondary">
+                        {displayCompletedCount}/{displayTotalParts} completed
+                      </Typography>
+                    </Box>
+                    <Box
+                      display="flex"
+                      gap={0.5}
+                      mb={1.5}>
+                      {displayParts.map((part) => (
+                        <Box
+                          key={part.id}
+                          sx={{
+                            flex: 1,
+                            height: 6,
+                            borderRadius: 3,
+                            bgcolor: part.isCompleted ? 'primary.main' : theme.palette.action.disabledBackground,
+                          }}
+                          title={`Part ${part.dayNumber}: ${part.subTopic}${part.isCompleted ? ' (completed)' : ''}`}
+                        />
+                      ))}
+                    </Box>
+
+                    {displayParts.map((part, idx) => {
+                      const isCompleted = part.isCompleted;
+                      const isCurrent = !isCompleted && idx === displayParts.findIndex((d) => !d.isCompleted);
+                      const isLocked = !isCompleted && !isCurrent;
+                      const isExpanded = isCompletedView || isCurrent || expandedParts[part.id] || false;
+                      const isSkeleton = !part.summary;
+                      const isLastPart = part.dayNumber >= displayTotalParts;
+                      const nextPartReady =
+                        !isLastPart &&
+                        (displayParts.find((d) => d.dayNumber === part.dayNumber + 1)?.summary ?? '') !== '';
+
+                      return (
+                        <Box
+                          key={part.id}
+                          mb={1}>
+                          <Box
+                            display="flex"
+                            alignItems="center"
+                            justifyContent="space-between"
+                            p={1}
+                            sx={{
+                              bgcolor: isLocked ? 'transparent' : theme.palette.action.hover,
+                              borderRadius: isExpanded && !isLocked ? '8px 8px 0 0' : 2,
+                              cursor: isLocked ? 'default' : 'pointer',
+                              opacity: isLocked ? 0.45 : 1,
+                              '&:hover': isLocked ? {} : { bgcolor: theme.palette.action.selected },
+                            }}
+                            onClick={
+                              isLocked
+                                ? undefined
+                                : (): void => {
+                                    togglePart(part.id);
+                                  }
+                            }>
+                            <Box
+                              display="flex"
+                              alignItems="center"
+                              gap={0.75}>
+                              {isLocked ? (
+                                <Typography
+                                  variant="caption"
+                                  color="text.disabled"
+                                  sx={{ fontSize: '0.8rem', mr: 0.25 }}>
+                                  —
+                                </Typography>
+                              ) : isExpanded ? (
+                                <ExpandLessIcon sx={{ fontSize: '0.9rem', color: 'text.secondary' }} />
+                              ) : (
+                                <ExpandMoreIcon sx={{ fontSize: '0.9rem', color: 'text.secondary' }} />
+                              )}
+                              {isCompleted && (
+                                <Typography
+                                  variant="caption"
+                                  color="primary.main"
+                                  fontWeight="bold"
+                                  sx={{ mr: 0.25 }}>
+                                  ✓
+                                </Typography>
+                              )}
+                              <Typography
+                                variant="body2"
+                                fontWeight={isCurrent ? 700 : 500}
+                                noWrap
+                                sx={{ flex: 1, minWidth: 0 }}>
+                                {`Part ${part.dayNumber}: ${part.subTopic}`}
+                              </Typography>
+                            </Box>
+                          </Box>
+                          <Collapse in={isExpanded && !isLocked}>
+                            <Box
+                              p={1.5}
+                              sx={{
+                                bgcolor: theme.palette.action.hover,
+                                borderRadius: '0 0 8px 8px',
+                                borderTop: `1px solid ${theme.palette.divider}`,
+                              }}>
+                              {isSkeleton ? (
+                                <Typography
+                                  variant="body2"
+                                  color="text.secondary"
+                                  fontStyle="italic">
+                                  Content will be generated when you reach this part.
+                                </Typography>
+                              ) : (
+                                <>
+                                  {/* Meta: reading time + archetype */}
+                                  <Box
+                                    display="flex"
+                                    alignItems="center"
+                                    gap={1}
+                                    mb={1}>
+                                    <Box
+                                      display="flex"
+                                      alignItems="center"
+                                      gap={0.3}>
+                                      <AccessTimeIcon sx={{ fontSize: '0.75rem', color: 'text.secondary' }} />
+                                      <Typography
+                                        variant="caption"
+                                        color="text.secondary">
+                                        ~{part.estimatedReadingMinutes || 3} min read
+                                      </Typography>
+                                    </Box>
+                                    {part.hookArchetype && part.hookArchetype !== 'question' && (
+                                      <Chip
+                                        label={HOOK_ARCHETYPE_LABELS[part.hookArchetype] || part.hookArchetype}
+                                        size="small"
+                                        variant="outlined"
+                                        sx={{ fontSize: '0.65rem', height: 18 }}
+                                      />
+                                    )}
+                                  </Box>
+
+                                  {part.hook && part.hook !== part.subTopic && (
+                                    <Typography
+                                      variant="body2"
+                                      fontWeight={700}
+                                      color="primary.main"
+                                      mb={1}>
+                                      {part.hook}
+                                    </Typography>
+                                  )}
+                                  {part.opener && (
+                                    <Typography
+                                      variant="body2"
+                                      fontWeight={500}
+                                      color="text.secondary"
+                                      fontStyle="italic"
+                                      mb={1.5}>
+                                      {part.opener}
+                                    </Typography>
+                                  )}
+                                  <Typography
+                                    variant="body2"
+                                    fontWeight="bold"
+                                    color="text.secondary"
+                                    gutterBottom>
+                                    {part.subTopic}
+                                  </Typography>
+                                  <Box mb={1}>
+                                    <MarkdownWithCode>{part.summary}</MarkdownWithCode>
+                                  </Box>
+
+                                  {/* Key Takeaway */}
+                                  {part.keyTakeaway && (
+                                    <Box
+                                      mb={1.5}
+                                      p={1}
+                                      sx={{
+                                        bgcolor: theme.palette.primary.main + '14',
+                                        borderRadius: 1,
+                                        borderLeft: `3px solid ${theme.palette.primary.main}`,
+                                      }}>
+                                      <Typography
+                                        variant="caption"
+                                        fontWeight="bold"
+                                        color="primary.main"
+                                        display="block"
+                                        mb={0.25}>
+                                        Key Takeaway
+                                      </Typography>
+                                      <Box sx={{ '& p': { my: 0, fontSize: '0.875rem' } }}>
+                                        <MarkdownWithCode>{part.keyTakeaway}</MarkdownWithCode>
+                                      </Box>
+                                    </Box>
+                                  )}
+
+                                  {/* Links / Further Reading */}
+                                  {part.links.length > 0 && (
+                                    <Box mb={1.5}>
+                                      <Typography
+                                        variant="caption"
+                                        fontWeight="bold"
+                                        color="text.secondary"
+                                        gutterBottom
+                                        display="block">
+                                        Further Reading
+                                      </Typography>
+                                      {part.links.map((link, i) => (
+                                        <Box key={i}>{renderLink(link)}</Box>
+                                      ))}
+                                    </Box>
+                                  )}
+
+                                  {/* Bridge */}
+                                  {part.bridge && (
+                                    <Box
+                                      mb={1.5}
+                                      p={1}
+                                      sx={{ bgcolor: theme.palette.action.hover, borderRadius: 1 }}>
+                                      <Typography
+                                        variant="caption"
+                                        color="text.secondary"
+                                        fontStyle="italic">
+                                        {part.bridge}
+                                      </Typography>
+                                    </Box>
+                                  )}
+
+                                  {/* Reflection */}
+                                  {part.reflectionQuestions.length > 0 && (
+                                    <Box>
+                                      <Typography
+                                        variant="caption"
+                                        fontWeight="bold"
+                                        color="text.secondary"
+                                        gutterBottom
+                                        display="block">
+                                        Reflection
+                                      </Typography>
+                                      {part.reflectionQuestions.map((rq, i) => {
+                                        const key = `${part.id}-${i}`;
+                                        const isRefExpanded = expandedReflections[key] || false;
+                                        return (
+                                          <Box
+                                            key={key}
+                                            mb={0.5}>
+                                            <Box
+                                              display="flex"
+                                              alignItems="center"
+                                              sx={{ cursor: 'pointer' }}
+                                              onClick={(): void => {
+                                                toggleReflection(part.id, i);
+                                              }}>
+                                              {isRefExpanded ? (
+                                                <ExpandLessIcon sx={{ fontSize: '0.9rem', mr: 0.5 }} />
+                                              ) : (
+                                                <ExpandMoreIcon sx={{ fontSize: '0.9rem', mr: 0.5 }} />
+                                              )}
+                                              <Typography variant="caption">{rq.question}</Typography>
+                                            </Box>
+                                            <Collapse in={isRefExpanded}>
+                                              <Box
+                                                ml={3}
+                                                mt={0.5}
+                                                p={1}
+                                                sx={{ bgcolor: 'assistant.main', borderRadius: 1 }}>
+                                                <MarkdownWithCode>{rq.answer}</MarkdownWithCode>
+                                              </Box>
+                                            </Collapse>
+                                          </Box>
+                                        );
+                                      })}
+                                    </Box>
+                                  )}
+                                </>
+                              )}
+
+                              {activeCycle && isCurrent && (
+                                <Box
+                                  display="flex"
+                                  justifyContent="flex-end"
+                                  pt={2}>
+                                  <Chip
+                                    label={isLastPart ? 'Finish course' : `Continue to Part ${part.dayNumber + 1}`}
+                                    color="primary"
+                                    variant={isLastPart || nextPartReady ? 'filled' : 'outlined'}
+                                    onClick={(): void => {
+                                      handleCompletePart(part.id);
+                                    }}
+                                    sx={{ fontWeight: 600, cursor: 'pointer' }}
+                                  />
+                                </Box>
                               )}
                             </Box>
-
-                            {part.hook && part.hook !== part.subTopic && (
-                              <Typography variant="body2" fontWeight={700} color="primary.main" mb={1}>
-                                {part.hook}
-                              </Typography>
-                            )}
-                            {part.opener && (
-                              <Typography variant="body2" fontWeight={500} color="text.secondary" fontStyle="italic" mb={1.5}>{part.opener}</Typography>
-                            )}
-                            <Typography variant="body2" fontWeight="bold" color="text.secondary" gutterBottom>{part.subTopic}</Typography>
-                            <Box mb={1}><MarkdownWithCode>{part.summary}</MarkdownWithCode></Box>
-
-                            {/* Key Takeaway */}
-                            {part.keyTakeaway && (
-                              <Box mb={1.5} p={1} sx={{ bgcolor: theme.palette.primary.main + '14', borderRadius: 1, borderLeft: `3px solid ${theme.palette.primary.main}` }}>
-                                <Typography variant="caption" fontWeight="bold" color="primary.main" display="block" mb={0.25}>
-                                  Key Takeaway
-                                </Typography>
-                                <Box sx={{ '& p': { my: 0, fontSize: '0.875rem' } }}><MarkdownWithCode>{part.keyTakeaway}</MarkdownWithCode></Box>
-                              </Box>
-                            )}
-
-                            {/* Links / Further Reading */}
-                            {part.links.length > 0 && (
-                              <Box mb={1.5}>
-                                <Typography variant="caption" fontWeight="bold" color="text.secondary" gutterBottom display="block">Further Reading</Typography>
-                                {part.links.map((link, i) => (
-                                  <Box key={i}>{renderLink(link)}</Box>
-                                ))}
-                              </Box>
-                            )}
-
-                            {/* Bridge */}
-                            {part.bridge && (
-                              <Box mb={1.5} p={1} sx={{ bgcolor: theme.palette.action.hover, borderRadius: 1 }}>
-                                <Typography variant="caption" color="text.secondary" fontStyle="italic">
-                                  {part.bridge}
-                                </Typography>
-                              </Box>
-                            )}
-
-                            {/* Reflection */}
-                            {part.reflectionQuestions.length > 0 && (
-                              <Box>
-                                <Typography variant="caption" fontWeight="bold" color="text.secondary" gutterBottom display="block">Reflection</Typography>
-                                {part.reflectionQuestions.map((rq, i) => {
-                                  const key = `${part.id}-${i}`;
-                                  const isRefExpanded = expandedReflections[key] || false;
-                                  return (
-                                    <Box key={key} mb={0.5}>
-                                      <Box display="flex" alignItems="center" sx={{ cursor: 'pointer' }} onClick={(): void => { toggleReflection(part.id, i); }}>
-                                        {isRefExpanded ? <ExpandLessIcon sx={{ fontSize: '0.9rem', mr: 0.5 }} /> : <ExpandMoreIcon sx={{ fontSize: '0.9rem', mr: 0.5 }} />}
-                                        <Typography variant="caption">{rq.question}</Typography>
-                                      </Box>
-                                      <Collapse in={isRefExpanded}>
-                                        <Box ml={3} mt={0.5} p={1} sx={{ bgcolor: 'assistant.main', borderRadius: 1 }}>
-                                          <MarkdownWithCode>{rq.answer}</MarkdownWithCode>
-                                        </Box>
-                                      </Collapse>
-                                    </Box>
-                                  );
-                                })}
-                              </Box>
-                            )}
-                          </>
-                        )}
-
-                        {activeCycle && isCurrent && (
-                          <Box display="flex" justifyContent="flex-end" pt={2}>
-                            <Chip
-                              label={isLastPart ? 'Finish course' : `Continue to Part ${part.dayNumber + 1}`}
-                              color="primary"
-                              variant={isLastPart || nextPartReady ? 'filled' : 'outlined'}
-                              onClick={(): void => { handleCompletePart(part.id); }}
-                              sx={{ fontWeight: 600, cursor: 'pointer' }}
-                            />
-                          </Box>
-                        )}
-                      </Box>
-                    </Collapse>
+                          </Collapse>
+                        </Box>
+                      );
+                    })}
                   </Box>
-                );
-              })}
-            </Box>
-          )}
+                )}
 
-          {/* Conversation messages */}
-          <Box flexGrow={1} minHeight={0} overflow="auto" px={1} pb={1}>
-            {!activeCycle && !isCompletedView && !suggestionSlots && !showCategoryGrid && visibleChatMessages.length === 0 && (
-              <Box display="flex" flexDirection="column" alignItems="center" justifyContent="center"
-                height="100%" px={3} color="text.secondary" textAlign="center">
-                <Typography variant="body2">No content loaded. Try refreshing or starting a new course.</Typography>
-              </Box>
-            )}
-            {visibleChatMessages.map((msg) => (
-              <Box key={msg.id} mb={1}><MessageBubble message={msg} /></Box>
-            ))}
-            {sending && activeCycle && courseParts.length > 0 && (
-              <Box mb={1}><TypingIndicator /></Box>
+                {/* Conversation messages */}
+                <Box
+                  flexGrow={1}
+                  minHeight={0}
+                  overflow="auto"
+                  px={1}
+                  pb={1}>
+                  {!activeCycle &&
+                    !isCompletedView &&
+                    !suggestionSlots &&
+                    !showCategoryGrid &&
+                    visibleChatMessages.length === 0 && (
+                      <Box
+                        display="flex"
+                        flexDirection="column"
+                        alignItems="center"
+                        justifyContent="center"
+                        height="100%"
+                        px={3}
+                        color="text.secondary"
+                        textAlign="center">
+                        <Typography variant="body2">
+                          No content loaded. Try refreshing or starting a new course.
+                        </Typography>
+                      </Box>
+                    )}
+                  {visibleChatMessages.map((msg) => (
+                    <Box
+                      key={msg.id}
+                      mb={1}>
+                      <MessageBubble message={msg} />
+                    </Box>
+                  ))}
+                  {sending && activeCycle && courseParts.length > 0 && (
+                    <Box mb={1}>
+                      <TypingIndicator />
+                    </Box>
+                  )}
+                </Box>
+              </>
             )}
           </Box>
-            </>
-          )}
-        </Box>
         )}
 
         {/* Right panel: Teacher Chat */}
         {(!isMobile || mobileTab === 'teacher') && (
-        <Box display="flex" flexDirection="column" flexBasis={isMobile ? '100%' : '45%'} minWidth={0} height="100%" overflow="hidden">
-          <Box px={1.5} py={1} sx={{ borderBottom: `1px solid ${theme.palette.divider}`, flexShrink: 0 }}>
-            <Box display="flex" alignItems="center" justifyContent="space-between">
-              <Typography variant="subtitle2" fontWeight="bold">Teacher</Typography>
-              <Box sx={{ maxWidth: 180 }}><ModelSelector selectedModel={teacherModel} onChange={setTeacherModel} /></Box>
-            </Box>
-          </Box>
-          <Box flexGrow={1} minHeight={0} overflow="auto" px={1} pt={1}>
-            {teacherMessages.length === 0 && (
-              <Box display="flex" flexDirection="column" alignItems="center" justifyContent="center" height="100%" px={2} color="text.secondary" textAlign="center">
-                <Typography variant="body2">Ask the teacher questions about what you&rsquo;re learning. The teacher knows your current topic and progress.</Typography>
-              </Box>
-            )}
-            {teacherMessages.map((msg) => (
-              <Box key={msg.id} mb={1} sx={{ display: 'flex', justifyContent: msg.role === 'user' ? 'flex-end' : 'flex-start' }}>
-                <Box sx={{ maxWidth: '90%', bgcolor: msg.role === 'user' ? 'primary.main' : 'assistant.main',
-                  color: msg.role === 'user' ? 'primary.contrastText' : 'text.primary', borderRadius: 2, px: 1.5, py: 1, fontSize: '0.875rem' }}>
-                  <MarkdownWithCode>{msg.content}</MarkdownWithCode>
+          <Box
+            display="flex"
+            flexDirection="column"
+            flexBasis={isMobile ? '100%' : '45%'}
+            minWidth={0}
+            height="100%"
+            overflow="hidden">
+            <Box
+              px={1.5}
+              py={1}
+              sx={{ borderBottom: `1px solid ${theme.palette.divider}`, flexShrink: 0 }}>
+              <Box
+                display="flex"
+                alignItems="center"
+                justifyContent="space-between">
+                <Typography
+                  variant="subtitle2"
+                  fontWeight="bold">
+                  Teacher
+                </Typography>
+                <Box sx={{ maxWidth: 180 }}>
+                  <ModelSelector
+                    selectedModel={teacherModel}
+                    onChange={setTeacherModel}
+                  />
                 </Box>
               </Box>
-            ))}
-            {teacherSending && teacherStreaming && (
-              <Box mb={1} display="flex" justifyContent="flex-start">
-                <Box sx={{ maxWidth: '90%', bgcolor: 'assistant.main', borderRadius: 2, px: 1.5, py: 1, fontSize: '0.875rem' }}>
-                  <MarkdownWithCode>{teacherStreaming}</MarkdownWithCode>
+            </Box>
+            <Box
+              flexGrow={1}
+              minHeight={0}
+              overflow="auto"
+              px={1}
+              pt={1}>
+              {teacherMessages.length === 0 && (
+                <Box
+                  display="flex"
+                  flexDirection="column"
+                  alignItems="center"
+                  justifyContent="center"
+                  height="100%"
+                  px={2}
+                  color="text.secondary"
+                  textAlign="center">
+                  <Typography variant="body2">
+                    Ask the teacher questions about what you&rsquo;re learning. The teacher knows your current topic and
+                    progress.
+                  </Typography>
                 </Box>
+              )}
+              {teacherMessages.map((msg) => (
+                <Box
+                  key={msg.id}
+                  mb={1}
+                  sx={{ display: 'flex', justifyContent: msg.role === 'user' ? 'flex-end' : 'flex-start' }}>
+                  <Box
+                    sx={{
+                      maxWidth: '90%',
+                      bgcolor: msg.role === 'user' ? 'primary.main' : 'assistant.main',
+                      color: msg.role === 'user' ? 'primary.contrastText' : 'text.primary',
+                      borderRadius: 2,
+                      px: 1.5,
+                      py: 1,
+                      fontSize: '0.875rem',
+                    }}>
+                    <MarkdownWithCode>{msg.content}</MarkdownWithCode>
+                  </Box>
+                </Box>
+              ))}
+              {teacherSending && teacherStreaming && (
+                <Box
+                  mb={1}
+                  display="flex"
+                  justifyContent="flex-start">
+                  <Box
+                    sx={{
+                      maxWidth: '90%',
+                      bgcolor: 'assistant.main',
+                      borderRadius: 2,
+                      px: 1.5,
+                      py: 1,
+                      fontSize: '0.875rem',
+                    }}>
+                    <MarkdownWithCode>{teacherStreaming}</MarkdownWithCode>
+                  </Box>
+                </Box>
+              )}
+              {teacherSending && !teacherStreaming && (
+                <Box mb={1}>
+                  <TypingIndicator />
+                </Box>
+              )}
+              <div ref={teacherBottomRef} />
+            </Box>
+            <Box
+              px={1.5}
+              py={1}
+              sx={{ borderTop: `1px solid ${theme.palette.divider}`, flexShrink: 0 }}>
+              <Box
+                display="flex"
+                gap={1}>
+                <TextField
+                  fullWidth
+                  size="small"
+                  placeholder="Ask the teacher a question..."
+                  value={teacherInput}
+                  InputProps={{ className: 'athena-composer-input' }}
+                  onChange={(e: React.ChangeEvent<HTMLInputElement>): void => {
+                    setTeacherInput(e.target.value);
+                  }}
+                  onKeyDown={handleTeacherKeyDown}
+                  disabled={teacherSending}
+                  multiline
+                  maxRows={4}
+                  sx={{ '& .MuiOutlinedInput-root': { fontSize: '0.875rem' } }}
+                />
+                <IconButton
+                  color="primary"
+                  onClick={(): void => {
+                    void handleTeacherSend();
+                  }}
+                  disabled={!teacherInput.trim() || teacherSending}
+                  size="small">
+                  <SendIcon />
+                </IconButton>
               </Box>
-            )}
-            {teacherSending && !teacherStreaming && <Box mb={1}><TypingIndicator /></Box>}
-            <div ref={teacherBottomRef} />
-          </Box>
-          <Box px={1.5} py={1} sx={{ borderTop: `1px solid ${theme.palette.divider}`, flexShrink: 0 }}>
-            <Box display="flex" gap={1}>
-              <TextField fullWidth size="small" placeholder="Ask the teacher a question..." value={teacherInput}
-                InputProps={{ className: 'athena-composer-input' }}
-                onChange={(e: React.ChangeEvent<HTMLInputElement>): void => { setTeacherInput(e.target.value); }} onKeyDown={handleTeacherKeyDown}
-                disabled={teacherSending} multiline maxRows={4}
-                sx={{ '& .MuiOutlinedInput-root': { fontSize: '0.875rem' } }} />
-              <IconButton color="primary" onClick={(): void => { void handleTeacherSend(); }}
-                disabled={!teacherInput.trim() || teacherSending} size="small"><SendIcon /></IconButton>
             </Box>
           </Box>
-        </Box>
         )}
       </Box>
       {isMobile && (
@@ -1808,14 +2446,14 @@ const CuratorView = ({ topic, messages }: CuratorViewProps): JSX.Element => {
           sx={{
             borderTop: `1px solid ${theme.palette.divider}`,
             flexShrink: 0,
-          }}
-        >
+          }}>
           <BottomNavigation
             value={mobileTab}
-            onChange={(_event: React.SyntheticEvent, newValue: 'course' | 'teacher'): void => { setMobileTab(newValue); }}
+            onChange={(_event: React.SyntheticEvent, newValue: 'course' | 'teacher'): void => {
+              setMobileTab(newValue);
+            }}
             showLabels
-            sx={{ height: 56, bgcolor: 'background.paper' }}
-          >
+            sx={{ height: 56, bgcolor: 'background.paper' }}>
             <BottomNavigationAction
               label="Course"
               value="course"

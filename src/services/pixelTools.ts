@@ -271,9 +271,7 @@ function editSprite(source: JsonObject, defaultDocumentId?: string): string {
   const opErrors = usePixelStore.getState().applyOpsTo(resolved.id, ops, { clip: region ?? undefined });
   if (opErrors.length > 0) {
     return `Rejected, no changes made:\n${opErrors
-      .map((error) =>
-        error.opIndex < 0 ? `batch: ${error.message}` : `op[${error.opIndex}]: ${error.message}`,
-      )
+      .map((error) => (error.opIndex < 0 ? `batch: ${error.message}` : `op[${error.opIndex}]: ${error.message}`))
       .join('\n')}`;
   }
 
@@ -311,11 +309,7 @@ export function spriteFocusPrompt(sprite: PixelDocument): string {
  * Every pixel tool is synchronous today; the promise boundary is kept so a
  * tool can become async (rendering, file work) without changing callers.
  */
-export function executePixelTool(
-  toolName: string,
-  argsJson: string,
-  options: PixelToolOptions = {},
-): Promise<string> {
+export function executePixelTool(toolName: string, argsJson: string, options: PixelToolOptions = {}): Promise<string> {
   let parsedArgs: unknown;
   try {
     parsedArgs = JSON.parse(argsJson) as unknown;

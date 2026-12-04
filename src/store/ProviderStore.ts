@@ -1,5 +1,12 @@
 import { create } from 'zustand';
-import { DEFAULT_MODELS, DEFAULT_PROVIDERS, LlmProvider, UserChatModel, encodeApiKey, getApiKey } from '../types/provider';
+import {
+  DEFAULT_MODELS,
+  DEFAULT_PROVIDERS,
+  LlmProvider,
+  UserChatModel,
+  encodeApiKey,
+  getApiKey,
+} from '../types/provider';
 import { useNotificationStore } from './NotificationStore';
 
 // ── Storage helpers ───────────────────────────────────────────────────────────
@@ -91,7 +98,6 @@ function validateProvider(provider: LlmProvider): void {
 
 // ── Seeding (first run) ───────────────────────────────────────────────────────
 
-
 // ── Store ─────────────────────────────────────────────────────────────────────
 
 interface ProviderState {
@@ -137,7 +143,7 @@ function initStore(): Pick<ProviderState, 'providers' | 'models'> {
   } else {
     // Migration: Update built-in models with new defaults from DEFAULT_MODELS (e.g. forceTemperature)
     let modelsChanged = false;
-    
+
     // Migration: DeepSeek V4
     const selected = safeGetItem(STORAGE_KEY_SELECTED_MODEL);
     if (selected === 'builtin-deepseek-chat') {
@@ -333,7 +339,9 @@ export const useProviderStore = create<ProviderState>((set, get) => ({
 
   setProviderKey: (providerId: string, rawKey: string): void => {
     set((state) => {
-      const next = state.providers.map((p) => (p.id === providerId ? { ...p, apiKeyEncrypted: rawKey ? encodeApiKey(rawKey) : '' } : p));
+      const next = state.providers.map((p) =>
+        p.id === providerId ? { ...p, apiKeyEncrypted: rawKey ? encodeApiKey(rawKey) : '' } : p,
+      );
       saveProviders(next);
       return { providers: next };
     });

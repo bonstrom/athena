@@ -648,7 +648,10 @@ const MessageBubble: React.FC<MessageBubbleProps> = memo(function MessageBubble(
                         disabled={summarizingMessageIds.has(message.id)}
                         startIcon={
                           summarizingMessageIds.has(message.id) ? (
-                            <CircularProgress size={14} color="inherit" />
+                            <CircularProgress
+                              size={14}
+                              color="inherit"
+                            />
                           ) : message.summary ? (
                             <RefreshIcon />
                           ) : (

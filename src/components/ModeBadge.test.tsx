@@ -26,7 +26,11 @@ it.each(modes)('labels the $label icon even in compact navigation', ({ mode, lab
 describe.each<ThemeMode>(['light', 'dark'])('%s mode badges', (themeMode) => {
   it.each(modes)('pairs the $label accent with a readable label', ({ mode, label }) => {
     const theme = getAppTheme(themeMode, 'default');
-    render(<ThemeProvider theme={theme}><ModeBadge mode={mode} /></ThemeProvider>);
+    render(
+      <ThemeProvider theme={theme}>
+        <ModeBadge mode={mode} />
+      </ThemeProvider>,
+    );
     const badge = screen.getByText(label).parentElement;
     expect(badge?.querySelector('svg')).toBeInTheDocument();
     if (badge) {

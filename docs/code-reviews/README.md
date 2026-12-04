@@ -10,12 +10,12 @@ Review only the specified behavior and its direct dependencies. Read relevant te
 
 On 2026-10-27, dependencies were installed and 25 permanent Jest regression cases were added for all 17 findings in reviews 1-4. The reports' earlier missing-dependency and temporary-probe notes describe their original review runs; this follow-up supersedes that test-availability status. No application fixes were made.
 
-| Review | Cases | Test locations |
-| --- | --- | --- |
-| 1. Streaming and cancellation | 8 | [Service tests](../../src/services/__tests__/llmService.test.ts#L1), [chat-store tests](../../src/store/__tests__/ChatStore.test.ts#L1); names start with `STR-`. |
-| 2. Tool-call protocol | 5 | [Service tests](../../src/services/__tests__/llmService.test.ts#L1); names start with `TOOL-`. |
-| 3. Context and fork isolation | 6 | [Topic-store tests](../../src/store/__tests__/TopicStore.test.ts#L1), [chat-store tests](../../src/store/__tests__/ChatStore.test.ts#L1), [inspector tests](../../src/components/TopicContextDialog.test.tsx#L1); names start with `CTX-`. |
-| 4. Checklist concurrency | 6 | [Checklist-store tests](../../src/store/__tests__/ChecklistStore.test.ts#L1); names start with `CHKREV-`. |
+| Review                        | Cases | Test locations                                                                                                                                                                                                                             |
+| ----------------------------- | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 1. Streaming and cancellation | 8     | [Service tests](../../src/services/__tests__/llmService.test.ts#L1), [chat-store tests](../../src/store/__tests__/ChatStore.test.ts#L1); names start with `STR-`.                                                                          |
+| 2. Tool-call protocol         | 5     | [Service tests](../../src/services/__tests__/llmService.test.ts#L1); names start with `TOOL-`.                                                                                                                                             |
+| 3. Context and fork isolation | 6     | [Topic-store tests](../../src/store/__tests__/TopicStore.test.ts#L1), [chat-store tests](../../src/store/__tests__/ChatStore.test.ts#L1), [inspector tests](../../src/components/TopicContextDialog.test.tsx#L1); names start with `CTX-`. |
+| 4. Checklist concurrency      | 6     | [Checklist-store tests](../../src/store/__tests__/ChecklistStore.test.ts#L1); names start with `CHKREV-`.                                                                                                                                  |
 
 Full suite result: **1,117 passed, 25 failed; 73 suites passed, 5 failed**. All failures were the new desired-behavior regressions, not fixture exceptions; they remain enabled and failing until fixes are implemented. The checklist manual/AI exclusion case was subsequently refined to accept either safe serialization order and rerun separately, still failing at its behavioral assertion. TypeScript diagnostic comparison against the original five test files found no newly introduced diagnostics; existing diagnostics were not fixed.
 

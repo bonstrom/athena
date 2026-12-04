@@ -39,7 +39,6 @@ type UseProviderStoreMock = jest.Mock<ProviderStoreStateForSelector> & {
 const mockUseProviderStore = useProviderStore as unknown as UseProviderStoreMock;
 const mockUseAuthStore = useAuthStore as unknown as jest.Mock<{ currency: string }>;
 
-
 describe('ModelSelector', () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -102,7 +101,12 @@ describe('ModelSelector', () => {
     const warnSpy = jest.spyOn(console, 'warn').mockImplementation((): void => undefined);
     const errorSpy = jest.spyOn(console, 'error').mockImplementation((): void => undefined);
 
-    render(<ModelSelector selectedModel={invalidSelected} onChange={onChange} />);
+    render(
+      <ModelSelector
+        selectedModel={invalidSelected}
+        onChange={onChange}
+      />,
+    );
 
     await waitFor(() => {
       expect(onChange).toHaveBeenCalledWith(available);
@@ -142,7 +146,12 @@ describe('ModelSelector', () => {
     });
 
     const onChange = jest.fn<undefined, [ChatModel]>();
-    render(<ModelSelector selectedModel={modelA} onChange={onChange} />);
+    render(
+      <ModelSelector
+        selectedModel={modelA}
+        onChange={onChange}
+      />,
+    );
 
     const select = screen.getByRole('combobox');
     fireEvent.mouseDown(select);
@@ -155,7 +164,11 @@ describe('ModelSelector', () => {
 
   it('renders empty state message when no models available', (): void => {
     const onChange = jest.fn<undefined, [ChatModel]>();
-    const selected = createUserChatModel({ id: 'selected-model', label: 'Selected model', apiModelId: 'selected-model' });
+    const selected = createUserChatModel({
+      id: 'selected-model',
+      label: 'Selected model',
+      apiModelId: 'selected-model',
+    });
 
     mockUseProviderStore.mockReturnValue({
       getAvailableModels: (): ChatModel[] => [],
@@ -163,7 +176,12 @@ describe('ModelSelector', () => {
       providers: [],
     });
 
-    render(<ModelSelector selectedModel={selected} onChange={onChange} />);
+    render(
+      <ModelSelector
+        selectedModel={selected}
+        onChange={onChange}
+      />,
+    );
 
     expect(screen.getByText(/no models available/i)).toBeInTheDocument();
   });

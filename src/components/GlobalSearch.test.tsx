@@ -94,7 +94,12 @@ describe('GlobalSearch', () => {
     const navigate = jest.fn();
     const closeDrawer = jest.fn();
     useNavigateMock.mockReturnValue(navigate);
-    useUiStoreMock.mockReturnValue({ isMobile: true, closeDrawer, sidebarFilter: 'topics', setSidebarFilter: jest.fn() });
+    useUiStoreMock.mockReturnValue({
+      isMobile: true,
+      closeDrawer,
+      sidebarFilter: 'topics',
+      setSidebarFilter: jest.fn(),
+    });
 
     const topicItem = {
       id: 't1',
@@ -132,7 +137,12 @@ describe('GlobalSearch', () => {
 
   it('shows empty-state text when no fuzzy matches are found', async () => {
     useNavigateMock.mockReturnValue(jest.fn());
-    useUiStoreMock.mockReturnValue({ isMobile: false, closeDrawer: jest.fn(), sidebarFilter: 'topics', setSidebarFilter: jest.fn() });
+    useUiStoreMock.mockReturnValue({
+      isMobile: false,
+      closeDrawer: jest.fn(),
+      sidebarFilter: 'topics',
+      setSidebarFilter: jest.fn(),
+    });
 
     const topicCollectionChain = {
       filter: jest.fn().mockReturnValue({
@@ -156,7 +166,12 @@ describe('GlobalSearch', () => {
 
   it('searches messages with fuzzy matching and displays parent topic name', async () => {
     useNavigateMock.mockReturnValue(jest.fn());
-    useUiStoreMock.mockReturnValue({ isMobile: false, closeDrawer: jest.fn(), sidebarFilter: 'messages', setSidebarFilter: jest.fn() });
+    useUiStoreMock.mockReturnValue({
+      isMobile: false,
+      closeDrawer: jest.fn(),
+      sidebarFilter: 'messages',
+      setSidebarFilter: jest.fn(),
+    });
 
     const messageItem = {
       id: 'm1',
@@ -205,7 +220,12 @@ describe('GlobalSearch', () => {
     const navigate = jest.fn();
     const closeDrawer = jest.fn();
     useNavigateMock.mockReturnValue(navigate);
-    useUiStoreMock.mockReturnValue({ isMobile: false, closeDrawer, sidebarFilter: 'messages', setSidebarFilter: jest.fn() });
+    useUiStoreMock.mockReturnValue({
+      isMobile: false,
+      closeDrawer,
+      sidebarFilter: 'messages',
+      setSidebarFilter: jest.fn(),
+    });
 
     const messageItem = {
       id: 'm1',
@@ -261,7 +281,12 @@ describe('GlobalSearch', () => {
 
   it('does not search with fewer than 2 characters', () => {
     useNavigateMock.mockReturnValue(jest.fn());
-    useUiStoreMock.mockReturnValue({ isMobile: false, closeDrawer: jest.fn(), sidebarFilter: 'topics', setSidebarFilter: jest.fn() });
+    useUiStoreMock.mockReturnValue({
+      isMobile: false,
+      closeDrawer: jest.fn(),
+      sidebarFilter: 'topics',
+      setSidebarFilter: jest.fn(),
+    });
 
     render(<GlobalSearch />);
 
@@ -280,7 +305,12 @@ describe('GlobalSearch', () => {
       /* ignore */
     });
     useNavigateMock.mockReturnValue(jest.fn());
-    useUiStoreMock.mockReturnValue({ isMobile: false, closeDrawer: jest.fn(), sidebarFilter: 'topics', setSidebarFilter: jest.fn() });
+    useUiStoreMock.mockReturnValue({
+      isMobile: false,
+      closeDrawer: jest.fn(),
+      sidebarFilter: 'topics',
+      setSidebarFilter: jest.fn(),
+    });
 
     const topicCollectionChain = {
       filter: jest.fn().mockReturnValue({
@@ -304,7 +334,12 @@ describe('GlobalSearch', () => {
 
   it('re-opens dropdown on focus when query has 2+ characters', async () => {
     useNavigateMock.mockReturnValue(jest.fn());
-    useUiStoreMock.mockReturnValue({ isMobile: false, closeDrawer: jest.fn(), sidebarFilter: 'topics', setSidebarFilter: jest.fn() });
+    useUiStoreMock.mockReturnValue({
+      isMobile: false,
+      closeDrawer: jest.fn(),
+      sidebarFilter: 'topics',
+      setSidebarFilter: jest.fn(),
+    });
 
     const topicCollectionChain = {
       filter: jest.fn().mockReturnValue({

@@ -53,7 +53,9 @@ async function collectOrphans(): Promise<OrphanData> {
   const orphanedMessageIds = messages.filter((m) => !topicIds.has(m.topicId)).map((m) => m.id);
   const softDeletedMessageIds = messages.filter((m) => m.isDeleted && topicIds.has(m.topicId)).map((m) => m.id);
   const orphanedCycleIdList = Array.from(orphanedCycleIds);
-  const orphanedDayIds = days.filter((d) => !cycleIds.has(d.cycleId) || orphanedCycleIds.has(d.cycleId)).map((d) => d.id);
+  const orphanedDayIds = days
+    .filter((d) => !cycleIds.has(d.cycleId) || orphanedCycleIds.has(d.cycleId))
+    .map((d) => d.id);
 
   return {
     orphanedMessageIds,

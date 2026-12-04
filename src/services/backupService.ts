@@ -233,9 +233,9 @@ export const BackupService = {
       try {
         safetyBackup = await exportDB(athenaDb, { prettyJson: true });
       } catch (exportError) {
-        useNotificationStore.getState().addNotification(
-          'Restore aborted: a safety backup of your current data could not be created.',
-        );
+        useNotificationStore
+          .getState()
+          .addNotification('Restore aborted: a safety backup of your current data could not be created.');
         if (process.env.NODE_ENV === 'development') {
           console.error('Failed to create safety backup before restore', exportError);
         }
@@ -260,14 +260,16 @@ export const BackupService = {
             await replaceDatabaseFromBackup(safetyBackup);
             setRecoveryRequired(false);
             lastSafetyBackup = null;
-            useNotificationStore.getState().addNotification(
-              'Import failed. Your previous data has been restored from a safety backup.',
-            );
+            useNotificationStore
+              .getState()
+              .addNotification('Import failed. Your previous data has been restored from a safety backup.');
           } catch (rollbackError) {
             setRecoveryRequired(true);
-            useNotificationStore.getState().addNotification(
-              'Import failed and safety backup restoration also failed. Some data may have been lost.',
-            );
+            useNotificationStore
+              .getState()
+              .addNotification(
+                'Import failed and safety backup restoration also failed. Some data may have been lost.',
+              );
             if (lastSafetyBackup && typeof URL.createObjectURL === 'function') {
               try {
                 triggerDownload(
@@ -337,7 +339,9 @@ export const BackupService = {
     try {
       const showSaveFilePicker = window.showSaveFilePicker;
       if (!showSaveFilePicker) {
-        throw new Error('Auto-backup requires the File System Access API, which is not supported in this browser. Try using Chrome or Edge.');
+        throw new Error(
+          'Auto-backup requires the File System Access API, which is not supported in this browser. Try using Chrome or Edge.',
+        );
       }
 
       const fileHandle = await showSaveFilePicker({

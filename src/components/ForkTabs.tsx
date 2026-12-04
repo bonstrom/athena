@@ -16,8 +16,21 @@ import {
 import type { TabProps } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
 import EditIcon from '@mui/icons-material/Edit';
-import { DndContext, closestCenter, KeyboardSensor, PointerSensor, TouchSensor, useSensor, useSensors } from '@dnd-kit/core';
-import { SortableContext, sortableKeyboardCoordinates, useSortable, horizontalListSortingStrategy } from '@dnd-kit/sortable';
+import {
+  DndContext,
+  closestCenter,
+  KeyboardSensor,
+  PointerSensor,
+  TouchSensor,
+  useSensor,
+  useSensors,
+} from '@dnd-kit/core';
+import {
+  SortableContext,
+  sortableKeyboardCoordinates,
+  useSortable,
+  horizontalListSortingStrategy,
+} from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { restrictToHorizontalAxis } from '@dnd-kit/modifiers';
 import { useTopicStore } from '../store/TopicStore';
@@ -71,7 +84,8 @@ const keyboardCoordinates = sortableKeyboardCoordinates as unknown;
 const centerCollisionDetection = closestCenter as unknown;
 const horizontalAxisModifier = restrictToHorizontalAxis as unknown;
 const horizontalStrategy = horizontalListSortingStrategy as unknown;
-const transformToString = (CSS as unknown as { Transform: { toString: (transform: unknown) => string | undefined } }).Transform.toString;
+const transformToString = (CSS as unknown as { Transform: { toString: (transform: unknown) => string | undefined } })
+  .Transform.toString;
 
 interface ForkTabsProps {
   topicId: string;
@@ -87,7 +101,15 @@ interface SortableForkTabProps extends Omit<TabProps, 'children' | 'label' | 'on
   canDelete: boolean;
 }
 
-const SortableForkTab: React.FC<SortableForkTabProps> = ({ fork, onRename, onDelete, chatFontSize, canRename, canDelete, ...muiProps }) => {
+const SortableForkTab: React.FC<SortableForkTabProps> = ({
+  fork,
+  onRename,
+  onDelete,
+  chatFontSize,
+  canRename,
+  canDelete,
+  ...muiProps
+}) => {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = typedUseSortable({ id: fork.id });
 
   const style: React.CSSProperties = {
@@ -124,8 +146,7 @@ const SortableForkTab: React.FC<SortableForkTabProps> = ({ fork, onRename, onDel
                 ml: 0.25,
                 opacity: 0.5,
                 '&:hover': { opacity: 1, bgcolor: 'rgba(0,0,0,0.1)' },
-              }}
-            >
+              }}>
               <EditIcon sx={{ fontSize: '0.7rem' }} />
             </IconButton>
           )}
@@ -143,8 +164,7 @@ const SortableForkTab: React.FC<SortableForkTabProps> = ({ fork, onRename, onDel
                 ml: 0.5,
                 opacity: 0.5,
                 '&:hover': { opacity: 1, bgcolor: 'rgba(0,0,0,0.1)' },
-              }}
-            >
+              }}>
               <CloseIcon sx={{ fontSize: '0.75rem' }} />
             </IconButton>
           )}
@@ -251,8 +271,7 @@ const ForkTabs: React.FC<ForkTabsProps> = ({ topicId, collapsed = false }) => {
         zIndex: 10,
         borderTop: 1,
         borderColor: 'divider',
-      }}
-    >
+      }}>
       <Box
         sx={{
           maxWidth: 'md',
@@ -260,16 +279,21 @@ const ForkTabs: React.FC<ForkTabsProps> = ({ topicId, collapsed = false }) => {
           px: { xs: 1, md: 2 },
           bgcolor: (theme) => alpha(theme.palette.background.paper, 0.75),
           backdropFilter: 'blur(8px)',
-        }}
-      >
+        }}>
         <TypedDndContext
           sensors={sensors}
           collisionDetection={centerCollisionDetection}
           onDragEnd={handleDragEnd}
-          modifiers={[horizontalAxisModifier]}
-        >
-          <TypedSortableContext items={forkIds} strategy={horizontalStrategy}>
-            <Tabs value={activeForkId} onChange={handleChange} variant="scrollable" scrollButtons="auto" sx={{ minHeight: { xs: 36, md: 48 } }}>
+          modifiers={[horizontalAxisModifier]}>
+          <TypedSortableContext
+            items={forkIds}
+            strategy={horizontalStrategy}>
+            <Tabs
+              value={activeForkId}
+              onChange={handleChange}
+              variant="scrollable"
+              scrollButtons="auto"
+              sx={{ minHeight: { xs: 36, md: 48 } }}>
               {topic.forks?.map((fork) => (
                 <SortableForkTab
                   key={fork.id}
@@ -287,7 +311,9 @@ const ForkTabs: React.FC<ForkTabsProps> = ({ topicId, collapsed = false }) => {
         </TypedDndContext>
       </Box>
 
-      <Dialog open={Boolean(forkToDelete)} onClose={(): void => setForkToDelete(null)}>
+      <Dialog
+        open={Boolean(forkToDelete)}
+        onClose={(): void => setForkToDelete(null)}>
         <DialogTitle>Delete Conversation Branch</DialogTitle>
         <DialogContent>
           <DialogContentText>
@@ -296,13 +322,18 @@ const ForkTabs: React.FC<ForkTabsProps> = ({ topicId, collapsed = false }) => {
         </DialogContent>
         <DialogActions>
           <Button onClick={(): void => setForkToDelete(null)}>Cancel</Button>
-          <Button onClick={handleConfirmDelete} color="error" variant="contained">
+          <Button
+            onClick={handleConfirmDelete}
+            color="error"
+            variant="contained">
             Delete
           </Button>
         </DialogActions>
       </Dialog>
 
-      <Dialog open={Boolean(forkToRename)} onClose={(): void => setForkToRename(null)}>
+      <Dialog
+        open={Boolean(forkToRename)}
+        onClose={(): void => setForkToRename(null)}>
         <DialogTitle>Rename Branch</DialogTitle>
         <DialogContent>
           <TextField
@@ -318,7 +349,10 @@ const ForkTabs: React.FC<ForkTabsProps> = ({ topicId, collapsed = false }) => {
         </DialogContent>
         <DialogActions>
           <Button onClick={(): void => setForkToRename(null)}>Cancel</Button>
-          <Button onClick={handleConfirmRename} variant="contained" disabled={!renameValue.trim()}>
+          <Button
+            onClick={handleConfirmRename}
+            variant="contained"
+            disabled={!renameValue.trim()}>
             Rename
           </Button>
         </DialogActions>

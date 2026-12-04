@@ -2,7 +2,12 @@ import { calculateCostUSD, ChatModel } from '../components/ModelSelector';
 import { useAuthStore } from '../store/AuthStore';
 import { useProviderStore } from '../store/ProviderStore';
 import { useChatStore } from '../store/ChatStore';
-import { getApiKey as getProviderApiKey, getPayloadOverrides, resolveReasoningEffort, LlmProvider } from '../types/provider';
+import {
+  getApiKey as getProviderApiKey,
+  getPayloadOverrides,
+  resolveReasoningEffort,
+  LlmProvider,
+} from '../types/provider';
 import { estimateTokens } from './estimateTokens';
 
 export type LlmContentPart = { type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string } };
@@ -109,7 +114,8 @@ export const READ_MESSAGES_TOOL: LlmTool = {
   type: 'function',
   function: {
     name: 'read_messages',
-    description: 'Read historical messages by ID, in full or by line range. Use when the needed details are absent from the available summaries or previews.',
+    description:
+      'Read historical messages by ID, in full or by line range. Use when the needed details are absent from the available summaries or previews.',
     parameters: {
       type: 'object',
       properties: {
@@ -166,7 +172,8 @@ export const FETCH_URL_TOOL: LlmTool = {
   type: 'function',
   function: {
     name: 'fetch_url',
-    description: 'Fetch a single web page and return its main content as Markdown. Use when a search snippet is not enough.',
+    description:
+      'Fetch a single web page and return its main content as Markdown. Use when a search snippet is not enough.',
     parameters: {
       type: 'object',
       properties: {
@@ -279,7 +286,9 @@ function filterAlternatingRoles(messages: LlmMessage[]): LlmMessage[] {
 // ── Anthropic-format helpers ──────────────────────────────────────────────────
 
 /** Convert internal OpenAI-style tool definitions to Anthropic's schema. */
-function toAnthropicTools(tools: LlmTool[]): { name: string; description?: string; input_schema: Record<string, unknown> }[] {
+function toAnthropicTools(
+  tools: LlmTool[],
+): { name: string; description?: string; input_schema: Record<string, unknown> }[] {
   return tools.map((t) => ({
     name: t.function.name,
     description: t.function.description,
@@ -440,7 +449,12 @@ type AnthropicContentBlock = AnthropicContentBlockText | AnthropicContentBlockTo
 interface IMessageAdapter {
   buildBody(payload: LlmPayload, stream: boolean): string;
   parseResponse(data: unknown): ParsedResponse;
-  handleStreamChunk(parsed: unknown, state: StreamState, onToken?: (t: string) => void, onReasoning?: (t: string) => void): void;
+  handleStreamChunk(
+    parsed: unknown,
+    state: StreamState,
+    onToken?: (t: string) => void,
+    onReasoning?: (t: string) => void,
+  ): void;
   buildAssistantContextMsg(result: LlmResult, provider: LlmProvider): LlmMessage;
   buildToolResultContextMsg(tc: ToolCall, toolResult: string): LlmMessage;
 }
@@ -501,7 +515,8 @@ const OpenAiAdapter: IMessageAdapter = {
       promptTokens: d.usage.prompt_tokens,
       completionTokens: d.usage.completion_tokens,
       promptTokensDetails:
-        d.usage.prompt_tokens_details ?? (d.usage.prompt_cache_hit_tokens != null ? { cached_tokens: d.usage.prompt_cache_hit_tokens } : undefined),
+        d.usage.prompt_tokens_details ??
+        (d.usage.prompt_cache_hit_tokens != null ? { cached_tokens: d.usage.prompt_cache_hit_tokens } : undefined),
       completionTokensDetails: d.usage.completion_tokens_details,
       toolCalls,
       finishReason,
@@ -555,7 +570,9 @@ const OpenAiAdapter: IMessageAdapter = {
     return {
       role: 'assistant',
       content: result.content || null,
-      reasoning_content: result.reasoning || (provider.requiresReasoningFallback ? 'Thinking process hidden or not provided.' : undefined),  
+      reasoning_content:
+        result.reasoning ||
+        (provider.requiresReasoningFallback ? 'Thinking process hidden or not provided.' : undefined),
       tool_calls: result.toolCalls?.map((tc) => ({ id: tc.id, type: tc.type, function: tc.function })),
     };
   },
@@ -641,7 +658,9 @@ const AnthropicAdapter: IMessageAdapter = {
       promptTokens: d.usage.input_tokens,
       completionTokens: d.usage.output_tokens,
       promptTokensDetails:
-        cacheRead != null || cacheCreation != null ? { cached_tokens: cacheRead, cache_creation_tokens: cacheCreation } : undefined,
+        cacheRead != null || cacheCreation != null
+          ? { cached_tokens: cacheRead, cache_creation_tokens: cacheCreation }
+          : undefined,
       toolCalls,
       finishReason: d.stop_reason,
       responseId: d.id,
@@ -691,8 +710,10 @@ const AnthropicAdapter: IMessageAdapter = {
       state.promptTokens = p.message?.usage.input_tokens ?? 0;
       if (p.message?.id && !state.responseId) state.responseId = p.message.id;
       if (p.message?.model && !state.actualModel) state.actualModel = p.message.model;
-      if (p.message?.usage.cache_creation_input_tokens != null) state.cacheCreationTokens = p.message.usage.cache_creation_input_tokens;
-      if (p.message?.usage.cache_read_input_tokens != null) state.cacheReadTokens = p.message.usage.cache_read_input_tokens;
+      if (p.message?.usage.cache_creation_input_tokens != null)
+        state.cacheCreationTokens = p.message.usage.cache_creation_input_tokens;
+      if (p.message?.usage.cache_read_input_tokens != null)
+        state.cacheReadTokens = p.message.usage.cache_read_input_tokens;
       syncCacheDetails();
     } else if (p.type === 'message_delta') {
       state.completionTokens = p.usage?.output_tokens ?? 0;
@@ -821,7 +842,8 @@ const ResponsesAdapter: IMessageAdapter = {
   parseResponse(data): ParsedResponse {
     if (!responsesRecord(data) || !Array.isArray(data.output)) throw new Error('Responses API: missing output array');
     if (data.status === 'failed' || data.error) {
-      const error = responsesRecord(data.error) && typeof data.error.message === 'string' ? data.error.message : 'Response failed';
+      const error =
+        responsesRecord(data.error) && typeof data.error.message === 'string' ? data.error.message : 'Response failed';
       throw new Error(`Responses API: ${error}`);
     }
     const output: unknown[] = responsesItems(data.output);
@@ -829,7 +851,12 @@ const ResponsesAdapter: IMessageAdapter = {
     const toolCalls: ToolCall[] = [];
     for (const item of items) {
       if (item.type !== 'function_call') continue;
-      if (data.status === 'incomplete' || typeof item.call_id !== 'string' || typeof item.name !== 'string' || typeof item.arguments !== 'string') {
+      if (
+        data.status === 'incomplete' ||
+        typeof item.call_id !== 'string' ||
+        typeof item.name !== 'string' ||
+        typeof item.arguments !== 'string'
+      ) {
         throw new Error('Responses API: incomplete function call');
       }
       toolCalls.push({ id: item.call_id, type: 'function', function: { name: item.name, arguments: item.arguments } });
@@ -939,14 +966,15 @@ export function findOldestRemovableUnit(
   const first = messages[start];
   let end = start;
   if (first.role === 'assistant' && ((first.tool_calls?.length ?? 0) > 0 || isAnthropicToolUseMessage(first))) {
-    while (messages[end + 1]?.role === 'tool' || (messages[end + 1] && isAnthropicToolResultMessage(messages[end + 1]))) {
+    while (
+      messages[end + 1]?.role === 'tool' ||
+      (messages[end + 1] && isAnthropicToolResultMessage(messages[end + 1]))
+    ) {
       end += 1;
     }
   }
 
-  const removable = messages
-    .slice(start, end + 1)
-    .filter((message) => message.role !== 'system').length;
+  const removable = messages.slice(start, end + 1).filter((message) => message.role !== 'system').length;
   if (removable === 0) return null;
   if (removedSoFar + removable > maxRemovable) return null;
 
@@ -983,7 +1011,8 @@ function buildPayload(
   // Also respects the hard model context window (whichever is smaller)
   const userTokenBudget = useAuthStore.getState().maxContextTokens;
   const reservedCompletionTokens = resolvedModel.maxTokensOverride ?? 4096;
-  const effectiveBudget = Math.min(userTokenBudget, Math.floor(resolvedModel.contextWindow * 0.9)) - reservedCompletionTokens;
+  const effectiveBudget =
+    Math.min(userTokenBudget, Math.floor(resolvedModel.contextWindow * 0.9)) - reservedCompletionTokens;
   // Floor at a sane minimum so a single message always fits
   const tokenBudget = Math.max(1, effectiveBudget);
   // Always keep at least 2 non-system messages (current user query + one prior turn)
@@ -996,7 +1025,10 @@ function buildPayload(
     if (promptTokens <= tokenBudget) break;
     const oldestNonSystemIndex = finalMessages.findIndex((m) => m.role !== 'system');
     if (oldestNonSystemIndex === -1) break; // all system messages — nothing safe to drop
-    if (usesResponsesApi(providerConfig, resolvedModel) && !finalMessages.slice(oldestNonSystemIndex + 1).some((message) => message.role === 'user'))
+    if (
+      usesResponsesApi(providerConfig, resolvedModel) &&
+      !finalMessages.slice(oldestNonSystemIndex + 1).some((message) => message.role === 'user')
+    )
       break;
     if (removedNonSystem >= maxRemovable) break;
 
@@ -1013,7 +1045,8 @@ function buildPayload(
   const chatStoreReasoningEffort = useChatStore.getState().reasoningEffort;
   const effectiveReasoningEffort = resolveReasoningEffort(resolvedModel, chatStoreReasoningEffort);
   const chatStoreThinkingMode = useChatStore.getState().thinkingMode;
-  const defaultThinkingMode = resolvedModel.thinkingToggle != null ? resolvedModel.thinkingToggle : chatStoreThinkingMode;
+  const defaultThinkingMode =
+    resolvedModel.thinkingToggle != null ? resolvedModel.thinkingToggle : chatStoreThinkingMode;
   // Forcing a tool call (checklist edits) is incompatible with native-thinking
   // models — DeepSeek rejects `tool_choice: 'required'` while thinking is on, and it
   // defaults to thinking even when no `thinking` field is sent. Disabling thinking
@@ -1067,7 +1100,11 @@ export function filterMessagesForModel(model: ChatModel, messages: LlmMessage[])
   return model.enforceAlternatingRoles ? filterAlternatingRoles(messages) : messages;
 }
 
-export async function generateMinimaxImage(prompt: string, aspectRatio = '1:1', signal?: AbortSignal): Promise<{ base64: string }> {
+export async function generateMinimaxImage(
+  prompt: string,
+  aspectRatio = '1:1',
+  signal?: AbortSignal,
+): Promise<{ base64: string }> {
   const url = 'https://api.minimax.io/v1/image_generation';
   const minimaxProvider = useProviderStore.getState().providers.find((p) => p.id === 'builtin-minimax');
   const key = minimaxProvider ? getProviderApiKey(minimaxProvider) : '';
@@ -1098,7 +1135,11 @@ export async function generateMinimaxImage(prompt: string, aspectRatio = '1:1', 
   return { base64: data.data.image_base64[0] };
 }
 
-export async function generateMinimaxMusic(prompt: string, lyrics = '', signal?: AbortSignal): Promise<{ audioHex: string }> {
+export async function generateMinimaxMusic(
+  prompt: string,
+  lyrics = '',
+  signal?: AbortSignal,
+): Promise<{ audioHex: string }> {
   const url = 'https://api.minimax.io/v1/music_generation';
   const minimaxProvider = useProviderStore.getState().providers.find((p) => p.id === 'builtin-minimax');
   const key = minimaxProvider ? getProviderApiKey(minimaxProvider) : '';
@@ -1149,7 +1190,11 @@ export async function generateMinimaxMusic(prompt: string, lyrics = '', signal?:
   return { audioHex };
 }
 
-export async function generateMinimaxSpeech(text: string, voiceId: string, signal?: AbortSignal): Promise<{ audioHex: string }> {
+export async function generateMinimaxSpeech(
+  text: string,
+  voiceId: string,
+  signal?: AbortSignal,
+): Promise<{ audioHex: string }> {
   const url = 'https://api.minimax.io/v1/t2a_v2';
   const minimaxProvider = useProviderStore.getState().providers.find((p) => p.id === 'builtin-minimax');
   const key = minimaxProvider ? getProviderApiKey(minimaxProvider) : '';
@@ -1554,7 +1599,12 @@ export async function askLlmStream(
   if (usesResponsesApi(providerConfig, resolvedModel) && !state.responsesOutput && !signal?.aborted) {
     throw new Error('Responses API: stream ended before a complete response');
   }
-  if (!usesResponsesApi(providerConfig, resolvedModel) && !state.finishReason && !state.sawCompletionMarker && !signal?.aborted) {
+  if (
+    !usesResponsesApi(providerConfig, resolvedModel) &&
+    !state.finishReason &&
+    !state.sawCompletionMarker &&
+    !signal?.aborted
+  ) {
     throw new Error('Stream ended before the provider signalled completion');
   }
 
@@ -1641,9 +1691,19 @@ export async function orchestrateLlmLoop(
     const toolResultCache = new Map<string, string>();
     // Force tool choice only on the first iteration; subsequent turns fall back to
     // auto so the model can conclude with a plain text summary once it is done.
-    const iterationOptions = loopCount === 1 ? options : options?.toolChoice ? { ...options, toolChoice: undefined } : options;
+    const iterationOptions =
+      loopCount === 1 ? options : options?.toolChoice ? { ...options, toolChoice: undefined } : options;
     const result = resolvedModel.streaming
-      ? await askLlmStream(resolvedModel, temperature, llmContext, onToken, onReasoning, tools, signal, iterationOptions)
+      ? await askLlmStream(
+          resolvedModel,
+          temperature,
+          llmContext,
+          onToken,
+          onReasoning,
+          tools,
+          signal,
+          iterationOptions,
+        )
       : await askLlm(resolvedModel, temperature, llmContext, tools, signal, iterationOptions);
     throwIfRequestAborted(signal);
 
@@ -1705,7 +1765,9 @@ export async function orchestrateLlmLoop(
         let toolResult = '';
 
         if (onToolLog) {
-          onToolLog(`\n\n**Executing Tool**: \`${tc.function.name}\`\n> \`\`\`json\n> ${tc.function.arguments}\n> \`\`\`\n`);
+          onToolLog(
+            `\n\n**Executing Tool**: \`${tc.function.name}\`\n> \`\`\`json\n> ${tc.function.arguments}\n> \`\`\`\n`,
+          );
         }
 
         if (isScratchpad) {
@@ -1755,7 +1817,9 @@ export async function orchestrateLlmLoop(
         // Cap tool result size to prevent tool output from crowding out conversation context
         const TOOL_RESULT_CHAR_LIMIT = 8000;
         if (toolResult.length > TOOL_RESULT_CHAR_LIMIT) {
-          toolResult = toolResult.slice(0, TOOL_RESULT_CHAR_LIMIT) + `\n\n[TRUNCATED: result exceeded ${TOOL_RESULT_CHAR_LIMIT} chars]`;
+          toolResult =
+            toolResult.slice(0, TOOL_RESULT_CHAR_LIMIT) +
+            `\n\n[TRUNCATED: result exceeded ${TOOL_RESULT_CHAR_LIMIT} chars]`;
         }
 
         if (onToolLog) {
@@ -1812,7 +1876,8 @@ export async function orchestrateLlmLoop(
     totalPromptTokens += finalResult.promptTokens;
     totalCompletionTokens += finalResult.completionTokens;
     totalCachedTokens += finalResult.promptTokensDetails?.cached_tokens ?? finalResult.cacheReadTokens ?? 0;
-    totalCacheCreationTokens += finalResult.promptTokensDetails?.cache_creation_tokens ?? finalResult.cacheCreationTokens ?? 0;
+    totalCacheCreationTokens +=
+      finalResult.promptTokensDetails?.cache_creation_tokens ?? finalResult.cacheCreationTokens ?? 0;
     totalSearchCount += finalResult.searchCount;
     finalContent = finalResult.content;
     lastResult = finalResult;

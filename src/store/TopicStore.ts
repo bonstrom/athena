@@ -158,7 +158,14 @@ export const useTopicStore = create<TopicState>((set, get) => ({
     try {
       const newTopic: Topic = {
         id: crypto.randomUUID(),
-        name: mode === 'debate' ? 'New Debate' : mode === 'curator' ? 'New Course' : mode === 'checklist' ? 'New Checklist' : 'New Topic',
+        name:
+          mode === 'debate'
+            ? 'New Debate'
+            : mode === 'curator'
+              ? 'New Course'
+              : mode === 'checklist'
+                ? 'New Checklist'
+                : 'New Topic',
         createdOn: new Date().toISOString(),
         isDeleted: false,
         updatedOn: new Date().toISOString(),
@@ -217,11 +224,7 @@ export const useTopicStore = create<TopicState>((set, get) => ({
     }
   },
 
-  async getTopicContext(
-    topicId: string,
-    excludeAfterId?: string,
-    trackSummaryUsage = false,
-  ): Promise<Message[]> {
+  async getTopicContext(topicId: string, excludeAfterId?: string, trackSummaryUsage = false): Promise<Message[]> {
     const topic = get().topics.find((t) => t.id === topicId);
     if (!topic) return [];
 
@@ -332,7 +335,12 @@ export const useTopicStore = create<TopicState>((set, get) => ({
     if (retrievalEnabled) {
       base = base.map((m, idx) => {
         const isVeryRecent = idx >= base.length - KEEP_FULL_COUNT;
-        if (!isVeryRecent && !m.includeInContext && (m.type === 'user' || m.type === 'assistant') && m.content.length > MESSAGE_PREVIEW_LIMIT) {
+        if (
+          !isVeryRecent &&
+          !m.includeInContext &&
+          (m.type === 'user' || m.type === 'assistant') &&
+          m.content.length > MESSAGE_PREVIEW_LIMIT
+        ) {
           const summaryPart = m.summary ? `[SUMMARY]: ${m.summary}\n\n` : '';
           if (m.summary) {
             if (trackSummaryUsage) retrievedSummaryIds.add(m.id);
@@ -351,7 +359,9 @@ export const useTopicStore = create<TopicState>((set, get) => ({
     // Message Retrieval Tool: Provide a directory of messages not in full context.
     if (retrievalEnabled) {
       const includedIds = new Set(base.map((m) => m.id));
-      const directoryMessages = activeSequence.filter((m) => (m.type === 'user' || m.type === 'assistant') && !includedIds.has(m.id) && !m.isDeleted);
+      const directoryMessages = activeSequence.filter(
+        (m) => (m.type === 'user' || m.type === 'assistant') && !includedIds.has(m.id) && !m.isDeleted,
+      );
 
       if (directoryMessages.length > 0) {
         // Show only the most recent 30 missing messages in the prompt directory to save tokens
@@ -441,23 +451,27 @@ export const useTopicStore = create<TopicState>((set, get) => ({
     try {
       const model = getDefaultTopicNameModel();
       const startedAt = Date.now();
-      const result = await trackOperationFailure({ topicId, operationType: 'topic_name', model }, askLlm(
-        model,
-        1.0,
-        [
-          {
-            role: 'system',
-            content: 'Reply with a short and descriptive title for the message. No explanation. Just the title. Max 5 words.',
-          },
-          {
-            role: 'user',
-            content: `Suggest a short title for this message:\n\n"${userMessage}"`,
-          },
-        ],
-        undefined,
-        undefined,
-        { includeCustomInstructions: false },
-      ));
+      const result = await trackOperationFailure(
+        { topicId, operationType: 'topic_name', model },
+        askLlm(
+          model,
+          1.0,
+          [
+            {
+              role: 'system',
+              content:
+                'Reply with a short and descriptive title for the message. No explanation. Just the title. Max 5 words.',
+            },
+            {
+              role: 'user',
+              content: `Suggest a short title for this message:\n\n"${userMessage}"`,
+            },
+          ],
+          undefined,
+          undefined,
+          { includeCustomInstructions: false },
+        ),
+      );
       const peakMultiplier = getRecordedPeakMultiplier(model);
       void trackOperationUsage({
         topicId,
@@ -487,7 +501,8 @@ export const useTopicStore = create<TopicState>((set, get) => ({
 
       // ── Verification: Topic name ──
       if (!name) console.warn('[verify:topic-name] LLM returned empty topic name for topic:', topicId);
-      else if (name.split(/\s+/).length > 8) console.warn('[verify:topic-name] Name too long (%d words):', name.split(/\s+/).length, name);
+      else if (name.split(/\s+/).length > 8)
+        console.warn('[verify:topic-name] Name too long (%d words):', name.split(/\s+/).length, name);
 
       if (name) {
         await renameTopic(topicId, name);
@@ -556,7 +571,8 @@ export const useTopicStore = create<TopicState>((set, get) => ({
 
       // If this topic has never been forked, bootstrap the implicit "main" fork
       // so the ForkTabs component (which requires length > 1) will render.
-      const baseForks = existingForks.length === 0 ? [{ id: 'main', name: 'Main', createdOn: originalTopic.createdOn }] : existingForks;
+      const baseForks =
+        existingForks.length === 0 ? [{ id: 'main', name: 'Main', createdOn: originalTopic.createdOn }] : existingForks;
 
       let nextForkNumber = 1;
       for (const fork of baseForks) {

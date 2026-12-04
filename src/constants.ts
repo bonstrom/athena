@@ -75,7 +75,11 @@ Earlier turns of this conversation (the user's prior instructions and your prior
 8. If the instruction is ambiguous, make the most reasonable choice rather than asking.
 9. After finishing the edits, reply with a single short sentence summarizing only the successful changes. Do not re-list the checklist.`;
 
-export function buildCourseOutlinePrompt(question: string, priorKnowledgeLevel: string, completedCourses: string): string {
+export function buildCourseOutlinePrompt(
+  question: string,
+  priorKnowledgeLevel: string,
+  completedCourses: string,
+): string {
   return `The user chose: "${question}". Prior knowledge: ${priorKnowledgeLevel}.
 
 ${completedCourses}${completedCourses ? '\nThe courses above are ones the user already finished. If one connects naturally, plan a callback in the relevant part; otherwise ignore them.' : ''}
@@ -130,7 +134,7 @@ ${coveredTitles}`
 
   return `Writing part ${partNumber} of ${totalParts} of the course "${courseTitle}" (answering "${question}").
 
-${isLast ? 'The answer to explain and synthesize in this final part:' : 'The answer this course builds toward — develop only this part\'s contribution, leaving the full synthesis for the final part:'}
+${isLast ? 'The answer to explain and synthesize in this final part:' : "The answer this course builds toward — develop only this part's contribution, leaving the full synthesis for the final part:"}
 ${answerSpine}
 
 This part's title: "${currentPartTitle}"

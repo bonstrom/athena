@@ -20,7 +20,8 @@ jest.mock('../../services/analyticsService', () => ({
   computeLocalStats: (): Promise<AnalyticsStats> => mockComputeLocalStats(),
   exportAnalytics: (): Promise<void> => Promise.resolve(),
   ANALYTICS_EXPORT_PRIVACY_NOTE: 'Aggregate usage statistics only. No conversations.',
-  importAnalytics: (): Promise<{ success: boolean; message: string }> => Promise.resolve({ success: true, message: 'Imported' }),
+  importAnalytics: (): Promise<{ success: boolean; message: string }> =>
+    Promise.resolve({ success: true, message: 'Imported' }),
   getImportedSources: (): Record<string, AnalyticsExport> => mockGetImportedSources(),
   removeImportedSource: (): void => {
     /* mock */
@@ -34,13 +35,45 @@ jest.mock('../../services/analyticsService', () => ({
   },
   computeTrends: (): Promise<unknown[]> =>
     Promise.resolve([
-      { date: '2026-01-01', messageCount: 10, cost: 0.5, tokens: 1500, failPercent: 10, p50Latency: 500, p95Latency: 900 },
-      { date: '2026-01-02', messageCount: 15, cost: 0.75, tokens: 2000, failPercent: 6, p50Latency: 450, p95Latency: 850 },
+      {
+        date: '2026-01-01',
+        messageCount: 10,
+        cost: 0.5,
+        tokens: 1500,
+        failPercent: 10,
+        p50Latency: 500,
+        p95Latency: 900,
+      },
+      {
+        date: '2026-01-02',
+        messageCount: 15,
+        cost: 0.75,
+        tokens: 2000,
+        failPercent: 6,
+        p50Latency: 450,
+        p95Latency: 850,
+      },
     ]),
   computeTrendsRange: (): Promise<unknown[]> =>
     Promise.resolve([
-      { date: '2026-01-01', messageCount: 10, cost: 0.5, tokens: 1500, failPercent: 10, p50Latency: 500, p95Latency: 900 },
-      { date: '2026-01-02', messageCount: 15, cost: 0.75, tokens: 2000, failPercent: 6, p50Latency: 450, p95Latency: 850 },
+      {
+        date: '2026-01-01',
+        messageCount: 10,
+        cost: 0.5,
+        tokens: 1500,
+        failPercent: 10,
+        p50Latency: 500,
+        p95Latency: 900,
+      },
+      {
+        date: '2026-01-02',
+        messageCount: 15,
+        cost: 0.75,
+        tokens: 2000,
+        failPercent: 6,
+        p50Latency: 450,
+        p95Latency: 850,
+      },
     ]),
   computeLatencyPercentiles: (): Promise<object> => Promise.resolve({ p50: 500, p95: 900 }),
   hasAnalyticsSnapshots: (): Promise<boolean> => mockHasAnalyticsSnapshots(),
@@ -188,7 +221,9 @@ describe('Analytics', () => {
     mockGetImportedSources.mockReturnValue({});
     mockHasAnalyticsSnapshots.mockResolvedValue(true);
     mockComputeProviderBreakdown.mockResolvedValue([{ provider: 'OpenAI', messages: 21, cost: 1.5, tokens: 15000 }]);
-    mockResolveProviderName.mockImplementation((model?: string): string | null => (model === 'gpt-4' ? 'OpenAI' : null));
+    mockResolveProviderName.mockImplementation((model?: string): string | null =>
+      model === 'gpt-4' ? 'OpenAI' : null,
+    );
   });
 
   it('renders basic local data section', async () => {
@@ -247,7 +282,10 @@ describe('Analytics', () => {
 
   it('labels fork entries and summary read ordering explicitly', async () => {
     mockGetImportedSources.mockReturnValue({
-      'device-2': createSource(createStats({ totalMessages: 5, totalCost: 0.5 }), { deviceId: 'device-2', userId: 'Phone' }),
+      'device-2': createSource(createStats({ totalMessages: 5, totalCost: 0.5 }), {
+        deviceId: 'device-2',
+        userId: 'Phone',
+      }),
     });
 
     renderWithTheme(<Analytics />);
@@ -454,9 +492,7 @@ describe('buildAnalyticsReport', () => {
     expect(report).toContain('Stored summary cost (latest generation per message)');
     expect(report).toContain('| Stored summary tokens (latest generation per message) | 1.2K |');
     expect(report).toContain('| Recorded subtotal incl. stored summary cost | $1.75 |');
-    expect(report).toContain(
-      'Recorded cost covers chat messages plus tracked background operations',
-    );
+    expect(report).toContain('Recorded cost covers chat messages plus tracked background operations');
     expect(report).toContain('Media calls do not report token or cost usage');
     expect(report).toContain('costUnit "USD"');
   });
@@ -516,9 +552,7 @@ describe('buildAnalyticsReport', () => {
     });
 
     expect(report).toContain('| Source | Messages | Cost | Cost unit | Format | Exported | App |');
-    expect(report).toContain(
-      `| Phone | 10 | $5.00 | not stated | athena-analytics-v1 | ${exported} | 2.1.0 |`,
-    );
+    expect(report).toContain(`| Phone | 10 | $5.00 | not stated | athena-analytics-v1 | ${exported} | 2.1.0 |`);
     expect(report).toContain('do not state a cost unit (Phone); their costs are assumed to be USD');
   });
 
@@ -551,7 +585,9 @@ describe('buildAnalyticsReport', () => {
     const report = build();
 
     // OpenAI-style: 2,000 cached / 10,000 prompt tokens.
-    expect(report).toContain('| Cache read share, OpenAI-style records (this device; cached / prompt tokens) | 20.0% |');
+    expect(report).toContain(
+      '| Cache read share, OpenAI-style records (this device; cached / prompt tokens) | 20.0% |',
+    );
     // Anthropic-style: 100 cached / (500 input + 100 cached + 50 created).
     expect(report).toContain(
       '| Cache read share, Anthropic-style records (this device; cached / (input + cache read + cache creation)) | 15.4% |',

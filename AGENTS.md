@@ -25,13 +25,13 @@ No env vars required — API keys are configured through the Settings UI and sto
 | `npm run check`         | Typecheck (incl. tests) → lint → Jest. Run before finishing     |
 | `npm run typecheck`     | `tsc` over all of `src/`, including test files                  |
 | `npm test`              | Jest suite once (add `-- --watch` for watch mode)               |
-| `npm run test:coverage` | Full coverage (v8)                                             |
+| `npm run test:coverage` | Full coverage (v8)                                              |
 | `npm run build`         | Production build                                                |
 | `npm run lint`          | ESLint all `.js/.jsx/.ts/.tsx`                                  |
 | `npm run lint:fix`      | ESLint auto-fix                                                 |
 | `npm run pretty`        | Prettier all `.ts/.tsx`                                         |
 | `npm run deploy`        | GH Pages deploy (runs `predeploy` first)                        |
-| `npm run predeploy`     | Runs Jest in CI mode, then builds                              |
+| `npm run predeploy`     | Runs Jest in CI mode, then builds                               |
 | `npm run prebuild`      | Writes build timestamp to `public/build-version.txt`            |
 
 > **Running a single test file:** `npm test -- --testPathPatterns="ComponentName"` (matches file path by regex).
@@ -63,17 +63,17 @@ Config: `eslint.config.mjs` (ESLint 10 flat config, `typescript-eslint` 8 `stric
 
 ### Stores (`src/store/`)
 
-| Store                  | Lines | Key Responsibilities                                                                        |
-| ---------------------- | ----- | ------------------------------------------------------------------------------------------- |
-| `ChatStore.ts`         | 1555  | Messages, streaming, forks, summaries, tool loops, model selection, context management      |
-| `TopicStore.ts`        | 793   | Topic CRUD, prompt selection, scratchpad, context window settings                           |
-| `ChecklistStore.ts`    | —     | Checklist groups/items CRUD, reorder, LLM generation & tool-based editing                   |
-| `DebateStore.ts`       | 629   | Dual-model debate orchestration (answer → review → consensus)                               |
-| `ProviderStore.ts`     | 385   | LLM provider/model CRUD, seeding, data migrations                                           |
-| `AuthStore.ts`         | 368   | Auth state, preferences (TTS, backup interval, theme, preset, date format)                  |
-| `UiStore.ts`           | 55    | Drawer open/close, mobile state                                                             |
-| `BackupStore.ts`       | 29    | Backup import/export progress state                                                         |
-| `NotificationStore.ts` | 28    | Global in-app notification queue                                                            |
+| Store                  | Lines | Key Responsibilities                                                                   |
+| ---------------------- | ----- | -------------------------------------------------------------------------------------- |
+| `ChatStore.ts`         | 1555  | Messages, streaming, forks, summaries, tool loops, model selection, context management |
+| `TopicStore.ts`        | 793   | Topic CRUD, prompt selection, scratchpad, context window settings                      |
+| `ChecklistStore.ts`    | —     | Checklist groups/items CRUD, reorder, LLM generation & tool-based editing              |
+| `DebateStore.ts`       | 629   | Dual-model debate orchestration (answer → review → consensus)                          |
+| `ProviderStore.ts`     | 385   | LLM provider/model CRUD, seeding, data migrations                                      |
+| `AuthStore.ts`         | 368   | Auth state, preferences (TTS, backup interval, theme, preset, date format)             |
+| `UiStore.ts`           | 55    | Drawer open/close, mobile state                                                        |
+| `BackupStore.ts`       | 29    | Backup import/export progress state                                                    |
+| `NotificationStore.ts` | 28    | Global in-app notification queue                                                       |
 
 ### Database Schema & Migrations
 
@@ -124,23 +124,23 @@ All migrations wrap logic in try/catch with `[migration-error]` `console.error` 
 
 ### Key Dependencies & Their Purposes
 
-| Package                                                          | Purpose                                                        |
-| ---------------------------------------------------------------- | -------------------------------------------------------------- |
-| `@mui/material` + `@mui/icons-material` + `@mui/x-charts`        | UI components, icons, analytics charts (LineChart, PieChart)   |
-| `@dnd-kit/*` (core, sortable, modifiers, utilities)              | Drag-and-drop fork tab reordering                              |
-| `zustand` 5                                                      | State management                                               |
-| `dexie` 4 + `dexie-react-hooks` + `dexie-export-import`          | IndexedDB ORM, React hooks, JSON export/import                 |
-| `react-markdown` + `remark-gfm` + `remark-math` + `rehype-katex` | Markdown rendering with GFM tables + LaTeX math                |
-| `react-syntax-highlighter`                                       | Code block syntax highlighting                                 |
-| `katex`                                                          | Math typesetting (used by remark-math/rehype-katex)            |
-| `mermaid`                                                        | Diagram rendering (flowcharts, sequence, etc.)                 |
-| `dompurify`                                                      | XSS sanitization of HTML/MathML/SVG from LLM output            |
-| `fuse.js`                                                        | Fuzzy search for `<GlobalSearch>` component                    |
-| `gpt-tokenizer`                                                  | Token counting for context window estimation                   |
-| `axios`                                                          | HTTP client for LLM API calls                                  |
-| `@react-oauth/google` + `jwt-decode`                             | Google OAuth sign-in                                           |
-| `react-scroll-to-bottom`                                         | Auto-scroll chat to latest message                             |
-| `react-router-dom` 7                                             | Client-side routing (HashRouter)                               |
+| Package                                                          | Purpose                                                      |
+| ---------------------------------------------------------------- | ------------------------------------------------------------ |
+| `@mui/material` + `@mui/icons-material` + `@mui/x-charts`        | UI components, icons, analytics charts (LineChart, PieChart) |
+| `@dnd-kit/*` (core, sortable, modifiers, utilities)              | Drag-and-drop fork tab reordering                            |
+| `zustand` 5                                                      | State management                                             |
+| `dexie` 4 + `dexie-react-hooks` + `dexie-export-import`          | IndexedDB ORM, React hooks, JSON export/import               |
+| `react-markdown` + `remark-gfm` + `remark-math` + `rehype-katex` | Markdown rendering with GFM tables + LaTeX math              |
+| `react-syntax-highlighter`                                       | Code block syntax highlighting                               |
+| `katex`                                                          | Math typesetting (used by remark-math/rehype-katex)          |
+| `mermaid`                                                        | Diagram rendering (flowcharts, sequence, etc.)               |
+| `dompurify`                                                      | XSS sanitization of HTML/MathML/SVG from LLM output          |
+| `fuse.js`                                                        | Fuzzy search for `<GlobalSearch>` component                  |
+| `gpt-tokenizer`                                                  | Token counting for context window estimation                 |
+| `axios`                                                          | HTTP client for LLM API calls                                |
+| `@react-oauth/google` + `jwt-decode`                             | Google OAuth sign-in                                         |
+| `react-scroll-to-bottom`                                         | Auto-scroll chat to latest message                           |
+| `react-router-dom` 7                                             | Client-side routing (HashRouter)                             |
 
 ### Routing & Page Flow
 
@@ -185,13 +185,13 @@ Key LLM features:
 
 Tools are defined in `ChatStore.ts` and passed to the LLM API:
 
-| Tool                | Purpose                                                                               |
-| ------------------- | ------------------------------------------------------------------------------------- |
-| `read_messages`     | Read full content of specific historical messages                                     |
-| `list_messages`     | Search/filter past messages (by content, date, model)                                 |
-| `update_scratchpad` | Read/write to the topic's private scratchpad for long-term memory                     |
-| `web_search`        | Search the live web via the DeepSeek Search API (client-side tool)                    |
-| `fetch_url`         | Fetch a web page as Markdown via the DeepSeek Fetch API (client-side tool)             |
+| Tool                | Purpose                                                                    |
+| ------------------- | -------------------------------------------------------------------------- |
+| `read_messages`     | Read full content of specific historical messages                          |
+| `list_messages`     | Search/filter past messages (by content, date, model)                      |
+| `update_scratchpad` | Read/write to the topic's private scratchpad for long-term memory          |
+| `web_search`        | Search the live web via the DeepSeek Search API (client-side tool)         |
+| `fetch_url`         | Fetch a web page as Markdown via the DeepSeek Fetch API (client-side tool) |
 
 ### Content Rendering (`src/components/MarkdownWithCode.tsx`)
 

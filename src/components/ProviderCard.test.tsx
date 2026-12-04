@@ -35,7 +35,12 @@ describe('ProviderCard', () => {
 
   it('shows predefined models without provider or model editors', () => {
     state.models.push(createUserChatModel({ id: 'custom-model', providerId: provider.id, label: 'Custom model' }));
-    render(<ProviderCard provider={provider} balanceLabel="$12.34" />);
+    render(
+      <ProviderCard
+        provider={provider}
+        balanceLabel="$12.34"
+      />,
+    );
 
     expect(screen.getByRole('heading', { name: provider.name })).toBeInTheDocument();
     expect(screen.getByText('No key')).toBeInTheDocument();

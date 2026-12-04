@@ -26,7 +26,13 @@ import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 
 import { useChatStore, ContextEntry } from '../store/ChatStore';
 import { estimateTokens } from '../services/estimateTokens';
-import { SCRATCHPAD_TOOL, READ_MESSAGES_TOOL, LIST_MESSAGES_TOOL, WEB_SEARCH_TOOL, FETCH_URL_TOOL } from '../services/llmService';
+import {
+  SCRATCHPAD_TOOL,
+  READ_MESSAGES_TOOL,
+  LIST_MESSAGES_TOOL,
+  WEB_SEARCH_TOOL,
+  FETCH_URL_TOOL,
+} from '../services/llmService';
 import { hasWebSearchApiKey } from '../services/webSearchService';
 import { useNotificationStore } from '../store/NotificationStore';
 import { useAuthStore } from '../store/AuthStore';
@@ -169,7 +175,10 @@ const TopicContextDialog: React.FC<TopicContextDialogProps> = ({ open, topicId, 
     });
   };
 
-  const getRoleColor = (role: string, messageType?: string): 'default' | 'primary' | 'secondary' | 'error' | 'info' | 'success' | 'warning' => {
+  const getRoleColor = (
+    role: string,
+    messageType?: string,
+  ): 'default' | 'primary' | 'secondary' | 'error' | 'info' | 'success' | 'warning' => {
     if (messageType === 'aiNote') return 'warning';
     if (role === 'system') return 'secondary';
     if (role === 'user') return 'primary';
@@ -195,20 +204,24 @@ const TopicContextDialog: React.FC<TopicContextDialogProps> = ({ open, topicId, 
       fullWidth
       PaperProps={{
         sx: { borderRadius: 3, bgcolor: 'background.paper', backgroundImage: 'none' },
-      }}
-    >
+      }}>
       <DialogTitle sx={{ pb: 1, fontWeight: 'bold' }}>
-        <Box display="flex" justifyContent="space-between" alignItems="center">
+        <Box
+          display="flex"
+          justifyContent="space-between"
+          alignItems="center">
           <span>Context Inspector</span>
           {!loading && (
-            <Stack direction="row" spacing={1} alignItems="center">
+            <Stack
+              direction="row"
+              spacing={1}
+              alignItems="center">
               <Tooltip
                 title={
                   budgetedTokenCount < totalTokenCount
                     ? `Total potential: ${totalTokenCount.toLocaleString()} tokens. Budgeted for next request: ${budgetedTokenCount.toLocaleString()} tokens.`
                     : ''
-                }
-              >
+                }>
                 <Chip
                   label={
                     budgetedTokenCount < totalTokenCount
@@ -217,31 +230,74 @@ const TopicContextDialog: React.FC<TopicContextDialogProps> = ({ open, topicId, 
                   }
                   size="small"
                   variant="outlined"
-                  color={totalTokenCount > effectiveBudget ? 'error' : totalTokenCount > effectiveBudget * 0.8 ? 'warning' : 'info'}
+                  color={
+                    totalTokenCount > effectiveBudget
+                      ? 'error'
+                      : totalTokenCount > effectiveBudget * 0.8
+                        ? 'warning'
+                        : 'info'
+                  }
                 />
               </Tooltip>
-              <Chip label={`${entries.length} messages`} size="small" variant="outlined" />
+              <Chip
+                label={`${entries.length} messages`}
+                size="small"
+                variant="outlined"
+              />
             </Stack>
           )}
         </Box>
       </DialogTitle>
 
       {!loading && entries.length > 0 && (
-        <Box px={3} pb={1}>
-          <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
-            <Chip label={`${counts.system} system`} size="small" color="secondary" variant="outlined" sx={{ fontSize: '0.7rem' }} />
-            <Chip label={`${counts.conversation} conversation`} size="small" color="primary" variant="outlined" sx={{ fontSize: '0.7rem' }} />
+        <Box
+          px={3}
+          pb={1}>
+          <Stack
+            direction="row"
+            spacing={1}
+            flexWrap="wrap"
+            useFlexGap>
+            <Chip
+              label={`${counts.system} system`}
+              size="small"
+              color="secondary"
+              variant="outlined"
+              sx={{ fontSize: '0.7rem' }}
+            />
+            <Chip
+              label={`${counts.conversation} conversation`}
+              size="small"
+              color="primary"
+              variant="outlined"
+              sx={{ fontSize: '0.7rem' }}
+            />
             {counts.pinned > 0 && (
-              <Chip label={`${counts.pinned} pinned`} size="small" color="secondary" variant="outlined" sx={{ fontSize: '0.7rem' }} />
+              <Chip
+                label={`${counts.pinned} pinned`}
+                size="small"
+                color="secondary"
+                variant="outlined"
+                sx={{ fontSize: '0.7rem' }}
+              />
             )}
             {counts.aiNotes > 0 && (
-              <Chip label={`${counts.aiNotes} AI notes`} size="small" color="warning" variant="outlined" sx={{ fontSize: '0.7rem' }} />
+              <Chip
+                label={`${counts.aiNotes} AI notes`}
+                size="small"
+                color="warning"
+                variant="outlined"
+                sx={{ fontSize: '0.7rem' }}
+              />
             )}
           </Stack>
         </Box>
       )}
 
-      <Box px={3} pb={2} pt={1}>
+      <Box
+        px={3}
+        pb={2}
+        pt={1}>
         <TextField
           size="small"
           fullWidth
@@ -262,11 +318,20 @@ const TopicContextDialog: React.FC<TopicContextDialogProps> = ({ open, topicId, 
 
       <DialogContent sx={{ minHeight: 400, px: { xs: 2, sm: 3 } }}>
         {loading ? (
-          <Box display="flex" justifyContent="center" alignItems="center" height={300}>
+          <Box
+            display="flex"
+            justifyContent="center"
+            alignItems="center"
+            height={300}>
             <CircularProgress />
           </Box>
         ) : filteredEntries.length === 0 ? (
-          <Box display="flex" justifyContent="center" alignItems="center" height={200} color="text.secondary">
+          <Box
+            display="flex"
+            justifyContent="center"
+            alignItems="center"
+            height={200}
+            color="text.secondary">
             <Typography>No entries match your search.</Typography>
           </Box>
         ) : (
@@ -282,7 +347,10 @@ const TopicContextDialog: React.FC<TopicContextDialogProps> = ({ open, topicId, 
               const willBeDropped = droppedIds.has(dropKey);
 
               return (
-                <ListItem key={dropKey} disableGutters sx={{ mb: 1.5, opacity: willBeDropped ? 0.45 : 1 }}>
+                <ListItem
+                  key={dropKey}
+                  disableGutters
+                  sx={{ mb: 1.5, opacity: willBeDropped ? 0.45 : 1 }}>
                   <Paper
                     elevation={0}
                     sx={{
@@ -292,30 +360,51 @@ const TopicContextDialog: React.FC<TopicContextDialogProps> = ({ open, topicId, 
                       border: (theme): string =>
                         `1px solid ${isPreview ? theme.palette.info.main : isPinned ? theme.palette.primary.main : theme.palette.divider}`,
                       bgcolor: (theme): string => {
-                        if (isPreview) return theme.palette.mode === 'dark' ? 'rgba(33,150,243,0.06)' : 'rgba(33,150,243,0.04)';
-                        if (entry.message.role === 'system') return theme.palette.mode === 'dark' ? 'rgba(156,39,176,0.07)' : 'rgba(156,39,176,0.04)';
-                        if (entry.messageType === 'aiNote') return theme.palette.mode === 'dark' ? 'rgba(255,167,38,0.07)' : 'rgba(255,167,38,0.05)';
-                        if (entry.message.role === 'assistant') return theme.palette.mode === 'dark' ? 'rgba(255,255,255,0.02)' : 'rgba(0,0,0,0.01)';
+                        if (isPreview)
+                          return theme.palette.mode === 'dark' ? 'rgba(33,150,243,0.06)' : 'rgba(33,150,243,0.04)';
+                        if (entry.message.role === 'system')
+                          return theme.palette.mode === 'dark' ? 'rgba(156,39,176,0.07)' : 'rgba(156,39,176,0.04)';
+                        if (entry.messageType === 'aiNote')
+                          return theme.palette.mode === 'dark' ? 'rgba(255,167,38,0.07)' : 'rgba(255,167,38,0.05)';
+                        if (entry.message.role === 'assistant')
+                          return theme.palette.mode === 'dark' ? 'rgba(255,255,255,0.02)' : 'rgba(0,0,0,0.01)';
                         return 'transparent';
                       },
                       ...(isPinned && {
                         boxShadow: (theme): string => `0 0 0 1px ${theme.palette.primary.main}`,
                       }),
-                    }}
-                  >
-                    <Box display="flex" justifyContent="space-between" alignItems="flex-start" mb={1}>
-                      <Stack direction="row" spacing={0.75} alignItems="center" flexWrap="wrap" useFlexGap>
+                    }}>
+                    <Box
+                      display="flex"
+                      justifyContent="space-between"
+                      alignItems="flex-start"
+                      mb={1}>
+                      <Stack
+                        direction="row"
+                        spacing={0.75}
+                        alignItems="center"
+                        flexWrap="wrap"
+                        useFlexGap>
                         <Chip
                           label={formatRole(entry.message.role, entry.messageType)}
                           size="small"
                           color={getRoleColor(entry.message.role, entry.messageType)}
                           sx={{ height: 20, fontSize: '0.7rem', fontWeight: 'bold' }}
                         />
-                        <Typography variant="caption" color="text.secondary" sx={{ fontStyle: 'italic' }}>
+                        <Typography
+                          variant="caption"
+                          color="text.secondary"
+                          sx={{ fontStyle: 'italic' }}>
                           {entry.sourceLabel}
                         </Typography>
                         {willBeDropped && (
-                          <Chip label="will be dropped" size="small" color="error" variant="outlined" sx={{ height: 16, fontSize: '0.65rem' }} />
+                          <Chip
+                            label="will be dropped"
+                            size="small"
+                            color="error"
+                            variant="outlined"
+                            sx={{ height: 16, fontSize: '0.65rem' }}
+                          />
                         )}
                       </Stack>
 
@@ -345,8 +434,7 @@ const TopicContextDialog: React.FC<TopicContextDialogProps> = ({ open, topicId, 
                         overflowWrap: 'break-word',
                         wordBreak: 'normal',
                         lineHeight: 1.5,
-                      }}
-                    >
+                      }}>
                       {getContentPreview(entry, isExpanded)}
                     </Typography>
 
@@ -354,8 +442,7 @@ const TopicContextDialog: React.FC<TopicContextDialogProps> = ({ open, topicId, 
                       <Button
                         size="small"
                         onClick={(): void => toggleExpanded(globalIndex)}
-                        sx={{ mt: 0.5, p: 0, textTransform: 'none', fontSize: '0.75rem' }}
-                      >
+                        sx={{ mt: 0.5, p: 0, textTransform: 'none', fontSize: '0.75rem' }}>
                         {isExpanded ? 'Show less' : `Show all (${rawContent.length.toLocaleString()} chars)`}
                       </Button>
                     )}
@@ -376,13 +463,15 @@ const TopicContextDialog: React.FC<TopicContextDialogProps> = ({ open, topicId, 
               variant="outlined"
               color="inherit"
               size="small"
-              disabled={loading || entries.length === 0}
-            >
+              disabled={loading || entries.length === 0}>
               Copy as JSON
             </Button>
           </span>
         </Tooltip>
-        <Button onClick={onClose} variant="outlined" color="inherit">
+        <Button
+          onClick={onClose}
+          variant="outlined"
+          color="inherit">
           Done
         </Button>
       </DialogActions>

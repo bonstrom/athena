@@ -26,11 +26,16 @@ export function estimateTokens(
       .join(' ');
   };
 
-  const promptKey = messages.map((m) => `${m.role}:${contentToString(m.content)}:${m.reasoning_content ?? ''}`).join('|');
+  const promptKey = messages
+    .map((m) => `${m.role}:${contentToString(m.content)}:${m.reasoning_content ?? ''}`)
+    .join('|');
   let promptTokens = promptCache.get(promptKey);
   if (promptTokens === undefined) {
     const prompt = messages
-      .map((m) => `${m.role}: ${contentToString(m.content)}${m.reasoning_content ? `\nreasoning: ${m.reasoning_content}` : ''}`)
+      .map(
+        (m) =>
+          `${m.role}: ${contentToString(m.content)}${m.reasoning_content ? `\nreasoning: ${m.reasoning_content}` : ''}`,
+      )
       .join('\n');
     promptTokens = encode(prompt).length;
 

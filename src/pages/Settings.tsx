@@ -231,7 +231,7 @@ const Settings: React.FC = () => {
   function handleSave(): void {
     setUserName(userNameInput.trim());
     setCustomInstructions(customInstructionsInput.trim());
-     
+
     setScratchpadRules(scratchpadRulesInput.trim() || DEFAULT_SCRATCHPAD_RULES);
     setSaved(true);
     setTimeout(() => setSaved(false), 2000);
@@ -547,7 +547,9 @@ const Settings: React.FC = () => {
                     role="dialog"
                     aria-label="Font preview"
                     sx={{ p: 2, width: 320, maxWidth: 'calc(100vw - 32px)', boxSizing: 'border-box' }}>
-                    <Typography variant="subtitle2" sx={{ mb: 1 }}>
+                    <Typography
+                      variant="subtitle2"
+                      sx={{ mb: 1 }}>
                       {fontOptions.find((font) => font.id === fontId)?.label} · {chatFontSize}px
                     </Typography>
                     <Typography sx={{ fontFamily: getFontFamily(fontId), fontSize: chatFontSize }}>
@@ -555,7 +557,9 @@ const Settings: React.FC = () => {
                     </Typography>
                   </Box>
                 </Popover>
-                <Typography variant="caption" color="text.secondary">
+                <Typography
+                  variant="caption"
+                  color="text.secondary">
                   Applies to the interface and conversations. Code blocks keep their monospace font.
                 </Typography>
                 <FormControl
@@ -567,9 +571,7 @@ const Settings: React.FC = () => {
                     value={chatFontSize}
                     label="Chat Font Size"
                     onChange={(e): void => setChatFontSize(e.target.value as number)}
-                    inputProps={
-                      { 'data-testid': 'chat-font-size-select' }
-                    }>
+                    inputProps={{ 'data-testid': 'chat-font-size-select' }}>
                     <MenuItem value={12}>Small (12px)</MenuItem>
                     <MenuItem value={14}>Compact (14px)</MenuItem>
                     <MenuItem value={16}>Standard (16px)</MenuItem>
@@ -644,9 +646,7 @@ const Settings: React.FC = () => {
                       value={chatWidth}
                       label="Max Chat Width"
                       onChange={(e): void => setChatWidth(e.target.value as 'sm' | 'md' | 'lg' | 'xl' | 'full')}
-                      inputProps={
-                        { 'data-testid': 'chat-width-select' }
-                      }>
+                      inputProps={{ 'data-testid': 'chat-width-select' }}>
                       <MenuItem value="full">Full Width</MenuItem>
                       <MenuItem value="xl">Extra Wide (1600px)</MenuItem>
                       <MenuItem value="lg">Wide (1200px)</MenuItem>
@@ -673,9 +673,7 @@ const Settings: React.FC = () => {
                       value={topicPreloadCount}
                       label="Topic Preload Count"
                       onChange={(e): void => setTopicPreloadCount(e.target.value as number)}
-                      inputProps={
-                        { 'data-testid': 'topic-preload-select' }
-                      }>
+                      inputProps={{ 'data-testid': 'topic-preload-select' }}>
                       <MenuItem value={0}>Disabled</MenuItem>
                       <MenuItem value={3}>3 topics</MenuItem>
                       <MenuItem value={5}>5 topics</MenuItem>
@@ -692,9 +690,7 @@ const Settings: React.FC = () => {
                       value={messageTruncateChars}
                       label="Message Preview Length"
                       onChange={(e): void => setMessageTruncateChars(e.target.value as number)}
-                      inputProps={
-                        { 'data-testid': 'message-preview-select' }
-                      }>
+                      inputProps={{ 'data-testid': 'message-preview-select' }}>
                       <MenuItem value={0}>Always show full messages</MenuItem>
                       <MenuItem value={100}>Tiny (100 characters)</MenuItem>
                       <MenuItem value={500}>Default (500 characters)</MenuItem>
@@ -712,9 +708,7 @@ const Settings: React.FC = () => {
                       value={showCameraButton}
                       label="Camera Button"
                       onChange={(e): void => setShowCameraButton(e.target.value as 'auto' | 'always' | 'never')}
-                      inputProps={
-                        { 'data-testid': 'camera-button-select' }
-                      }>
+                      inputProps={{ 'data-testid': 'camera-button-select' }}>
                       <MenuItem value="auto">Auto (mobile only)</MenuItem>
                       <MenuItem value="always">Always show</MenuItem>
                       <MenuItem value="never">Never show</MenuItem>
@@ -851,9 +845,7 @@ const Settings: React.FC = () => {
                       value={maxContextTokens}
                       label="Max Context Tokens"
                       onChange={(e): void => setMaxContextTokens(e.target.value as number)}
-                      inputProps={
-                        { 'data-testid': 'max-context-tokens-select' }
-                      }>
+                      inputProps={{ 'data-testid': 'max-context-tokens-select' }}>
                       <MenuItem value={4000}>4k — Minimal (cheap)</MenuItem>
                       <MenuItem value={8000}>8k — Compact</MenuItem>
                       <MenuItem value={16000}>16k — Default</MenuItem>
@@ -869,9 +861,7 @@ const Settings: React.FC = () => {
                       value={defaultMaxContextMessages}
                       label="Default Recent Messages"
                       onChange={(e): void => setDefaultMaxContextMessages(e.target.value as number)}
-                      inputProps={
-                        { 'data-testid': 'default-recent-select' }
-                      }>
+                      inputProps={{ 'data-testid': 'default-recent-select' }}>
                       <MenuItem value={5}>5 messages</MenuItem>
                       <MenuItem value={10}>10 messages (default)</MenuItem>
                       <MenuItem value={15}>15 messages</MenuItem>
@@ -1500,11 +1490,9 @@ const Settings: React.FC = () => {
                                 value={backupInterval}
                                 label="Frequency"
                                 onChange={(e): void => setBackupInterval(e.target.value as number)}
-                                inputProps={
-                                  {
-                                    'data-testid': 'backup-frequency-select',
-                                  }
-                                }>
+                                inputProps={{
+                                  'data-testid': 'backup-frequency-select',
+                                }}>
                                 <MenuItem value={1}>1 Minute</MenuItem>
                                 <MenuItem value={5}>5 Minutes</MenuItem>
                                 <MenuItem value={30}>30 Minutes</MenuItem>

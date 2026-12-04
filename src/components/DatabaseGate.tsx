@@ -30,7 +30,6 @@ const DatabaseGate: React.FC<{ children: React.ReactNode }> = ({ children }) => 
 
   useEffect(() => {
     openDatabase();
-     
   }, []);
 
   const retry = (): void => {
@@ -50,10 +49,12 @@ const DatabaseGate: React.FC<{ children: React.ReactNode }> = ({ children }) => 
         minHeight="100vh"
         gap={2}
         p={4}
-        textAlign="center"
-      >
+        textAlign="center">
         <Typography variant="h5">Could not open your database</Typography>
-        <Typography variant="body2" color="text.secondary" maxWidth={560}>
+        <Typography
+          variant="body2"
+          color="text.secondary"
+          maxWidth={560}>
           Athena was unable to open the local database. This is usually caused by a failed migration or a corrupted
           IndexedDB store.
         </Typography>
@@ -61,21 +62,23 @@ const DatabaseGate: React.FC<{ children: React.ReactNode }> = ({ children }) => 
           <Typography
             variant="caption"
             component="pre"
-            sx={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word', maxWidth: 560 }}
-          >
+            sx={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word', maxWidth: 560 }}>
             {error}
           </Typography>
         ) : null}
-        <Box display="flex" gap={2}>
-          <Button variant="contained" onClick={retry}>
+        <Box
+          display="flex"
+          gap={2}>
+          <Button
+            variant="contained"
+            onClick={retry}>
             Retry
           </Button>
           <Button
             variant="outlined"
             onClick={(): void => {
               window.location.reload();
-            }}
-          >
+            }}>
             Reload page
           </Button>
         </Box>
@@ -84,7 +87,11 @@ const DatabaseGate: React.FC<{ children: React.ReactNode }> = ({ children }) => 
   }
 
   return (
-    <Box display="flex" alignItems="center" justifyContent="center" minHeight="100vh">
+    <Box
+      display="flex"
+      alignItems="center"
+      justifyContent="center"
+      minHeight="100vh">
       <CircularProgress />
     </Box>
   );

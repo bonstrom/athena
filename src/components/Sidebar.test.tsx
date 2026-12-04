@@ -54,7 +54,9 @@ describe('Sidebar', () => {
 
     mockUseNavigate.mockReturnValue(navigate);
     mockUseUiStore.mockReturnValue({ isMobile: true, closeDrawer });
-    mockUseTopicStore.mockReturnValue({ createTopic: (): Promise<{ id: string }> => Promise.resolve({ id: 'topic-99' }) });
+    mockUseTopicStore.mockReturnValue({
+      createTopic: (): Promise<{ id: string }> => Promise.resolve({ id: 'topic-99' }),
+    });
     mockUseLogout.mockReturnValue(jest.fn());
 
     render(<Sidebar />);
