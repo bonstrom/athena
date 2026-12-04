@@ -524,7 +524,9 @@ export const useChatStore = create<ChatStore>((set, get) => ({
   },
 
   fetchMessages: async (topicId: string, forkId?: string): Promise<void> => {
-    const topic = useTopicStore.getState().topics.find((t) => t.id === topicId);
+    // After a page reload the chat can mount before the topic list has loaded. Read the topic
+    // from the database then, or its saved model and active fork would be ignored.
+    const topic = useTopicStore.getState().topics.find((t) => t.id === topicId) ?? (await athenaDb.topics.get(topicId));
     const activeForkId = forkId ?? topic?.activeForkId ?? 'main';
 
     // Restore per-chat model if the topic has one saved

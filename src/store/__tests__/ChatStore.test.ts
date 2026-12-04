@@ -96,6 +96,8 @@ const mockDbDelete = jest.fn<Promise<void>, [string]>();
 const mockDbBulkDelete = jest.fn<Promise<void>, [string[]]>();
 const mockDbTransaction = jest.fn<Promise<void>, [string, unknown, () => Promise<void>]>();
 const mockDbSortBy = jest.fn<Promise<Message[]>, [string]>();
+const mockDbAnd = jest.fn<undefined, [(m: Message) => boolean]>();
+const mockDbTopicsGet = jest.fn<Promise<Topic | undefined>, [string]>(() => Promise.resolve(undefined));
 const mockAddOperationUsage = jest.fn<Promise<string>, [LlmOperationUsage]>();
 
 const mockBaseTopic: Topic = createTopic({
@@ -188,21 +190,23 @@ jest.mock('../../database/AthenaDb', () => ({
       bulkDelete: (...args: [string[]]): Promise<void> => mockDbBulkDelete(...args),
       where: (): {
         equals: () => {
-          and?: () => { sortBy: (...args: [string]) => Promise<Message[]> };
+          and?: (filter: (m: Message) => boolean) => { sortBy: (...args: [string]) => Promise<Message[]> };
           sortBy: (...args: [string]) => Promise<Message[]>;
         };
       } => ({
         equals: (): {
-          and?: () => { sortBy: (...args: [string]) => Promise<Message[]> };
+          and?: (filter: (m: Message) => boolean) => { sortBy: (...args: [string]) => Promise<Message[]> };
           sortBy: (...args: [string]) => Promise<Message[]>;
         } => ({
-          and: (): { sortBy: (...args: [string]) => Promise<Message[]> } => ({
-            sortBy: (...args: [string]): Promise<Message[]> => mockDbSortBy(...args),
-          }),
+          and: (...andArgs: [(m: Message) => boolean]): { sortBy: (...args: [string]) => Promise<Message[]> } => {
+            mockDbAnd(...andArgs);
+            return { sortBy: (...args: [string]): Promise<Message[]> => mockDbSortBy(...args) };
+          },
           sortBy: (...args: [string]): Promise<Message[]> => mockDbSortBy(...args),
         }),
       }),
     },
+    topics: { get: (...args: [string]): Promise<Topic | undefined> => mockDbTopicsGet(...args) },
     llmOperationUsages: { add: (...args: [LlmOperationUsage]): Promise<string> => mockAddOperationUsage(...args) },
     transaction: (mode: string, table: unknown, callback: () => Promise<void>): Promise<void> =>
       mockDbTransaction(mode, table, callback),
@@ -1578,6 +1582,35 @@ describe('ChatStore', () => {
 
     expect(useChatStore.getState().currentTopicId).toBe('topic-1');
     expect(useChatStore.getState().messagesByTopic['topic-1']).toEqual(messages);
+  });
+
+  it('fetchMessages reads the topic from the database when the topic list has not loaded yet', async () => {
+    const savedModel: UserChatModel = createUserChatModel({
+      id: 'reload-model',
+      apiModelId: 'api-reload-model',
+      label: 'Reload Model',
+    });
+    mockGetAvailableModels.mockReturnValue([mockDefaultModel, savedModel]);
+    mockDbTopicsGet.mockResolvedValueOnce(
+      createTopic({ id: 'topic-not-loaded', modelId: 'api-reload-model', activeForkId: 'alt-fork' }),
+    );
+    mockDbSortBy.mockResolvedValue([]);
+
+    await useChatStore.getState().fetchMessages('topic-not-loaded');
+
+    expect(mockDbTopicsGet).toHaveBeenCalledWith('topic-not-loaded');
+    expect(useChatStore.getState().selectedModel).toEqual(savedModel);
+    const forkFilter = mockDbAnd.mock.calls[0][0];
+    expect(forkFilter(createMessage({ forkId: 'alt-fork' }))).toBe(true);
+    expect(forkFilter(createMessage({ forkId: 'main' }))).toBe(false);
+  });
+
+  it('fetchMessages does not hit the database for a topic that is already loaded', async () => {
+    mockDbSortBy.mockResolvedValue([]);
+
+    await useChatStore.getState().fetchMessages('topic-1');
+
+    expect(mockDbTopicsGet).not.toHaveBeenCalled();
   });
 
   it('updateMessageContext toggles the includeInContext flag', async () => {
