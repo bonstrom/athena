@@ -86,6 +86,8 @@
     "build": "tsc -p tsconfig.build.json && vite build",
     "test": "jest",
     "test:coverage": "jest --coverage --coverageProvider=v8",
+    "typecheck": "tsc -p tsconfig.json",
+    "check": "npm run typecheck && npm run lint && npm test -- --ci",
     "pretty": "prettier --write \"./**/*.{ts,tsx}\"",
     "lint": "eslint .",
     "lint:fix": "npm run lint -- --fix"

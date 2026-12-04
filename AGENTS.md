@@ -4,6 +4,10 @@
 
 **Homepage:** https://bonstrom.github.io/athena
 
+## Before finishing any task
+
+Run `npm run check` and make sure it passes. It runs, in order: a TypeScript check that includes test files (`npm run typecheck`), ESLint, and the Jest suite. `npm run build` alone does not type-check test files.
+
 ## Quickstart
 
 ```bash
@@ -18,6 +22,8 @@ No env vars required — API keys are configured through the Settings UI and sto
 | Command                 | Purpose                                                         |
 | ----------------------- | --------------------------------------------------------------- |
 | `npm start`             | Dev server on :3000 (auto-runs `prebuild` first via `prestart`) |
+| `npm run check`         | Typecheck (incl. tests) → lint → Jest. Run before finishing     |
+| `npm run typecheck`     | `tsc` over all of `src/`, including test files                  |
 | `npm test`              | Jest suite once (add `-- --watch` for watch mode)               |
 | `npm run test:coverage` | Full coverage (v8)                                             |
 | `npm run build`         | Production build                                                |
