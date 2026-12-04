@@ -167,9 +167,10 @@ export const TopicListItem = memo(function TopicListItem({ topic }: { topic: Top
             display="flex"
             alignItems="center"
             width="100%"
-            py={0.5}
+            py={0.25}
             sx={{
-              '&:hover .morevert-btn': { opacity: 1 },
+              position: 'relative',
+              '&:hover .morevert-btn, &:focus-within .morevert-btn': { opacity: 1 },
             }}>
             {isSelecting && (
               <Checkbox
@@ -194,9 +195,13 @@ export const TopicListItem = memo(function TopicListItem({ topic }: { topic: Top
               }}
               sx={{
                 flexGrow: 1,
-                minHeight: 40,
+                minHeight: 34,
+                py: 0.5,
+                pl: 1.5,
+                // Leave room for the options button, which sits on top of the row so the
+                // selected highlight spans the full width.
+                pr: 5,
                 borderRadius: 2,
-                mx: 1,
               }}>
               <ListItemText
                 primary={
@@ -267,7 +272,14 @@ export const TopicListItem = memo(function TopicListItem({ topic }: { topic: Top
               aria-controls={openMenu ? `menu-${topic.id}` : undefined}
               aria-haspopup="true"
               aria-expanded={openMenu ? 'true' : undefined}
-              sx={{ opacity: isMobile ? 1 : 0, transition: 'opacity 0.15s ease' }}>
+              sx={{
+                position: 'absolute',
+                right: 4,
+                top: '50%',
+                transform: 'translateY(-50%)',
+                opacity: isMobile ? 1 : 0,
+                transition: 'opacity 0.15s ease',
+              }}>
               <MoreVertIcon fontSize="small" />
             </IconButton>
 

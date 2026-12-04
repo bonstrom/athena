@@ -1,23 +1,12 @@
 import React, { useEffect } from 'react';
-import {
-  Box,
-  CssBaseline,
-  Drawer,
-  useMediaQuery,
-  useTheme,
-  IconButton,
-  Tooltip,
-  Typography,
-  alpha,
-} from '@mui/material';
+import { Box, CssBaseline, Drawer, useMediaQuery, useTheme, IconButton, Typography, alpha } from '@mui/material';
 import MenuIcon from '@mui/icons-material/Menu';
-import WhatshotIcon from '@mui/icons-material/Whatshot';
-import { Outlet, useParams } from 'react-router-dom';
+import { Outlet, useLocation, useParams } from 'react-router-dom';
 import { useUiStore } from '../store/UiStore';
 import { useChatStore } from '../store/ChatStore';
 import { useTopicStore } from '../store/TopicStore';
 import { Sidebar } from './Sidebar';
-import { isDeepSeekPeakHours } from './ModelSelector';
+import ModelSelector from './ModelSelector';
 import ModeBadge from './ModeBadge';
 
 const drawerWidth = 300;
@@ -28,9 +17,15 @@ const ChatLayout: React.FC = () => {
 
   const { drawerOpen, openDrawer, closeDrawer, setMobile } = useUiStore();
   const { topicId } = useParams();
+  const { pathname } = useLocation();
   const selectedModel = useChatStore((state) => state.selectedModel);
+  const setSelectedModel = useChatStore((state) => state.setSelectedModel);
   const topicStore = useTopicStore();
   const topic = topicStore.topics.find((t) => t.id === topicId);
+  const isHome = pathname === '/';
+  // Chat pages get a header with the title and model picker; other pages only need it to reopen the drawer.
+  const showHeader = Boolean(topic) || isHome || !drawerOpen;
+  const headerTitle = topic ? topic.name || 'New Topic' : isHome ? 'New chat' : '';
 
   useEffect(() => {
     setMobile(isMobile);
@@ -83,13 +78,15 @@ const ChatLayout: React.FC = () => {
             display: 'flex',
             flexDirection: 'column',
           }}>
-          {(topic || !drawerOpen) && (
+          {showHeader && (
             <Box
+              component="header"
               sx={{
                 display: 'flex',
                 alignItems: 'center',
-                px: 1,
-                py: 0.5,
+                gap: 1,
+                px: { xs: 1, sm: 2 },
+                minHeight: 52,
                 bgcolor: (theme) => alpha(theme.palette.background.default, 0.85),
                 backdropFilter: 'blur(12px)',
                 borderBottom: (theme) => `1px solid ${theme.palette.divider}`,
@@ -101,66 +98,29 @@ const ChatLayout: React.FC = () => {
                 <IconButton
                   onClick={(): void => openDrawer()}
                   aria-label="Open menu"
-                  sx={{ mr: 0.5 }}>
+                  edge="start">
                   <MenuIcon />
                 </IconButton>
               )}
-              {topic && <ModeBadge mode={topic.mode} />}
-              {topic && (
-                <Box
-                  sx={{
-                    ml: 0.5,
-                    flex: 1,
-                    overflow: 'hidden',
-                    display: 'flex',
-                    flexWrap: 'wrap',
-                    alignItems: 'center',
-                    gap: 1,
-                    minWidth: 0,
-                  }}>
-                  <Box
-                    sx={{
-                      display: 'grid',
-                      gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 0.7fr)',
-                      alignItems: 'center',
-                      gap: 1.5,
-                      width: '100%',
-                      minWidth: 0,
-                    }}>
-                    <Typography
-                      variant="subtitle2"
-                      fontWeight={600}
-                      noWrap
-                      title={topic.name || 'New Topic'}
-                      sx={{ lineHeight: 1.2, minWidth: 0 }}>
-                      {topic.name || 'New Topic'}
-                    </Typography>
-                    <Typography
-                      variant="caption"
-                      color="text.secondary"
-                      noWrap
-                      title={selectedModel.label}
-                      sx={{ minWidth: 0, lineHeight: 1.4 }}>
-                      {isDeepSeekPeakHours() && selectedModel.providerId === 'builtin-deepseek' && (
-                        <Tooltip title="DeepSeek peak hours — 2x pricing">
-                          <Box
-                            component="span"
-                            display="inline-flex"
-                            alignItems="center"
-                            gap={0.2}>
-                            <WhatshotIcon sx={{ fontSize: 12, color: 'warning.main', display: 'flex' }} />
-                            <Typography
-                              variant="caption"
-                              color="warning.main"
-                              sx={{ fontWeight: 'bold', fontSize: '0.65rem', lineHeight: 1 }}>
-                              2×
-                            </Typography>
-                          </Box>
-                        </Tooltip>
-                      )}
-                      {selectedModel.label}
-                    </Typography>
-                  </Box>
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flex: 1, minWidth: 0 }}>
+                {topic && topic.mode && topic.mode !== 'topic' && <ModeBadge mode={topic.mode} />}
+                <Typography
+                  component="h1"
+                  variant="subtitle1"
+                  fontWeight={600}
+                  noWrap
+                  title={headerTitle}
+                  sx={{ minWidth: 0, fontSize: { xs: '0.95rem', sm: '1.05rem' } }}>
+                  {headerTitle}
+                </Typography>
+              </Box>
+              {(topic || isHome) && (
+                <Box sx={{ flexShrink: 0, minWidth: 0, display: 'flex', alignItems: 'center' }}>
+                  <ModelSelector
+                    variant="compact"
+                    selectedModel={selectedModel}
+                    onChange={setSelectedModel}
+                  />
                 </Box>
               )}
             </Box>

@@ -234,17 +234,11 @@ export const getAppTheme = (mode: ThemeMode, presetId: string, fontId: FontId = 
         styleOverrides: {
           root: {
             borderRadius: 8,
+            // The composer's surrounding surface draws the border and focus ring.
             '&.athena-composer-input': {
-              backgroundColor: panelSurface,
-              '&:not(.Mui-disabled):hover .MuiOutlinedInput-notchedOutline': {
-                borderColor: alpha(palette.primary, 0.7),
-              },
-              '&.Mui-focused': {
-                backgroundColor: alpha(palette.primary, mode === 'dark' ? 0.05 : 0.025),
-                '& .MuiOutlinedInput-notchedOutline': {
-                  borderColor: palette.primary,
-                  borderWidth: 2,
-                },
+              backgroundColor: 'transparent',
+              '& .MuiOutlinedInput-notchedOutline': {
+                border: 'none',
               },
             },
           },

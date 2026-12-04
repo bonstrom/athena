@@ -86,6 +86,10 @@ interface MockedBackupService {
   getInternalBackupFile: jest.Mock;
 }
 
+jest.mock('../components/BuildVersion', () => ({
+  BuildVersion: (): React.ReactElement => <div data-testid="build-version" />,
+}));
+
 jest.mock('../components/ThemeSelector', () => ({
   __esModule: true,
   default: (): React.ReactElement => <div data-testid="theme-selector" />,
@@ -377,14 +381,29 @@ describe('Settings page', () => {
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Font preview' })).not.toBeInTheDocument());
   });
 
-  it('shows "Settings saved successfully" after save', async () => {
+  it('saves the user name when the field loses focus', async () => {
+    const authState = buildAuthState();
+    mockUseAuthStore.mockReturnValue(authState);
     render(<Settings />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Save Profile' }));
+    const input = screen.getByLabelText('User Name');
+    fireEvent.change(input, { target: { value: '  Sam  ' } });
+    fireEvent.blur(input);
 
+    expect(authState.setUserName).toHaveBeenCalledWith('Sam');
     await waitFor(() => {
-      expect(screen.getByText('Settings saved successfully.')).toBeInTheDocument();
+      expect(screen.getByText('Saved')).toBeInTheDocument();
     });
+  });
+
+  it('does not save the user name on blur when it is unchanged', () => {
+    const authState = buildAuthState();
+    mockUseAuthStore.mockReturnValue(authState);
+    render(<Settings />);
+
+    fireEvent.blur(screen.getByLabelText('User Name'));
+
+    expect(authState.setUserName).not.toHaveBeenCalled();
   });
 
   it('renders chat width selector and calls setChatWidth on change', () => {

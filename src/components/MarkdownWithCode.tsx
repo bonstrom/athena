@@ -800,7 +800,7 @@ const MarkdownWithCode: React.FC<MarkdownProps> = memo(function MarkdownWithCode
       p: ({ children }) => (
         <Typography
           variant="body2"
-          sx={{ lineHeight: 1.4, mb: 1, fontSize: `${fontSize}px` }}
+          sx={{ lineHeight: 1.6, mb: 1.25, fontSize: `${fontSize}px` }}
           component="p">
           {children}
         </Typography>
@@ -827,7 +827,7 @@ const MarkdownWithCode: React.FC<MarkdownProps> = memo(function MarkdownWithCode
         </Typography>
       ),
       li: ({ children }) => (
-        <li style={{ marginBottom: '0.25em', lineHeight: 1.4, fontSize: `${fontSize}px` }}>
+        <li style={{ marginBottom: '0.3em', lineHeight: 1.6, fontSize: `${fontSize}px` }}>
           <Typography
             variant="body2"
             component="span"

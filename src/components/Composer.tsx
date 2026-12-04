@@ -1448,7 +1448,22 @@ const Composer: React.FC<ComposerProps> = ({ sending, onSend, isMobile, forksCol
               ? `auto minmax(${MIN_INLINE_INPUT_WIDTH}px, 1fr) auto`
               : 'minmax(0, 1fr) auto',
             alignItems: 'center',
-            gap: 1,
+            gap: 0.5,
+            // Tools, input and send button share one surface; it only lights up while typing.
+            px: 0.75,
+            py: 0.5,
+            borderRadius: 3,
+            bgcolor: 'background.paper',
+            border: 1,
+            borderColor: 'divider',
+            transition: 'border-color 0.15s ease, box-shadow 0.15s ease',
+            '&:hover': {
+              borderColor: (theme: Theme) => alpha(theme.palette.text.primary, 0.25),
+            },
+            '&:focus-within': {
+              borderColor: (theme: Theme) => alpha(theme.palette.primary.main, 0.6),
+              boxShadow: (theme: Theme) => `0 0 0 3px ${alpha(theme.palette.primary.main, 0.12)}`,
+            },
           }}>
           {/* Left Actions (Icons) */}
           <Box
@@ -1754,15 +1769,6 @@ const Composer: React.FC<ComposerProps> = ({ sending, onSend, isMobile, forksCol
                     paddingBottom: '6px !important',
                     fontSize: `${chatFontSize}px !important`,
                     lineHeight: '1.5 !important',
-                    '& fieldset': {
-                      borderColor: (theme: Theme) => alpha(theme.palette.primary.main, 0.4),
-                    },
-                    '&:hover fieldset': {
-                      borderColor: (theme: Theme) => alpha(theme.palette.primary.main, 0.7),
-                    },
-                    '&.Mui-disabled fieldset': {
-                      borderColor: 'action.disabledBackground',
-                    },
                   },
                   '& .MuiInputBase-input': {
                     fontSize: `${chatFontSize}px !important`,
@@ -1854,8 +1860,8 @@ const Composer: React.FC<ComposerProps> = ({ sending, onSend, isMobile, forksCol
                     !currentlySpeakingMessageId
                   }
                   sx={{
-                    width: 52,
-                    height: 52,
+                    width: 44,
+                    height: 44,
                     '&.Mui-disabled': {
                       backgroundColor: 'transparent',
                     },

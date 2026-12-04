@@ -1,5 +1,15 @@
 import React from 'react';
-import { FormControl, InputLabel, MenuItem, Select, Box, Tooltip, Typography, ListSubheader } from '@mui/material';
+import {
+  FormControl,
+  InputLabel,
+  MenuItem,
+  Select,
+  Box,
+  Tooltip,
+  Typography,
+  ListSubheader,
+  Link,
+} from '@mui/material';
 import WhatshotIcon from '@mui/icons-material/Whatshot';
 import { useProviderStore } from '../store/ProviderStore';
 import {
@@ -90,9 +100,12 @@ export function calculateCostUSD(
 interface Props {
   selectedModel: ChatModel;
   onChange: (model: ChatModel) => void;
+  /** `compact` renders a borderless, label-less picker for toolbars such as the chat header. */
+  variant?: 'outlined' | 'compact';
 }
 
-const ModelSelector: React.FC<Props> = ({ selectedModel, onChange }) => {
+const ModelSelector: React.FC<Props> = ({ selectedModel, onChange, variant = 'outlined' }) => {
+  const compact = variant === 'compact';
   const sortedModels = useSortedAvailableModels();
   const { models, providers } = useProviderStore();
   const currency = useAuthStore((s) => s.currency);
@@ -119,6 +132,18 @@ const ModelSelector: React.FC<Props> = ({ selectedModel, onChange }) => {
   }, [selectedStillAvailable, sortedModels, onChange]);
 
   if (sortedModels.length === 0) {
+    if (compact) {
+      return (
+        <Link
+          href="#/settings"
+          variant="body2"
+          underline="hover"
+          color="text.secondary"
+          noWrap>
+          Add a model in Settings
+        </Link>
+      );
+    }
     return (
       <Typography
         color="text.secondary"
@@ -131,20 +156,47 @@ const ModelSelector: React.FC<Props> = ({ selectedModel, onChange }) => {
 
   return (
     <FormControl
-      fullWidth
-      variant="outlined"
-      size="small">
-      <InputLabel>Model</InputLabel>
+      fullWidth={!compact}
+      variant={compact ? 'standard' : 'outlined'}
+      size="small"
+      sx={compact ? { minWidth: 0, maxWidth: { xs: 180, sm: 280 } } : undefined}>
+      {!compact && <InputLabel>Model</InputLabel>}
       <Select
         value={selectValue}
         onChange={(e): void => {
           const selected = models.find((m) => m.id === e.target.value);
           if (selected) onChange(selected);
         }}
-        label="Model"
+        label={compact ? undefined : 'Model'}
+        disableUnderline={compact}
+        inputProps={compact ? { 'aria-label': 'Model' } : undefined}
+        sx={
+          compact
+            ? {
+                fontSize: '0.85rem',
+                color: 'text.secondary',
+                borderRadius: 1.5,
+                px: 1,
+                transition: 'background-color 0.15s',
+                '&:hover': { bgcolor: 'action.hover' },
+                '& .MuiSelect-select': { py: 0.5, pr: '24px !important', bgcolor: 'transparent !important' },
+              }
+            : undefined
+        }
         renderValue={(selected): React.ReactNode => {
           const model = models.find((m) => m.id === selected);
-          return model ? model.label : selected;
+          const label = model ? model.label : selected;
+          if (!compact || !model || !isDeepSeekPeakHours() || model.providerId !== 'builtin-deepseek') return label;
+          return (
+            <Box
+              component="span"
+              sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5 }}>
+              <Tooltip title="DeepSeek peak hours — 2x pricing">
+                <WhatshotIcon sx={{ fontSize: 14, color: 'warning.main' }} />
+              </Tooltip>
+              {label}
+            </Box>
+          );
         }}>
         {groups.flatMap((group) => [
           <ListSubheader

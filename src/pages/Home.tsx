@@ -30,7 +30,7 @@ const Home: React.FC = () => {
       height="100%"
       width="100%"
       overflow="hidden">
-      <ChatWelcome />
+      <ChatWelcome showRecentTopics />
 
       <Composer
         sending={sending}

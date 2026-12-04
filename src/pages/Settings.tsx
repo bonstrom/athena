@@ -52,6 +52,7 @@ import Analytics from '../components/Analytics';
 import DatabaseHealth from '../components/DatabaseHealth';
 import { PredefinedPrompt } from '../database/AthenaDb';
 import { athenaDb } from '../database/AthenaDb';
+import { BuildVersion } from '../components/BuildVersion';
 
 interface TabPanelProps {
   children?: React.ReactNode;
@@ -149,6 +150,7 @@ const Settings: React.FC = () => {
   const [scratchpadRulesInput, setScratchpadRulesInput] = useState(scratchpadRules);
 
   const [saved, setSaved] = useState(false);
+  const [userNameSaved, setUserNameSaved] = useState(false);
   const [_autoBackupEnabled, setAutoBackupEnabled] = useState(false);
   const [moonshotBalance, setMoonshotBalance] = useState<number | null>(null);
   const [deepSeekBalance, setDeepSeekBalance] = useState<{ balance: number; currency: string } | null>(null);
@@ -227,6 +229,14 @@ const Settings: React.FC = () => {
       }
     })();
   }, []);
+
+  function handleUserNameCommit(): void {
+    const trimmed = userNameInput.trim();
+    if (trimmed === userName) return;
+    setUserName(trimmed);
+    setUserNameSaved(true);
+    setTimeout(() => setUserNameSaved(false), 2000);
+  }
 
   function handleSave(): void {
     setUserName(userNameInput.trim());
@@ -421,8 +431,7 @@ const Settings: React.FC = () => {
           value={activeTab}
           onChange={(_, newValue): void => setActiveTab(newValue as number)}
           variant="scrollable"
-          scrollButtons="auto"
-          allowScrollButtonsMobile
+          scrollButtons={false}
           sx={{
             minHeight: { xs: 48, sm: 64 },
             height: { xs: 48, sm: 64 },
@@ -489,6 +498,12 @@ const Settings: React.FC = () => {
                   fullWidth
                   value={userNameInput}
                   onChange={(e): void => setUserNameInput(e.target.value)}
+                  onBlur={handleUserNameCommit}
+                  onKeyDown={(e): void => {
+                    if (e.key === 'Enter') handleUserNameCommit();
+                  }}
+                  helperText={userNameSaved ? 'Saved' : 'Saved automatically when you leave the field'}
+                  slotProps={{ formHelperText: { sx: { color: userNameSaved ? 'success.main' : undefined } } }}
                   sx={{ mb: 1 }}
                 />
               </Box>
@@ -776,25 +791,8 @@ const Settings: React.FC = () => {
                 )}
               </Box>
 
-              <Box
-                display="flex"
-                justifyContent="flex-end"
-                alignItems="center"
-                gap={2}>
-                {saved && (
-                  <Typography
-                    variant="body2"
-                    color="success.main">
-                    Settings saved successfully.
-                  </Typography>
-                )}
-                <Button
-                  variant="contained"
-                  color={saved ? 'success' : 'primary'}
-                  onClick={handleSave}
-                  className={saved ? 'athena-feedback' : undefined}>
-                  {saved ? 'Profile saved' : 'Save Profile'}
-                </Button>
+              <Box sx={{ textAlign: 'center', color: 'text.secondary', opacity: 0.7 }}>
+                <BuildVersion />
               </Box>
             </Stack>
           </TabPanel>

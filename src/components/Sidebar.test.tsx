@@ -10,10 +10,6 @@ jest.mock('./TopicList', () => ({
   TopicList: (): React.ReactElement => <div data-testid="topic-list" />,
 }));
 
-jest.mock('./BuildVersion', () => ({
-  BuildVersion: (): React.ReactElement => <div data-testid="build-version" />,
-}));
-
 jest.mock('./SiderbarHeader', () => ({
   SidebarHeader: (): React.ReactElement => <div data-testid="sidebar-header" />,
 }));

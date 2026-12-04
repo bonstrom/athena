@@ -5,7 +5,7 @@ import { useAuthStore } from '../store/AuthStore';
 import { useTopicStore } from '../store/TopicStore';
 import { useChatStore } from '../store/ChatStore';
 import { useProviderStore } from '../store/ProviderStore';
-import { renderWithTheme, selectorize } from '../testUtils';
+import { createTopic as createTopicFixture, renderWithTheme, selectorize } from '../testUtils';
 
 jest.mock('react-router-dom', () => ({
   Link: ({ children }: { children: React.ReactNode }): React.ReactElement => <>{children}</>,
@@ -42,7 +42,7 @@ describe('Home page', () => {
     sendMessageStream = jest.fn();
     mockUseNavigate.mockReturnValue(navigate);
     selectorize(mockUseAuthStore, { userName: 'Alex' });
-    selectorize(mockUseTopicStore, { createTopic });
+    selectorize(mockUseTopicStore, { createTopic, topics: [] });
     selectorize(mockUseChatStore, { sending: false, sendMessageStream });
   });
 
@@ -52,6 +52,27 @@ describe('Home page', () => {
 
     expect(screen.getByText('Hi, Alex')).toBeInTheDocument();
     expect(screen.getByText('What would you like to talk about?')).toBeInTheDocument();
+  });
+
+  it('links to the most recent topics', () => {
+    selectorize(mockUseProviderStore, { hasAnyApiKey: (): boolean => true });
+    selectorize(mockUseTopicStore, {
+      createTopic,
+      topics: [
+        createTopicFixture({ id: 't1', name: 'First' }),
+        createTopicFixture({ id: 't2', name: 'Second' }),
+        createTopicFixture({ id: 't3', name: 'Third' }),
+        createTopicFixture({ id: 't4', name: 'Fourth' }),
+        createTopicFixture({ id: 't5', name: 'Fifth' }),
+      ],
+    });
+    render(<Home />);
+
+    const recent = screen.getByRole('navigation', { name: 'Recent topics' });
+    expect(recent).toHaveTextContent('Fourth');
+    expect(recent).not.toHaveTextContent('Fifth');
+    fireEvent.click(screen.getByRole('button', { name: 'Second' }));
+    expect(navigate).toHaveBeenCalledWith('/chat/t2');
   });
 
   it('shows a provider setup prompt when no API key is available', () => {

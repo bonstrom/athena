@@ -467,8 +467,10 @@ const MessageBubble: React.FC<MessageBubbleProps> = memo(function MessageBubble(
     <Paper
       sx={{
         p: { xs: 1.5, sm: 2 },
-        width: '100%',
-        minWidth: 0,
+        // User messages hug their content on the right; everything else spans the column.
+        ...(message.type === 'user' && !message.failed
+          ? { width: 'fit-content', maxWidth: { xs: '92%', sm: '80%' }, minWidth: 'min(100%, 220px)', ml: 'auto' }
+          : { width: '100%', minWidth: 0 }),
         boxShadow: (theme) =>
           `0 2px 8px ${alpha(theme.palette.common.black, theme.palette.mode === 'dark' ? 0.12 : 0.035)}`,
         backgroundImage: 'none',
@@ -1058,20 +1060,26 @@ const MessageBubble: React.FC<MessageBubbleProps> = memo(function MessageBubble(
                           </Tooltip>
                         ))}
                       {message.reasoning && (
-                        <Tooltip title={showReasoning ? 'Hide thoughts' : 'Show thoughts'}>
-                          <IconButton
-                            size="small"
-                            onClick={(): void => setShowReasoning(!showReasoning)}
-                            sx={{
-                              color: showReasoning ? 'primary.main' : 'text.secondary',
-                              p: 0.5,
-                              '&:hover': {
-                                bgcolor: (theme) => alpha(theme.palette.primary.main, 0.1),
-                              },
-                            }}>
-                            <PsychologyIcon sx={{ fontSize: '1.2rem' }} />
-                          </IconButton>
-                        </Tooltip>
+                        <Button
+                          size="small"
+                          variant="text"
+                          aria-label={showReasoning ? 'Hide thoughts' : 'Show thoughts'}
+                          aria-expanded={showReasoning}
+                          startIcon={<PsychologyIcon />}
+                          onClick={(): void => setShowReasoning(!showReasoning)}
+                          sx={{
+                            textTransform: 'none',
+                            fontSize: '0.75rem',
+                            px: 1,
+                            borderRadius: 4,
+                            color: showReasoning ? 'primary.main' : 'text.secondary',
+                            bgcolor: (theme) => alpha(theme.palette.primary.main, showReasoning ? 0.12 : 0.06),
+                            '&:hover': {
+                              bgcolor: (theme) => alpha(theme.palette.primary.main, 0.16),
+                            },
+                          }}>
+                          Thinking
+                        </Button>
                       )}
                     </Box>
                   )}

@@ -11,9 +11,20 @@ jest.mock('./Sidebar', () => ({
   Sidebar: (): React.ReactElement => <div data-testid="sidebar" />,
 }));
 
+let mockParams: { topicId?: string } = { topicId: 'topic-1' };
+let mockPathname = '/chat/topic-1';
+
 jest.mock('react-router-dom', () => ({
   Outlet: (): React.ReactElement => <div data-testid="outlet" />,
-  useParams: (): { topicId: string } => ({ topicId: 'topic-1' }),
+  useParams: (): { topicId?: string } => mockParams,
+  useLocation: (): { pathname: string } => ({ pathname: mockPathname }),
+}));
+
+jest.mock('./ModelSelector', () => ({
+  __esModule: true,
+  default: ({ selectedModel }: { selectedModel: { label: string } }): React.ReactElement => (
+    <div data-testid="model-selector">{selectedModel.label}</div>
+  ),
 }));
 
 jest.mock('../store/UiStore', () => ({
@@ -51,13 +62,15 @@ const mockUseChatStore = useChatStore as unknown as jest.Mock<{
   selectedModel: { label: string };
 }>;
 const mockUseTopicStore = useTopicStore as unknown as jest.Mock<{
-  topics: { id: string; name: string }[];
+  topics: { id: string; name: string; mode?: string }[];
 }>;
 const mockUseMediaQuery = useMediaQuery as unknown as jest.Mock<boolean>;
 
 describe('ChatLayout', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockParams = { topicId: 'topic-1' };
+    mockPathname = '/chat/topic-1';
 
     mockUseUiStore.mockReturnValue({
       drawerOpen: false,
@@ -113,7 +126,7 @@ describe('ChatLayout', () => {
     expect(screen.getByTestId('outlet')).toBeInTheDocument();
   });
 
-  it('keeps the mode and topic visible when the sidebar is open', () => {
+  it('keeps the topic title and model picker visible when the sidebar is open', () => {
     mockUseUiStore.mockReturnValue({
       drawerOpen: true,
       openDrawer: jest.fn(),
@@ -121,8 +134,43 @@ describe('ChatLayout', () => {
       setMobile: jest.fn(),
     });
     render(<ChatLayout />);
-    expect(screen.getByText('Chat')).toBeInTheDocument();
-    expect(screen.getByText('Topic A')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Topic A' })).toBeInTheDocument();
+    expect(screen.getByTestId('model-selector')).toHaveTextContent('GPT-5.4 Nano');
+    expect(screen.queryByText('Chat')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Open menu' })).not.toBeInTheDocument();
+  });
+
+  it('shows the mode badge for non-chat topics', () => {
+    mockUseTopicStore.mockReturnValue({ topics: [{ id: 'topic-1', name: 'Topic A', mode: 'debate' }] });
+    render(<ChatLayout />);
+    expect(screen.getByText('Debate')).toBeInTheDocument();
+  });
+
+  it('shows a "New chat" header with the model picker on the home page', () => {
+    mockParams = {};
+    mockPathname = '/';
+    mockUseUiStore.mockReturnValue({
+      drawerOpen: true,
+      openDrawer: jest.fn(),
+      closeDrawer: jest.fn(),
+      setMobile: jest.fn(),
+    });
+    render(<ChatLayout />);
+    expect(screen.getByRole('heading', { name: 'New chat' })).toBeInTheDocument();
+    expect(screen.getByTestId('model-selector')).toBeInTheDocument();
+  });
+
+  it('hides the header on other pages while the sidebar is open', () => {
+    mockParams = {};
+    mockPathname = '/settings';
+    mockUseUiStore.mockReturnValue({
+      drawerOpen: true,
+      openDrawer: jest.fn(),
+      closeDrawer: jest.fn(),
+      setMobile: jest.fn(),
+    });
+    render(<ChatLayout />);
+    expect(screen.queryByRole('banner')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('model-selector')).not.toBeInTheDocument();
   });
 });

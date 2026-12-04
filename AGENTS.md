@@ -83,6 +83,5 @@ Fresh store state per test: `jest.isolateModules(() => { const { useTopicStore }
 
 ## Improvement backlog
 
-- **ISSUE-3** — Scrollbar theming in `src/index.css` hardcodes dark colors and only follows `prefers-color-scheme`, not the app's own light/dark toggle.
 - **ISSUE-4..9** — Coverage gaps: `DebateView.tsx`, `backupService.ts`, `ChatStore.ts` (streaming, tool loops, fork switching, summaries), `ProviderStore.ts` (migration edge cases), `MessageBubble.tsx`, `Settings.tsx` (error states, import/restore, balance fetchers).
 - **ISSUE-10** — Tell users in the UI that API keys are obfuscated, not encrypted (`src/utils/security.ts`, `src/pages/Settings.tsx`).

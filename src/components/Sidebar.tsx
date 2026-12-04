@@ -8,15 +8,16 @@ import {
   DialogContent,
   DialogContentText,
   DialogActions,
+  IconButton,
   Menu,
   MenuItem,
+  Tooltip,
 } from '@mui/material';
 import { useNavigate } from 'react-router-dom';
 import { useUiStore } from '../store/UiStore';
 import { useTopicStore } from '../store/TopicStore';
 import { useLogout } from '../store/AuthStore';
 import { TopicList } from './TopicList';
-import { BuildVersion } from './BuildVersion';
 import { SidebarHeader } from './SiderbarHeader';
 import { GlobalSearch } from './GlobalSearch';
 import { JSX, useState } from 'react';
@@ -185,50 +186,50 @@ export const Sidebar = (): JSX.Element => {
         <TopicList />
       </Box>
 
-      <Divider sx={{ my: 1 }} />
+      <Divider />
 
       <Box
-        px={2}
-        pb={2}>
-        <Button
-          variant="text"
-          fullWidth
-          startIcon={<GridOnIcon />}
-          onClick={(): void => {
-            if (isMobile) closeDrawer();
-            void navigate(`/pixel`);
-          }}
-          sx={{ mb: 1, justifyContent: 'flex-start', color: 'text.secondary' }}>
-          Pixel Art
-        </Button>
+        component="nav"
+        aria-label="App"
+        display="flex"
+        justifyContent="space-around"
+        alignItems="center"
+        px={1}
+        py={0.5}>
+        <Tooltip title="Pixel Art">
+          <IconButton
+            aria-label="Pixel Art"
+            onClick={(): void => {
+              if (isMobile) closeDrawer();
+              void navigate(`/pixel`);
+            }}
+            sx={{ color: 'text.secondary' }}>
+            <GridOnIcon />
+          </IconButton>
+        </Tooltip>
 
-        <Button
-          variant="text"
-          fullWidth
-          startIcon={<SettingsIcon />}
-          onClick={(): void => {
-            if (isMobile) closeDrawer();
-            void navigate(`/settings`);
-          }}
-          sx={{ mb: 1, justifyContent: 'flex-start', color: 'text.secondary' }}>
-          Settings
-        </Button>
+        <Tooltip title="Settings">
+          <IconButton
+            aria-label="Settings"
+            onClick={(): void => {
+              if (isMobile) closeDrawer();
+              void navigate(`/settings`);
+            }}
+            sx={{ color: 'text.secondary' }}>
+            <SettingsIcon />
+          </IconButton>
+        </Tooltip>
 
-        <Button
-          variant="text"
-          color="inherit"
-          fullWidth
-          startIcon={<LogoutIcon />}
-          onClick={(): void => {
-            setConfirmLogoutOpen(true);
-          }}
-          sx={{ mb: 1, justifyContent: 'flex-start', color: 'text.secondary' }}>
-          Logout
-        </Button>
-
-        <Box sx={{ textAlign: 'center', opacity: 0.5 }}>
-          <BuildVersion />
-        </Box>
+        <Tooltip title="Logout">
+          <IconButton
+            aria-label="Logout"
+            onClick={(): void => {
+              setConfirmLogoutOpen(true);
+            }}
+            sx={{ color: 'text.secondary' }}>
+            <LogoutIcon />
+          </IconButton>
+        </Tooltip>
       </Box>
 
       <Dialog
