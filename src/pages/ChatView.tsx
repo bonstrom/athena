@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Box, useMediaQuery, useTheme, Fade } from '@mui/material';
+import { Box, useMediaQuery, useTheme } from '@mui/material';
 import { useParams } from 'react-router-dom';
 import { useAuthStore } from '../store/AuthStore';
 import { useChatStore } from '../store/ChatStore';
@@ -117,38 +117,43 @@ const ChatView: React.FC = () => {
               {error}
             </Box>
           ) : (
-            <Fade
+            // No fade on topic switch: it delayed already-rendered messages by ~150-200 ms on every click.
+            // Keyed so each topic still mounts fresh; hidden until the first fetch resolves.
+            <Box
               key={displayTopicId}
-              in={isVisible}
-              timeout={{ enter: 150, exit: 0 }}>
-              <Box sx={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minHeight: 0 }}>
-                {topic?.mode === 'debate' ? (
-                  <DebateView
-                    topic={topic}
-                    messages={messages}
-                  />
-                ) : topic?.mode === 'curator' ? (
-                  <CuratorView
-                    topic={topic}
-                    messages={messages}
-                  />
-                ) : topic?.mode === 'checklist' ? (
-                  <ChecklistView topic={topic} />
-                ) : (
-                  <MessageList
-                    messages={messages}
-                    maxContextMessages={maxContextMessages}
-                    suggestions={!sending ? (pendingSuggestions ?? []) : []}
-                    isSuggestionsLoading={isSuggestionsLoading && !sending && !pendingSuggestions}
-                    onSuggestionSelect={(suggestion): void => {
-                      clearSuggestions();
-                      if (!topicId) return;
-                      void sendMessageStream(suggestion, topicId);
-                    }}
-                  />
-                )}
-              </Box>
-            </Fade>
+              sx={{
+                display: 'flex',
+                flexDirection: 'column',
+                flexGrow: 1,
+                minHeight: 0,
+                visibility: isVisible ? 'visible' : 'hidden',
+              }}>
+              {topic?.mode === 'debate' ? (
+                <DebateView
+                  topic={topic}
+                  messages={messages}
+                />
+              ) : topic?.mode === 'curator' ? (
+                <CuratorView
+                  topic={topic}
+                  messages={messages}
+                />
+              ) : topic?.mode === 'checklist' ? (
+                <ChecklistView topic={topic} />
+              ) : (
+                <MessageList
+                  messages={messages}
+                  maxContextMessages={maxContextMessages}
+                  suggestions={!sending ? (pendingSuggestions ?? []) : []}
+                  isSuggestionsLoading={isSuggestionsLoading && !sending && !pendingSuggestions}
+                  onSuggestionSelect={(suggestion): void => {
+                    clearSuggestions();
+                    if (!topicId) return;
+                    void sendMessageStream(suggestion, topicId);
+                  }}
+                />
+              )}
+            </Box>
           )}
         </Box>
       </Box>
