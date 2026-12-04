@@ -13,6 +13,10 @@ Run `npm run check` and make sure it passes. It runs, in order:
 
 Fix failures in the code. Do not weaken the checks to get a pass: no new `eslint-disable` comments, relaxed rules, `--max-warnings` changes, or skipped tests unless the rule genuinely adds no value in that spot (then explain why in the comment).
 
+## Git
+
+Single-developer repo: commit and push directly to `main` when asked to commit; no feature branches or PRs needed.
+
 ## Commands
 
 | Command             | Purpose                                                       |
