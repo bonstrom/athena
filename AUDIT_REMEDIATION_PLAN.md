@@ -82,7 +82,7 @@ This makes `computeLocalStats` and `rollupAnalytics` count each metric exactly o
 
 ### 7. CRA → Vite migration (separate)
 
-- Tracked as a separate epic; not bundled into these reliability fixes.
+- Done (2026-12-04) alongside the deprecated-dependency work; see `docs/code-reviews/08-deprecated-dependencies.md`.
 
 ---
 
@@ -91,13 +91,13 @@ This makes `computeLocalStats` and `rollupAnalytics` count each metric exactly o
 ### How to run
 
 ```bash
-npm test -- --testPathPattern="analyticsRollupService|analyticsService|llmService|backupService|TopicStore|App" --watchAll=false
+npm test -- --testPathPatterns="analyticsRollupService|analyticsService|llmService|backupService|TopicStore|App"
 npm run lint
 npm run build
 npm run test:coverage   # full pass before committing
 ```
 
-> Always use `npm test` (never `npx jest`). See `AGENTS.md`.
+> Use `npm test` so the project's Jest settings apply. See `AGENTS.md`.
 
 ### What to test, per item
 

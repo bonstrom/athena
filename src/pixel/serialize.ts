@@ -34,7 +34,7 @@ export function compositePixels(document: PixelDocument): number[] {
 }
 
 /** Palette indices -> RGBA bytes. Transparent pixels get alpha 0. */
-export function toRgba(pixels: number[], palette: PixelPaletteColor[]): Uint8ClampedArray {
+export function toRgba(pixels: number[], palette: PixelPaletteColor[]): Uint8ClampedArray<ArrayBuffer> {
   const bytes = new Uint8ClampedArray(pixels.length * 4);
   for (let index = 0; index < pixels.length; index += 1) {
     const offset = index * 4;

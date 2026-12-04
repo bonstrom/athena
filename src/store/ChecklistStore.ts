@@ -546,7 +546,7 @@ export const useChecklistStore = create<ChecklistState>((set, get) => {
         if (!target) return 'Error: group not found.';
         const groupItems = topicItems.filter((item) => item.groupId === target.id);
         const resolved: ChecklistItem[] = [];
-        for (const id of args.itemIds as string[]) {
+        for (const id of args.itemIds) {
           const found = resolveById(groupItems, id);
           if (!found) return `Error: item ${id} not found in this group.`;
           if (resolved.some((existing) => existing.id === found.id)) return `Error: duplicate item ID ${id}.`;
@@ -609,7 +609,7 @@ export const useChecklistStore = create<ChecklistState>((set, get) => {
         const args = parseArgs(argsJson);
         if (!args || !Array.isArray(args.itemIds) || !args.itemIds.every((id) => typeof id === 'string')) return 'Error: invalid arguments.';
         const resolved: ChecklistItem[] = [];
-        for (const id of args.itemIds as string[]) {
+        for (const id of args.itemIds) {
           const found = resolveById(topicItems, id);
           if (!found) return `Error: item ${id} not found.`;
           if (!resolved.some((existing) => existing.id === found.id)) resolved.push(found);

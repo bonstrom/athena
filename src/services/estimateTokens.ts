@@ -36,7 +36,7 @@ export function estimateTokens(
 
     // Limit cache size to 100 entries (LRU: evict least-recently-used first)
     if (promptCache.size >= 100) {
-      const firstKey = promptCache.keys().next().value as string | undefined;
+      const firstKey = promptCache.keys().next().value;
       if (firstKey !== undefined) promptCache.delete(firstKey);
     }
     promptCache.set(promptKey, promptTokens);

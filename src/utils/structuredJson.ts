@@ -36,7 +36,7 @@ export function parseJsonObject(content: string): Record<string, unknown> | null
 export function parseStringArray(content: string): string[] | null {
   const parsed = parseJsonValue(content);
   if (Array.isArray(parsed) && parsed.every((s) => typeof s === 'string')) {
-    return parsed as string[];
+    return parsed;
   }
   return null;
 }

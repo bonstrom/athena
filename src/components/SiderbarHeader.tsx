@@ -22,7 +22,7 @@ export const SidebarHeader = (): JSX.Element => {
         >
           <Box
             component="img"
-            src={`${process.env.PUBLIC_URL}/icons/android-chrome-192x192.png`}
+            src={`${process.env.PUBLIC_URL ?? ''}/icons/android-chrome-192x192.png`}
             alt="Athena Icon"
             sx={{
               width: 28,

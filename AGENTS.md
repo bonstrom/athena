@@ -1,6 +1,6 @@
 # Athena — Agent Guide
 
-**What:** Browser-based LLM chat client (React 19, CRA 5, TypeScript 4.9.5, Zustand 5, MUI 7, Dexie 4/IndexedDB).
+**What:** Browser-based LLM chat client (React 19, Vite, TypeScript 5.9, Zustand 5, MUI 7, Dexie 4/IndexedDB).
 
 **Homepage:** https://bonstrom.github.io/athena
 
@@ -18,53 +18,48 @@ No env vars required — API keys are configured through the Settings UI and sto
 | Command                 | Purpose                                                         |
 | ----------------------- | --------------------------------------------------------------- |
 | `npm start`             | Dev server on :3000 (auto-runs `prebuild` first via `prestart`) |
-| `npm test`              | Jest watch mode (via `react-scripts test`)                      |
-| `npm run test:coverage` | Full coverage (v8, `--watchAll=false`)                          |
+| `npm test`              | Jest suite once (add `-- --watch` for watch mode)               |
+| `npm run test:coverage` | Full coverage (v8)                                             |
 | `npm run build`         | Production build                                                |
 | `npm run lint`          | ESLint all `.js/.jsx/.ts/.tsx`                                  |
 | `npm run lint:fix`      | ESLint auto-fix                                                 |
 | `npm run pretty`        | Prettier all `.ts/.tsx`                                         |
 | `npm run deploy`        | GH Pages deploy (runs `predeploy` first)                        |
-| `npm run predeploy`     | `CI=true test --watchAll=false && build`                        |
+| `npm run predeploy`     | Runs Jest in CI mode, then builds                              |
 | `npm run prebuild`      | Writes build timestamp to `public/build-version.txt`            |
 
-> **Important:** Always use `npm test` or `npm run test:coverage` — never `npx jest` directly. This project uses CRA, which configures Jest (Babel/TypeScript transforms, jsdom, etc.) internally through `react-scripts test`. Running `npx jest` bypasses this config and will fail with parse errors on TypeScript syntax.
->
-> **Running a single test file:** `npm test -- --testPathPattern="ComponentName" --watchAll=false` (matches file path by regex).
+> **Running a single test file:** `npm test -- --testPathPatterns="ComponentName"` (matches file path by regex).
 
 Run `lint` and `test:coverage` before committing. **After any TypeScript type or interface change, verify the project compiles with `npm run build`.** Type errors that don't affect tests (e.g., internal interfaces used only at build time) will break `npm start`/`build` but pass lint and tests silently.
 
 ## Code Quality (enforced by ESLint)
 
-Config: `.eslintrc.cjs` (ESLint 8, `@typescript-eslint/parser`, type-checked rules via `project: ['./tsconfig.json']`).
+Config: `eslint.config.mjs` (ESLint 10 flat config, `typescript-eslint` 8 `strictTypeChecked`, type-checked rules via `project: ['./tsconfig.json']`). Rules that are new in these presets are turned off there, with hit counts, pending adoption one at a time.
 
-- **No `any` or `as any`** — `@typescript-eslint/no-explicit-any` is `warn`, `@typescript-eslint/strict` is on.
+- **No `any` or `as any`** — `@typescript-eslint/no-explicit-any` is `warn`, `strictTypeChecked` is on.
 - `explicit-function-return-type` required (set to `warn`).
 - `unused-imports/no-unused-imports` is `error`.
 - Prettier config: `.prettierrc` — `singleQuote`, `printWidth: 120`, `bracketSameLine`, `singleAttributePerLine`.
 - `JSON.parse` result must be `unknown`, then narrowed with type guards — never `as any`.
 - `.github/copilot-instructions.md` has detailed patterns for type-safe test mocks.
-- Test files get relaxed linting: empty `src/.eslintrc` file overrides the root config (allows `require()` for `jest.isolateModules`).
+- `require()` inside `jest.isolateModules` needs a per-line `// eslint-disable-next-line @typescript-eslint/no-require-imports`.
 
 ## Architecture
 
 ### Tech Stack
 
-- **Single CRA package** (no monorepo). All source in `src/`.
+- **Single Vite package** (no monorepo). All source in `src/`.
 - **Entrypoint:** `src/index.tsx` → `App.tsx` → `<HashRouter>` with routes `/`, `/settings`, `/chat/:topicId`.
 - **UI framework:** MUI 7 with custom theme (`src/theme.tsx`). 5 color presets (Default Blue, Midnight Purple, Forest Green, Rose Pink, Golden Amber) each with light/dark palettes. Custom palette colors: `assistant` and `aiNote` (used for message bubble theming).
 - **State:** 9 Zustand stores. Cross-store access via `useXxxStore.getState()` — never use hooks outside React components.
 - **Database:** Dexie/IndexedDB (`src/database/AthenaDb.ts`) with **10 tables** across **16 schema migrations** (v1–v16). All types (`Message`, `Topic`, `Fork`, `ChecklistGroup`, `ChecklistItem`, `ChecklistHistoryEntry`, etc.) are defined in this file.
-- **Web Worker** for local semantic embeddings:
-  - `src/services/embeddingWorker.ts` — all-MiniLM-L6-v2 via `@xenova/transformers`
-  - Factory wrapper: `embeddingWorkerFactory.ts` (excluded from test coverage)
 - **Build versioning:** `npm run prestart` triggers `prebuild` which writes `public/build-version.txt`.
 
 ### Stores (`src/store/`)
 
 | Store                  | Lines | Key Responsibilities                                                                        |
 | ---------------------- | ----- | ------------------------------------------------------------------------------------------- |
-| `ChatStore.ts`         | 1555  | Messages, streaming, forks, summaries, RAG, tool loops, model selection, context management |
+| `ChatStore.ts`         | 1555  | Messages, streaming, forks, summaries, tool loops, model selection, context management      |
 | `TopicStore.ts`        | 793   | Topic CRUD, prompt selection, scratchpad, context window settings                           |
 | `ChecklistStore.ts`    | —     | Checklist groups/items CRUD, reorder, LLM generation & tool-based editing                   |
 | `DebateStore.ts`       | 629   | Dual-model debate orchestration (answer → review → consensus)                               |
@@ -88,7 +83,7 @@ Config: `.eslintrc.cjs` (ESLint 8, `@typescript-eslint/parser`, type-checked rul
 | v4      | `maxContextMessages` on topics, `parentMessageId` on messages                     |
 | v5      | Backfill `parentMessageId` from message ordering                                  |
 | v6      | `predefinedPrompts`, `userSettings` tables                                        |
-| v7      | `embedding` field on messages (no new index)                                      |
+| v7      | `embedding` field on messages (semantic search; feature since removed)            |
 | v8      | `mode` index on topics for debate mode                                            |
 | v9      | `modelId` on topics (per-chat model memory), backfill from last assistant message |
 | v10     | `summaryTokens`, `summaryCost` on messages                                        |
@@ -108,7 +103,6 @@ All migrations wrap logic in try/catch with `[migration-error]` `console.error` 
 - Core: `id`, `topicId`, `forkId`, `type` (user/assistant/system/aiNote), `content`, `model`, `created`
 - Usage: `promptTokens`, `completionTokens`, `cachedTokens`, `cacheCreationTokens`, `totalCost`
 - Features: `reasoning`, `toolLogs`, `parentMessageId`, `attachments[]`, `rawResponse`
-- RAG: `embedding` (number[] | null)
 - Summarization: `summary`, `summaryTokens`, `summaryCost`, `summaryReadCount`
 - Debate: `debateSide` (left/right), `debatePhase` (answer/review/final/consensus)
 
@@ -130,7 +124,6 @@ All migrations wrap logic in try/catch with `[migration-error]` `console.error` 
 | `@dnd-kit/*` (core, sortable, modifiers, utilities)              | Drag-and-drop fork tab reordering                              |
 | `zustand` 5                                                      | State management                                               |
 | `dexie` 4 + `dexie-react-hooks` + `dexie-export-import`          | IndexedDB ORM, React hooks, JSON export/import                 |
-| `@xenova/transformers`                                           | Local semantic embedding generation (no local text generation) |
 | `react-markdown` + `remark-gfm` + `remark-math` + `rehype-katex` | Markdown rendering with GFM tables + LaTeX math                |
 | `react-syntax-highlighter`                                       | Code block syntax highlighting                                 |
 | `katex`                                                          | Math typesetting (used by remark-math/rehype-katex)            |
@@ -178,7 +171,7 @@ Key LLM features:
 - **Vision**: Image attachments sent as `image_url` content parts
 - **DeepSeek peak hours**: 2x pricing at 01:00–04:00 UTC and 06:00–10:00 UTC on weekdays, shown with a flame icon in the chat header
 - **Per-chat model memory**: `topic.modelId` stores the last model used for each topic
-- **Context window**: Managed via token estimation (`gpt-tokenizer`), RAG-aware message selection, and `maxContextMessages` per-topic limit
+- **Context window**: Managed via token estimation (`gpt-tokenizer`), older-message truncation (`MESSAGE_PREVIEW_LIMIT`) with a `read_messages` directory, and `maxContextMessages` per-topic limit
 - **Tool calling**: Models with `supportsTools: true` can invoke `read_messages`, `list_messages`, `manage_scratchpad`, and web search tools
 - **Clarification**: Models ask follow-up questions as ordinary assistant messages (guidance in `CLARIFICATION_INSTRUCTIONS`); there is no dedicated ask-user tool or pending-question state
 
@@ -218,19 +211,6 @@ When `topic.mode === 'debate'`, two models engage in a structured debate:
 
 Orchestrated by `DebateStore.ts` through `<DebateComposer>` and `<DebateView>`.
 
-### RAG / Semantic Search (`src/services/embeddingService.ts`, `embeddingWorker.ts`)
-
-Messages can have semantic embeddings (`message.embedding: number[] | null` generated via `all-MiniLM-L6-v2`). Used for retrieval-augmented generation when building LLM context. Constants in `src/constants.ts`:
-
-| Constant            | Value | Purpose                                    |
-| ------------------- | ----- | ------------------------------------------ |
-| `RAG_TOP_K`         | 5     | Number of similar messages to retrieve     |
-| `RAG_MIN_SCORE`     | 0.3   | Minimum cosine similarity threshold        |
-| `RAG_MAX_CHARS`     | 4000  | Total RAG block size injected into context |
-| `RAG_CONTENT_LIMIT` | 800   | Truncated per-message preview length       |
-
-Run via `useEmbeddingBackfill()` hook on app startup, processes messages that lack embeddings.
-
 ### Message Summarization
 
 Long assistant messages can be summarized. Metadata stored on the message:
@@ -258,14 +238,14 @@ Time-based usage tracking via daily `AnalyticsSnapshot` records. The rollup serv
 ## Testing
 
 - Keep successful tests quiet, especially `CuratorView.test.tsx` and `ChatStore.test.ts`: fix incomplete mocks (including usage tracking and analytics rollup) or scope suppression to explicitly expected logs. Do not globally silence unexpected warnings or hide failures.
-- Jest via `react-scripts test` (CRA defaults). All Jest config in `package.json` `jest` key. No separate `jest.config.*` file.
+- Standalone Jest with jsdom; `package.json` contains Jest settings and `babel.config.cjs` provides test transforms.
 - **Manual mocks** in `src/__mocks__/`:
   - ESM packages: `react-markdown.js`, `remark-gfm.js`, `remark-math.js`, `rehype-katex.js`, `react-syntax-highlighter.js`, `react-syntax-highlighter-dist.js`
   - UI libraries: `@mui/x-charts.tsx`, `@dnd-kit/core.js`, `@dnd-kit/modifiers.js`, `@dnd-kit/sortable.js`, `@dnd-kit/utilities.js`
   - Other: `mermaid.js`
 - **Jest moduleNameMapper** maps `gpt-tokenizer` → CJS, `react-router-dom` → dist, `dompurify` → purify.cjs, and all manual mocks.
 - **Setup:** `src/setupTests.ts` polyfills `TextEncoder`, `TextDecoder`, `ReadableStream`, `crypto.randomUUID()` (deterministic UUIDs), `Element.scrollIntoView()`. Suppresses known console noise (act() warnings, MUI disabled-button warnings, expected error messages like "Failed to load messages").
-- **Coverage ignores:** `src/index.tsx`, `src/services/embeddingWorkerFactory.ts`, `src/reportWebVitals.ts`, `src/testUtils/storeMocks.ts`.
+- **Coverage ignores:** `src/index.tsx`, `src/reportWebVitals.ts`, `src/testUtils/storeMocks.ts`.
 - **Patterns:** `jest.mock()` at module scope, `jest.isolateModules()` for fresh store state, `jest.mocked()` for typed mocks.
 - Mock return types must be **explicit** (e.g., `(): number[] => ...`). No implicit `new Array(n).fill(...)`.
 - `crypto.randomUUID()` used for all ID generation (polyfilled in tests via `setupTests.ts`).
@@ -336,11 +316,9 @@ it('renders the component', () => {
 
 ### Common Test Pitfalls
 
-- **No CRACO** — Jest is configured entirely through `package.json` `jest` key. No `craco.config.js` or `jest.config.js`.
 - **Dexie runs in tests** — mock `athenaDb` or use `jest.isolateModules()` for stores that depend on it at import time.
-- **`jest.isolateModules` requires `require()`** — `import` statements don't work inside `jest.isolateModules()`. The empty `src/.eslintrc` allows `require()` in test files.
+- **`jest.isolateModules` requires `require()`** — `import` statements don't work inside `jest.isolateModules()`. Add `// eslint-disable-next-line @typescript-eslint/no-require-imports` above each `require()`.
 - **`gpt-tokenizer`** is CJS-only — Jest maps it to the CJS build via `moduleNameMapper`.
-- **Workers** — always mock worker factories; they're excluded from coverage but imports still fail in jsdom.
 - **`@mui/x-charts`** — mock via `src/__mocks__/@mui/x-charts.tsx` which returns stub `div` elements for LineChart, PieChart.
 
 ## Improvement Backlog
@@ -359,7 +337,7 @@ it('renders the component', () => {
 
 ### [ISSUE-6] Add missing test coverage — ChatStore.ts
 
-**File:** `src/store/ChatStore.ts` (1555 lines) — largest store, core of the app. Test file exists but many branches (streaming, tool loops, RAG, fork switching, summaries, embedding backfill) need coverage.
+**File:** `src/store/ChatStore.ts` (1555 lines) — largest store, core of the app. Test file exists but many branches (streaming, tool loops, fork switching, summaries) need coverage.
 
 ### [ISSUE-7] Add missing test coverage — ProviderStore.ts
 

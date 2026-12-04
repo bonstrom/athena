@@ -4,7 +4,7 @@ export function BuildVersion(): JSX.Element {
   const [version, setVersion] = useState<string | null>(null);
 
   useEffect(() => {
-    fetch(process.env.PUBLIC_URL + '/build-version.txt')
+    fetch(`${process.env.PUBLIC_URL ?? ''}/build-version.txt`)
       .then((res) => {
         if (!res.ok) throw new Error('Not found');
         const contentType = res.headers.get('content-type') ?? '';

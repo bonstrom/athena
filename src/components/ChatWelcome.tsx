@@ -25,7 +25,7 @@ const ChatWelcome: React.FC = () => {
       <Box sx={{ mb: 2 }}>
         <Box
           component="img"
-          src={`${process.env.PUBLIC_URL || ''}/icons/android-chrome-192x192.png`}
+          src={`${process.env.PUBLIC_URL ?? ''}/icons/android-chrome-192x192.png`}
           alt="Athena Logo"
           sx={{ width: 88, height: 88, display: 'block' }}
         />

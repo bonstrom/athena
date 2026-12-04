@@ -24,3 +24,6 @@ yarn-error.log*
 
 # auto-generated
 /public/build-version.txt
+
+# Windows Defender DLP metadata streams (created when copying from Windows)
+*:sec.endpointdlp
