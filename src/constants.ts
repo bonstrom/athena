@@ -17,11 +17,8 @@ export const DEEPSEEK_PEAK_HOURS_UTC: { start: number; end: number }[] = [
 
 export const DEEPSEEK_PEAK_MULTIPLIER = 2;
 
-// RAG (Retrieval-Augmented Generation) tuning constants
-export const RAG_TOP_K = 5; // number of semantically similar messages to retrieve
-export const RAG_MIN_SCORE = 0.3; // discard weakly-related matches below this cosine similarity
-export const RAG_MAX_CHARS = 4000; // hard cap on total RAG block size injected into context
-export const RAG_CONTENT_LIMIT = 800; // truncate individual messages; LLM can fetch full content via read_messages
+// Older messages longer than this are truncated in the LLM context; the LLM can fetch full content via read_messages
+export const MESSAGE_PREVIEW_LIMIT = 800;
 export const MESSAGE_RETRIEVAL_INSTRUCTIONS = `Use message summaries ([SUMMARY] or [S]) and previews to locate relevant historical messages, not as replacement answers or verified evidence. When needed details are missing or marked [TRUNCATED], call read_messages before answering; do not reconstruct them from a summary. No retrieval is needed when the relevant original content is already available in full. Use list_messages when the provided directory is insufficient.`;
 export const CLARIFICATION_INSTRUCTIONS = `Ask a concise clarifying question only when missing information would materially change your answer. Check the relevant conversation history first when appropriate. Otherwise, proceed using a reasonable assumption and state it briefly. Do not ask unnecessary follow-up questions.`;
 

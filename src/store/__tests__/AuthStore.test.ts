@@ -27,7 +27,6 @@ interface AuthStoreSlice {
   colorTheme: string;
   checklistCelebrations: boolean;
   setChecklistCelebrations: (enabled: boolean) => void;
-  ragEnabled: boolean;
   maxContextTokens: number;
   messageRetrievalEnabled: boolean;
   summaryModel: string;
@@ -41,7 +40,6 @@ interface AuthStoreSlice {
   addPredefinedPrompt: (prompt: { id: string; name: string; content: string }) => void;
   updatePredefinedPrompt: (prompt: { id: string; name: string; content: string }) => void;
   deletePredefinedPrompt: (id: string) => void;
-  setRagEnabled: (enabled: boolean) => void;
   setContextWindowRatio: (ratio: number) => void;
   clearAuth: () => void;
 }
@@ -61,7 +59,7 @@ function loadAuthStore(): AuthStoreLike {
       }),
       { virtual: true },
     );
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
     loadedStore = (require('../../store/AuthStore') as { useAuthStore: AuthStoreLike }).useAuthStore;
   });
 
@@ -78,12 +76,6 @@ describe('AuthStore', () => {
     mockDeletePredefinedPrompt.mockImplementation((): Promise<void> => Promise.resolve());
     mockBulkAddPredefinedPrompts.mockImplementation((): Promise<unknown> => Promise.resolve());
     localStorage.clear();
-  });
-
-  it('defaults ragEnabled to false when no persisted value exists', () => {
-    const store = loadAuthStore();
-
-    expect(store.getState().ragEnabled).toBe(false);
   });
 
   it('defaults to the system font and safely ignores invalid saved fonts', () => {
@@ -114,26 +106,8 @@ describe('AuthStore', () => {
     expect(localStorage.getItem('checklistCelebrations')).toBeNull();
   });
 
-  it('uses persisted ragEnabled=true when explicitly stored', () => {
-    localStorage.setItem('ragEnabled', 'true');
-
-    const store = loadAuthStore();
-
-    expect(store.getState().ragEnabled).toBe(true);
-  });
-
-  it('setRagEnabled persists to localStorage and updates state', () => {
-    const store = loadAuthStore();
-
-    store.getState().setRagEnabled(true);
-
-    expect(store.getState().ragEnabled).toBe(true);
-    expect(localStorage.getItem('ragEnabled')).toBe('true');
-  });
-
-  it('clearAuth resets RAG and context defaults and clears persisted keys', () => {
+  it('clearAuth resets context defaults and clears persisted keys', () => {
     localStorage.setItem('userName', 'Athena User');
-    localStorage.setItem('ragEnabled', 'true');
     localStorage.setItem('maxContextTokens', '32000');
     localStorage.setItem('messageRetrievalEnabled', 'false');
 
@@ -143,10 +117,8 @@ describe('AuthStore', () => {
 
     const state = store.getState();
     expect(state.userName).toBe('');
-    expect(state.ragEnabled).toBe(false);
     expect(state.maxContextTokens).toBe(16000);
     expect(state.messageRetrievalEnabled).toBe(true);
-    expect(localStorage.getItem('ragEnabled')).toBeNull();
     expect(localStorage.getItem('maxContextTokens')).toBeNull();
     expect(localStorage.getItem('messageRetrievalEnabled')).toBeNull();
     expect(mockClearPredefinedPrompts).toHaveBeenCalledTimes(1);
@@ -220,12 +192,12 @@ describe('AuthStore', () => {
 
     expect(store.getState().summaryModel).toBe('same');
     expect(store.getState().replyPredictionModel).toBe('same');
-    expect(store.getState().ragEnabled).toBe(true);
     expect(localStorage.getItem('summaryModel')).toBe('same');
     expect(localStorage.getItem('replyPredictionModel')).toBe('same');
     expect(localStorage.getItem('llmSuggestionEnabled')).toBeNull();
     expect(localStorage.getItem('llmModelSelected')).toBeNull();
     expect(localStorage.getItem('llmModelDownloadStatus')).toBeNull();
+    expect(localStorage.getItem('ragEnabled')).toBeNull();
   });
 
   it('setContextWindowRatio clamps values below 0.1 to 0.1', () => {

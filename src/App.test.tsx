@@ -41,7 +41,6 @@ jest.mock('./components/GlobalErrorSnackbar', () => ({
 }));
 
 jest.mock('./hooks/useAutoBackup', () => ({ useAutoBackup: jest.fn() }));
-jest.mock('./hooks/useEmbeddingBackfill', () => ({ useEmbeddingBackfill: jest.fn() }));
 jest.mock('./store/AuthStore', () => ({ useAuthStore: jest.fn() }));
 jest.mock('./store/ChatStore', () => ({
   useChatStore: {
@@ -89,13 +88,11 @@ jest.mock('./pages/ChatView', () => {
 
 import App from './App';
 import { useAutoBackup } from './hooks/useAutoBackup';
-import { useEmbeddingBackfill } from './hooks/useEmbeddingBackfill';
 import { useAuthStore } from './store/AuthStore';
 import { rebuildAnalyticsOwnership } from './services/analyticsRollupService';
 
 const mockUseAuthStore = jest.mocked(useAuthStore);
 const mockUseAutoBackup = jest.mocked(useAutoBackup);
-const mockUseEmbeddingBackfill = jest.mocked(useEmbeddingBackfill);
 const mockRebuildAnalyticsOwnership = jest.mocked(rebuildAnalyticsOwnership);
 
 beforeEach(() => {
@@ -111,6 +108,5 @@ test('renders app shell and triggers startup hooks', () => {
   expect(screen.getByTestId('chat-layout')).toBeInTheDocument();
   expect(screen.getByTestId('global-error-snackbar')).toBeInTheDocument();
   expect(mockUseAutoBackup).toHaveBeenCalledWith(5);
-  expect(mockUseEmbeddingBackfill).toHaveBeenCalled();
   expect(mockRebuildAnalyticsOwnership).toHaveBeenCalled();
 });

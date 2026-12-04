@@ -94,7 +94,6 @@ function createStats(overrides: Partial<AnalyticsStats> = {}): AnalyticsStats {
     totalForks: 2,
     debateTopicCount: 1,
     messagesWithReasoning: 5,
-    totalEmbeddings: 30,
     totalLatencyMs: 42000,
     latencyCount: 20,
     latencyCompletionTokens: 4000,
@@ -105,7 +104,6 @@ function createStats(overrides: Partial<AnalyticsStats> = {}): AnalyticsStats {
       aiSummaryEnabled: 'ON',
       summaryModel: 'gpt-4',
       replyPredictionEnabled: 'OFF',
-      ragEnabled: 'ON',
       ttsEnabled: 'OFF',
       maxContextTokens: '128000',
       defaultMaxContextMessages: '20',
@@ -478,7 +476,7 @@ describe('buildAnalyticsReport', () => {
     const report = build();
 
     expect(report).toContain('| Messages with a stored summary | 5 |');
-    expect(report).toContain('| Messages with ≥1 tracked retrieval (directory, truncation, or RAG) | 3/5 (60%) |');
+    expect(report).toContain('| Messages with ≥1 tracked retrieval (directory or truncation) | 3/5 (60%) |');
     expect(report).toContain('| Tracked retrieval events | 10 |');
     expect(report).toContain('Summaries are generated lazily when a long message is first represented');
   });

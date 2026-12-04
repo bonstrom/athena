@@ -38,7 +38,6 @@ interface AuthStoreState {
   predefinedPrompts: unknown[];
   messageRetrievalEnabled: boolean;
   aiSummaryEnabled: boolean;
-  ragEnabled?: boolean;
   summaryModel?: string;
   replyPredictionEnabled: boolean;
   replyPredictionModel: string;
@@ -84,7 +83,6 @@ const mockAskLlmStream = jest.fn<Promise<AskLlmResult>, unknown[]>();
 const mockAuthGetState = jest.fn<AuthStoreState, []>();
 const mockProviderGetState = jest.fn<ProviderStoreState, []>();
 const mockAddNotification = jest.fn();
-const mockGenerateEmbedding = jest.fn<Promise<number[]>, [string]>();
 const mockGetDefaultModel = jest.fn<UserChatModel, []>();
 const mockGetAvailableModels = jest.fn<UserChatModel[], []>();
 
@@ -165,13 +163,6 @@ jest.mock('../../services/llmService', () => ({
 jest.mock('../../services/mediaService', () => ({
   generateImage: jest.fn<Promise<string>, [string]>(),
   generateMusic: jest.fn<Promise<string>, [string]>(),
-}));
-
-jest.mock('../../services/embeddingService', () => ({
-  embeddingService: {
-    isReady: false,
-    generateEmbedding: (...args: [string]): Promise<number[]> => mockGenerateEmbedding(...args),
-  },
 }));
 
 jest.mock('../../services/backupService', () => ({
@@ -268,7 +259,6 @@ describe('ChatStore', () => {
       predefinedPrompts: [],
       messageRetrievalEnabled: true,
       aiSummaryEnabled: false,
-      ragEnabled: false,
       replyPredictionEnabled: false,
       replyPredictionModel: 'same',
       llmModelSelected: 'qwen3.5-0.8b',
@@ -772,7 +762,6 @@ describe('ChatStore', () => {
       predefinedPrompts: [],
       messageRetrievalEnabled: true,
       aiSummaryEnabled: false,
-      ragEnabled: false,
       replyPredictionEnabled: false,
       replyPredictionModel: 'same',
       llmModelSelected: 'qwen3.5-0.8b',
@@ -1688,141 +1677,6 @@ describe('ChatStore', () => {
     expect(useChatStore.getState().sending).toBe(false);
   });
 
-  it('addMessage continues even when embedding generation fails', async () => {
-    const warnSpy = jest.spyOn(console, 'warn').mockImplementation((): void => undefined);
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
-    const { embeddingService } = require('../../services/embeddingService') as {
-      embeddingService: { isReady: boolean };
-    };
-    embeddingService.isReady = true;
-    mockAuthGetState.mockReturnValue({ ...mockAuthGetState(), ragEnabled: true });
-    mockGenerateEmbedding.mockRejectedValueOnce(new Error('Embedding failed'));
-
-    const message: Message = {
-      id: 'msg-embedding-fail',
-      topicId: 'topic-1',
-      forkId: 'main',
-      type: 'user',
-      content: 'Trigger embedding',
-      created: '2024-01-01T00:00:00.000Z',
-      isDeleted: false,
-      includeInContext: false,
-      failed: false,
-      promptTokens: 0,
-      completionTokens: 0,
-      totalCost: 0,
-    };
-
-    await expect(useChatStore.getState().addMessage(message)).resolves.toBeUndefined();
-
-    await Promise.resolve();
-    expect(warnSpy).toHaveBeenCalledWith(
-      '[ChatStore] Failed to generate embedding for message',
-      'msg-embe',
-      '— message will not appear in RAG results:',
-      expect.any(Error),
-    );
-
-    embeddingService.isReady = false;
-    warnSpy.mockRestore();
-  });
-
-  it('does not generate embeddings while RAG is disabled', async () => {
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
-    const { embeddingService } = require('../../services/embeddingService') as {
-      embeddingService: { isReady: boolean };
-    };
-    embeddingService.isReady = true;
-    mockAuthGetState.mockReturnValue({ ...mockAuthGetState(), ragEnabled: false });
-
-    await useChatStore.getState().addMessage({
-      id: 'msg-rag-off',
-      topicId: 'topic-1',
-      forkId: 'main',
-      type: 'user',
-      content: 'No embedding should be generated',
-      created: '2024-01-01T00:00:00.000Z',
-      isDeleted: false,
-      includeInContext: false,
-      failed: false,
-      promptTokens: 0,
-      completionTokens: 0,
-      totalCost: 0,
-    });
-
-    expect(mockGenerateEmbedding).not.toHaveBeenCalled();
-    embeddingService.isReady = false;
-  });
-
-  it('generates embeddings when RAG is enabled', async () => {
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
-    const { embeddingService } = require('../../services/embeddingService') as {
-      embeddingService: { isReady: boolean };
-    };
-    embeddingService.isReady = true;
-    mockAuthGetState.mockReturnValue({ ...mockAuthGetState(), ragEnabled: true });
-    mockGenerateEmbedding.mockResolvedValueOnce([0.1, 0.2]);
-
-    await useChatStore.getState().addMessage({
-      id: 'msg-rag-on',
-      topicId: 'topic-1',
-      forkId: 'main',
-      type: 'user',
-      content: 'Generate an embedding for this message',
-      created: '2024-01-01T00:00:00.000Z',
-      isDeleted: false,
-      includeInContext: false,
-      failed: false,
-      promptTokens: 0,
-      completionTokens: 0,
-      totalCost: 0,
-    });
-    await new Promise<void>((resolve) => setTimeout(resolve, 0));
-
-    expect(mockGenerateEmbedding).toHaveBeenCalledWith('Generate an embedding for this message');
-    expect(mockDbUpdate).toHaveBeenCalledWith('msg-rag-on', { embedding: [0.1, 0.2] });
-    embeddingService.isReady = false;
-  });
-
-  it('discards an embedding when RAG is disabled before it is written', async () => {
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
-    const { embeddingService } = require('../../services/embeddingService') as {
-      embeddingService: { isReady: boolean };
-    };
-    embeddingService.isReady = true;
-    mockAuthGetState.mockReturnValue({ ...mockAuthGetState(), ragEnabled: true });
-
-    let resolveEmbedding: ((vector: number[]) => void) | undefined;
-    mockGenerateEmbedding.mockReturnValueOnce(
-      new Promise<number[]>((resolve) => {
-        resolveEmbedding = resolve;
-      }),
-    );
-
-    await useChatStore.getState().addMessage({
-      id: 'msg-rag-toggle',
-      topicId: 'topic-1',
-      forkId: 'main',
-      type: 'user',
-      content: 'RAG is about to be disabled',
-      created: '2024-01-01T00:00:00.000Z',
-      isDeleted: false,
-      includeInContext: false,
-      failed: false,
-      promptTokens: 0,
-      completionTokens: 0,
-      totalCost: 0,
-    });
-
-    // Simulate the user disabling RAG while the local model is still encoding.
-    mockAuthGetState.mockReturnValue({ ...mockAuthGetState(), ragEnabled: false });
-    resolveEmbedding?.([0.3, 0.4]);
-    await new Promise<void>((resolve) => setTimeout(resolve, 0));
-
-    expect(mockDbUpdate).not.toHaveBeenCalledWith('msg-rag-toggle', { embedding: [0.3, 0.4] });
-    embeddingService.isReady = false;
-  });
-
   it('setHighlightedMessageId sets and clears highlighted message id', () => {
     useChatStore.setState({ highlightedMessageId: null });
     useChatStore.getState().setHighlightedMessageId('msg-highlight');
@@ -2017,7 +1871,7 @@ describe('ChatStore', () => {
       scratchpad: 'User prefers TypeScript',
     });
 
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { useTopicStore } = require('../../store/TopicStore') as {
       useTopicStore: { getState: () => TopicStoreState };
     };
@@ -2129,7 +1983,6 @@ describe('ChatStore', () => {
       predefinedPrompts: [],
       messageRetrievalEnabled: true,
       aiSummaryEnabled: false,
-      ragEnabled: false,
       replyPredictionEnabled: false,
       replyPredictionModel: 'same',
       llmModelSelected: 'qwen3.5-0.8b',
@@ -2148,7 +2001,7 @@ describe('ChatStore', () => {
       selectedPromptIds: ['prompt-1'],
     });
 
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { useTopicStore } = require('../../store/TopicStore') as {
       useTopicStore: { getState: () => TopicStoreState };
     };
@@ -2662,7 +2515,7 @@ describe('ChatStore', () => {
       activeForkId: 'alt-fork',
     });
 
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { useTopicStore } = require('../../store/TopicStore') as {
       useTopicStore: { getState: () => TopicStoreState };
     };
@@ -2724,7 +2577,7 @@ describe('ChatStore', () => {
   it('sendMessageStream handles image generation path', async () => {
     useChatStore.setState({ imageGenerationEnabled: true });
 
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { generateImage } = require('../../services/mediaService') as {
       generateImage: jest.Mock<Promise<{ content: string; attachment: object; model: string }>, [string, AbortSignal]>;
     };
@@ -2749,7 +2602,7 @@ describe('ChatStore', () => {
   it('sendMessageStream handles image generation failure', async () => {
     useChatStore.setState({ imageGenerationEnabled: true });
 
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { generateImage } = require('../../services/mediaService') as {
       generateImage: jest.Mock<Promise<{ content: string; attachment: object; model: string }>, [string, AbortSignal]>;
     };
@@ -2772,7 +2625,7 @@ describe('ChatStore', () => {
   it('sendMessageStream handles music generation path', async () => {
     useChatStore.setState({ musicGenerationEnabled: true });
 
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { generateMusic } = require('../../services/mediaService') as {
       generateMusic: jest.Mock<Promise<{ content: string; attachment: object; model: string }>, [string, AbortSignal]>;
     };
@@ -2797,7 +2650,7 @@ describe('ChatStore', () => {
   it('sendMessageStream handles music generation failure', async () => {
     useChatStore.setState({ musicGenerationEnabled: true });
 
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { generateMusic } = require('../../services/mediaService') as {
       generateMusic: jest.Mock<Promise<{ content: string; attachment: object; model: string }>, [string, AbortSignal]>;
     };
@@ -2846,7 +2699,7 @@ describe('ChatStore', () => {
   it('sendMessageStream handles AbortError during image generation', async () => {
     useChatStore.setState({ imageGenerationEnabled: true });
 
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { generateImage } = require('../../services/mediaService') as {
       generateImage: jest.Mock<Promise<{ content: string; attachment: object; model: string }>, [string, AbortSignal]>;
     };
@@ -2864,7 +2717,7 @@ describe('ChatStore', () => {
   it('sendMessageStream handles AbortError during music generation', async () => {
     useChatStore.setState({ musicGenerationEnabled: true });
 
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { generateMusic } = require('../../services/mediaService') as {
       generateMusic: jest.Mock<Promise<{ content: string; attachment: object; model: string }>, [string, AbortSignal]>;
     };
@@ -3196,7 +3049,7 @@ describe('ChatStore', () => {
       modelId: 'api-saved-model',
     });
 
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { useTopicStore } = require('../../store/TopicStore') as {
       useTopicStore: { getState: () => TopicStoreState };
     };
@@ -3225,7 +3078,7 @@ describe('ChatStore', () => {
 
     const topicWithoutModel: Topic = createTopic({ id: 'topic-no-model', name: 'Topic without model' });
 
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { useTopicStore } = require('../../store/TopicStore') as {
       useTopicStore: { getState: () => TopicStoreState };
     };
@@ -3259,7 +3112,7 @@ describe('ChatStore', () => {
       modelId: 'non-existent-model',
     });
 
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { useTopicStore } = require('../../store/TopicStore') as {
       useTopicStore: { getState: () => TopicStoreState };
     };

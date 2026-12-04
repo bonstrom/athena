@@ -4,7 +4,6 @@ import { Box, CircularProgress } from '@mui/material';
 import ChatLayout from './components/ChatLayout';
 import { GlobalErrorSnackbar } from './components/GlobalErrorSnackbar';
 import { useAutoBackup } from './hooks/useAutoBackup';
-import { useEmbeddingBackfill } from './hooks/useEmbeddingBackfill';
 import { useAuthStore } from './store/AuthStore';
 import { useChatStore } from './store/ChatStore';
 import { usePixelStore } from './store/PixelStore';
@@ -27,7 +26,6 @@ const RouteFallback: React.FC = () => (
 const App: React.FC = () => {
   const { backupInterval } = useAuthStore();
   useAutoBackup(backupInterval); // Run auto-backup based on user preference
-  useEmbeddingBackfill(); // Backfill message embeddings for RAG
 
   useEffect(() => {
     // Repair analytics ownership once (if needed), then start the normal

@@ -41,7 +41,6 @@ export interface AnalyticsStats {
   totalForks: number;
   debateTopicCount: number;
   messagesWithReasoning: number;
-  totalEmbeddings: number;
   totalLatencyMs: number;
   latencyCount: number;
   /**
@@ -100,7 +99,7 @@ export interface AnalyticsExport {
  * payload definition so the disclosure cannot drift from the actual data.
  */
 export const ANALYTICS_EXPORT_PRIVACY_NOTE =
-  'Aggregate usage statistics only. Includes message and token counts, message-size distributions, cost (in USD), latency, model, provider, and background-operation usage, web-search and attachment counts, summary usage, counts of forks, debate topics, scratchpads, reasoning messages, and embeddings, first/last activity timestamps, feature settings, your user name, a random device ID, the app version, and the export time. It does not include conversations, message content, topic names, prompts, attachments, scratchpads, or API keys.';
+  'Aggregate usage statistics only. Includes message and token counts, message-size distributions, cost (in USD), latency, model, provider, and background-operation usage, web-search and attachment counts, summary usage, counts of forks, debate topics, scratchpads, and reasoning messages, first/last activity timestamps, feature settings, your user name, a random device ID, the app version, and the export time. It does not include conversations, message content, topic names, prompts, attachments, scratchpads, or API keys.';
 
 export interface TrendRow {
   date: string;
@@ -273,7 +272,7 @@ function aggregateProviderBreakdown(
   const merged: Record<string, { messages: number; cost: number; tokens: number }> = {};
   const promptTokens = attributedPromptTokens(messages);
   const addUsage = (provider: string): { messages: number; cost: number; tokens: number } => {
-    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
+     
     merged[provider] = merged[provider] ?? { messages: 0, cost: 0, tokens: 0 };
     return merged[provider];
   };
@@ -324,7 +323,7 @@ function aggregateModelUsage(messages: Message[], operationUsages: LlmOperationU
   const promptTokens = attributedPromptTokens(messages);
   const ensure = (model: string, provider: string, providerId?: string): ModelUsageRow => {
     const key = JSON.stringify([model, providerId ?? provider]);
-    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
+     
     merged[key] = merged[key] ?? { ...createEmptyModelUsageRow(model), provider, ...(providerId ? { providerId } : {}) };
     return merged[key];
   };
@@ -367,7 +366,7 @@ function aggregateModelUsage(messages: Message[], operationUsages: LlmOperationU
 function aggregateOperationUsage(operationUsages: LlmOperationUsage[]): OperationUsageRow[] {
   const merged: Record<string, OperationUsageRow> = {};
   for (const operation of operationUsages) {
-    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
+     
     const entry = (merged[operation.operationType] ??= {
       operation: operation.operationType,
       calls: 0,
@@ -421,7 +420,6 @@ export async function computeLocalStats(): Promise<AnalyticsStats> {
     totalForks: 0,
     debateTopicCount: 0,
     messagesWithReasoning: 0,
-    totalEmbeddings: 0,
     totalLatencyMs: 0,
     latencyCount: 0,
     latencyCompletionTokens: 0,
@@ -459,7 +457,6 @@ export async function computeLocalStats(): Promise<AnalyticsStats> {
     stats.totalWebSearches += m.searchCount ?? 0;
 
     if (m.reasoning) stats.messagesWithReasoning++;
-    if (m.embedding) stats.totalEmbeddings++;
 
     if (m.latencyMs != null && m.latencyMs > 0) {
       stats.totalLatencyMs += m.latencyMs;
@@ -521,7 +518,6 @@ export async function computeLocalStats(): Promise<AnalyticsStats> {
     aiSummaryEnabled: auth.aiSummaryEnabled ? 'ON' : 'OFF',
     summaryModel: auth.summaryModel,
     replyPredictionEnabled: auth.replyPredictionEnabled ? 'ON' : 'OFF',
-    ragEnabled: auth.ragEnabled ? 'ON' : 'OFF',
     ttsEnabled: auth.ttsEnabled ? 'ON' : 'OFF',
     maxContextTokens: String(auth.maxContextTokens),
     defaultMaxContextMessages: String(auth.defaultMaxContextMessages),
@@ -556,7 +552,7 @@ export function saveImportedSource(source: AnalyticsExport): void {
 
 export function removeImportedSource(deviceId: string): void {
   const sources = getImportedSourcesRaw();
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+   
   const { [deviceId]: _removed, ...rest } = sources;
   localStorage.setItem('analyticsImportedSources', JSON.stringify(rest));
 }
@@ -678,7 +674,7 @@ export async function computeToolUsageBreakdown(): Promise<ToolUsageRow[]> {
   const merged: Record<string, { calls: number; successCount: number; errors: string[] }> = {};
   for (const snap of snapshots) {
     for (const [tool, stats] of Object.entries(snap.toolStats ?? {})) {
-      // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
+       
       merged[tool] = merged[tool] ?? { calls: 0, successCount: 0, errors: [] };
       merged[tool].calls += stats.calls;
       merged[tool].successCount += stats.successCount;
@@ -725,7 +721,7 @@ async function computeToolUsageFromMessages(): Promise<ToolUsageRow[]> {
           const resultStr = trObj.result;
           if (typeof toolName !== 'string') continue;
 
-          // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
+           
           merged[toolName] = merged[toolName] ?? { calls: 0, successCount: 0, errors: [] };
           merged[toolName].calls++;
           if (typeof resultStr !== 'string' || !resultStr.startsWith('Error')) {
@@ -854,8 +850,7 @@ export function getCombinedStats(local?: AnalyticsStats): CombinedStats {
       totalForks: 0,
       debateTopicCount: 0,
       messagesWithReasoning: 0,
-      totalEmbeddings: 0,
-      totalLatencyMs: 0,
+        totalLatencyMs: 0,
       latencyCount: 0,
       latencyCompletionTokens: 0,
       firstMessageAt: null,

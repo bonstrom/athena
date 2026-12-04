@@ -36,7 +36,6 @@ import { trackOperationFailure, trackOperationUsage } from '../services/usageTra
 import { registerLazySummaryHandler } from '../services/summaryScheduler';
 import { useAuthStore } from './AuthStore';
 import { getLegacyBuiltInAttribution } from '../types/provider';
-import { embeddingService } from '../services/embeddingService';
 import { useCuratorStore } from './CuratorStore';
 import { executeWebSearch, executeFetch, hasWebSearchApiKey } from '../services/webSearchService';
 import { PIXEL_TOOLS, executePixelTool, spriteFocusPrompt } from '../services/pixelTools';
@@ -160,7 +159,6 @@ export interface ContextEntry {
   messageId?: string;
   messageType?: string;
   isConversationMessage?: boolean;
-  isRagRetrieved?: boolean;
 }
 
 export interface StreamingState {
@@ -384,7 +382,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
     const customInstructions = authStoreState.customInstructions.trim();
     const scratchpadRulesTemplate = authStoreState.scratchpadRules;
 
-    const existingContext = await topicStoreState.getTopicContext(topicId, undefined, userMessagePreview?.trim());
+    const existingContext = await topicStoreState.getTopicContext(topicId);
     const entries: ContextEntry[] = [];
 
     // System: Custom instructions (prepended first, same as buildPayload in llmService)
@@ -411,11 +409,8 @@ export const useChatStore = create<ChatStore>((set, get) => ({
     // Conversation messages
     for (const m of existingContext) {
       const role: LlmMessage['role'] = m.type === 'user' ? 'user' : m.type === 'assistant' ? 'assistant' : 'system';
-      const isRag = m.id === '__rag_context__';
       let sourceLabel: string;
-      if (isRag) {
-        sourceLabel = 'RAG Retrieved Context';
-      } else if (m.type === 'aiNote') {
+      if (m.type === 'aiNote') {
         sourceLabel = 'AI Note';
       } else if (m.includeInContext) {
         sourceLabel = `Pinned ${m.type === 'user' ? 'User' : 'Assistant'} Message`;
@@ -445,10 +440,9 @@ export const useChatStore = create<ChatStore>((set, get) => ({
             : m.reasoning !== undefined && { reasoning_content: m.reasoning }),
         },
         sourceLabel,
-        messageId: isRag ? undefined : m.id,
+        messageId: m.id,
         messageType: m.type,
-        isConversationMessage: !isRag && (m.type === 'user' || m.type === 'assistant'),
-        isRagRetrieved: isRag,
+        isConversationMessage: m.type === 'user' || m.type === 'assistant',
       });
     }
 
@@ -611,27 +605,6 @@ export const useChatStore = create<ChatStore>((set, get) => ({
     const { topicId } = message;
 
     await athenaDb.messages.put(message);
-
-    // Fire-and-forget embedding. Only RAG uses embeddings, so do not spend
-    // local compute on them while retrieval is disabled.
-    if (useAuthStore.getState().ragEnabled && embeddingService.isReady && message.content.trim()) {
-      void embeddingService
-        .generateEmbedding(message.content)
-        .then((vector) => {
-          if (useAuthStore.getState().ragEnabled) {
-            return athenaDb.messages.update(message.id, { embedding: vector });
-          }
-          return undefined;
-        })
-        .catch((err: unknown) => {
-          console.warn(
-            '[ChatStore] Failed to generate embedding for message',
-            message.id.slice(0, 8),
-            '— message will not appear in RAG results:',
-            err,
-          );
-        });
-    }
 
     set((state) => {
       const existing = state.messagesByTopic[topicId];
@@ -856,7 +829,6 @@ export const useChatStore = create<ChatStore>((set, get) => ({
     const existingContext = await topicStoreState.getTopicContext(
       topicId,
       isRetry ? messageId : undefined,
-      content.trim(),
       true,
     );
     // The request may have been stopped and replaced while setup was pending.
@@ -1150,22 +1122,6 @@ export const useChatStore = create<ChatStore>((set, get) => ({
           if (!isRetry) await athenaDb.messages.delete(userMessage.id);
         }
         return;
-      }
-
-      // Fire-and-forget embedding for the new user message (not a retry or continuation)
-      if (
-        !isRetry &&
-        !isContinuation &&
-        useAuthStore.getState().ragEnabled &&
-        embeddingService.isReady &&
-        userMessage.content.trim()
-      ) {
-        void embeddingService.generateEmbedding(userMessage.content).then((vector) => {
-          if (useAuthStore.getState().ragEnabled) {
-            return athenaDb.messages.update(userMessage.id, { embedding: vector });
-          }
-          return undefined;
-        });
       }
 
       // Update state once for both messages
@@ -1536,26 +1492,6 @@ export const useChatStore = create<ChatStore>((set, get) => ({
       });
 
       if (!canContinueRequest()) return;
-      // Fire-and-forget embedding for the finalized assistant response
-      if (useAuthStore.getState().ragEnabled && embeddingService.isReady && assistantContent.trim()) {
-        void embeddingService
-          .generateEmbedding(assistantContent)
-          .then((vector) => {
-            if (useAuthStore.getState().ragEnabled) {
-              return athenaDb.messages.update(assistantId, { embedding: vector });
-            }
-            return undefined;
-          })
-          .catch((err: unknown) => {
-            console.warn(
-              '[ChatStore] Failed to generate embedding for assistant response',
-              assistantId.slice(0, 8),
-              '— message will not appear in RAG results:',
-              err,
-            );
-          });
-      }
-
       // Update state in one go
       set((state) => ({
         messagesByTopic: {

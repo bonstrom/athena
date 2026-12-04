@@ -436,7 +436,7 @@ export function buildAnalyticsReport(input: AnalyticsReportInput): string {
         ['Stored summary cost (latest generation per message)', formatCost(total.summaryTotalCost)],
         ['Stored summary tokens (latest generation per message)', formatTokens(storedSummaryTokens(total))],
         [
-          'Messages with ≥1 tracked retrieval (directory, truncation, or RAG)',
+          'Messages with ≥1 tracked retrieval (directory or truncation)',
           `${total.summaryUniqueReadCount}/${total.summaryGeneratedCount} (${readPercent})`,
         ],
         ['Tracked retrieval events', total.summaryTotalReadCount],
@@ -445,7 +445,7 @@ export function buildAnalyticsReport(input: AnalyticsReportInput): string {
   );
   lines.push('');
   lines.push(
-    'Summaries are generated lazily when a long message is first represented by a directory preview, truncation preview, or RAG block. Regenerating a summary overwrites its stored cost and tokens. Retrieval counts cover summaries injected by those three paths.',
+    'Summaries are generated lazily when a long message is first represented by a directory preview or truncation preview. Regenerating a summary overwrites its stored cost and tokens. Retrieval counts cover summaries injected by those two paths.',
   );
   lines.push('');
 
@@ -535,7 +535,6 @@ export function buildAnalyticsReport(input: AnalyticsReportInput): string {
             : '0.00%',
         ],
         ['Messages with reasoning', total.messagesWithReasoning],
-        ['Messages with embeddings', total.totalEmbeddings],
         ['Total attachments', total.totalAttachments],
         ['Web searches', total.totalWebSearches],
         ['Fork entries (incl. Main)', total.totalForks],
@@ -689,7 +688,6 @@ const Analytics: React.FC = () => {
         totalForks: total.totalForks + s.totalForks,
         debateTopicCount: total.debateTopicCount + s.debateTopicCount,
         messagesWithReasoning: total.messagesWithReasoning + s.messagesWithReasoning,
-        totalEmbeddings: total.totalEmbeddings + s.totalEmbeddings,
         totalLatencyMs: total.totalLatencyMs + s.totalLatencyMs,
         latencyCount: total.latencyCount + s.latencyCount,
         latencyCompletionTokens: (total.latencyCompletionTokens ?? 0) + (s.latencyCompletionTokens ?? 0),
@@ -1201,15 +1199,15 @@ const Analytics: React.FC = () => {
               value={formatTokens(storedSummaryTokens(combined))}
             />
             <ProgressRow
-              label="Messages with ≥1 tracked retrieval (directory, truncation, or RAG)"
+              label="Messages with ≥1 tracked retrieval (directory or truncation)"
               value={combined.summaryUniqueReadCount}
               total={combined.summaryGeneratedCount}
             />
             <StatRow label="Tracked retrieval events" value={combined.summaryTotalReadCount} />
             <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 1 }}>
-              Summaries are generated lazily when a long message is first represented by a directory preview,
-              truncation preview, or RAG block. Regenerating a summary overwrites its stored cost and tokens. Retrieval
-              counts cover summaries injected by those three paths.
+              Summaries are generated lazily when a long message is first represented by a directory preview or
+              truncation preview. Regenerating a summary overwrites its stored cost and tokens. Retrieval counts cover
+              summaries injected by those two paths.
             </Typography>
           </>
         ) : (
@@ -1432,7 +1430,6 @@ const Analytics: React.FC = () => {
               }
             />
             <StatRow label="Messages with Reasoning" value={combined.messagesWithReasoning} />
-            <StatRow label="Messages with Embeddings" value={combined.totalEmbeddings} />
             <StatRow label="Total Attachments" value={combined.totalAttachments} />
             <StatRow label="Web Searches" value={combined.totalWebSearches} />
             <StatRow label="Fork entries (incl. Main)" value={combined.totalForks} />

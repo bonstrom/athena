@@ -20,7 +20,6 @@ interface ChatStoreSlice {
       messageId?: string;
       messageType?: string;
       isConversationMessage?: boolean;
-      isRagRetrieved?: boolean;
     }[]
   >;
   updateMessageContext: (messageId: string, includeInContext: boolean) => Promise<void>;

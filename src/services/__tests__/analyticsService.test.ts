@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/explicit-function-return-type, unused-imports/no-unused-vars, @typescript-eslint/no-non-null-assertion */
+/* eslint-disable @typescript-eslint/explicit-function-return-type, @typescript-eslint/no-non-null-assertion */
 import type { AnalyticsSnapshot, LlmOperationUsage, Topic } from '../../database/AthenaDb';
 import { createLlmProvider, createUserChatModel } from '../../testUtils/fixtures';
 
@@ -19,7 +19,6 @@ jest.mock('../../store/AuthStore', () => ({
       aiSummaryEnabled: false,
       summaryModel: 'test',
       replyPredictionEnabled: false,
-      ragEnabled: false,
       ttsEnabled: false,
       maxContextTokens: 128000,
       defaultMaxContextMessages: 20,
@@ -783,9 +782,9 @@ describe('exportAnalytics / importAnalytics backward compatibility', () => {
       },
     ];
 
-    // eslint-disable-next-line @typescript-eslint/unbound-method
+     
     const appendChildSpy = jest.spyOn(document.body, 'appendChild').mockImplementation(jest.fn());
-    // eslint-disable-next-line @typescript-eslint/unbound-method
+     
     const removeChildSpy = jest.spyOn(document.body, 'removeChild').mockImplementation(jest.fn());
     const clickSpy = jest.fn();
     const createElementSpy = jest
@@ -851,7 +850,6 @@ describe('exportAnalytics / importAnalytics backward compatibility', () => {
         'totalCachedTokens',
         'totalCompletionTokens',
         'totalCost',
-        'totalEmbeddings',
         'totalForks',
         'totalLatencyMs',
         'totalMessages',

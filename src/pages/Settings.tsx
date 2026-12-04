@@ -115,8 +115,6 @@ const Settings: React.FC = () => {
     setTopicPreloadCount,
     messageTruncateChars,
     setMessageTruncateChars,
-    ragEnabled,
-    setRagEnabled,
     maxContextTokens,
     setMaxContextTokens,
     messageRetrievalEnabled,
@@ -233,7 +231,7 @@ const Settings: React.FC = () => {
   function handleSave(): void {
     setUserName(userNameInput.trim());
     setCustomInstructions(customInstructionsInput.trim());
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
+     
     setScratchpadRules(scratchpadRulesInput.trim() || DEFAULT_SCRATCHPAD_RULES);
     setSaved(true);
     setTimeout(() => setSaved(false), 2000);
@@ -570,7 +568,7 @@ const Settings: React.FC = () => {
                     label="Chat Font Size"
                     onChange={(e): void => setChatFontSize(e.target.value as number)}
                     inputProps={
-                      { 'data-testid': 'chat-font-size-select' } as React.InputHTMLAttributes<HTMLInputElement>
+                      { 'data-testid': 'chat-font-size-select' }
                     }>
                     <MenuItem value={12}>Small (12px)</MenuItem>
                     <MenuItem value={14}>Compact (14px)</MenuItem>
@@ -607,7 +605,7 @@ const Settings: React.FC = () => {
                     value={dateFormat}
                     label="Date Format"
                     onChange={(e): void => setDateFormat(e.target.value as 'sv-SE' | 'en-GB' | 'en-US')}
-                    inputProps={{ 'data-testid': 'date-format-select' } as React.InputHTMLAttributes<HTMLInputElement>}>
+                    inputProps={{ 'data-testid': 'date-format-select' }}>
                     <MenuItem value="sv-SE">YYYY-MM-DD (ISO)</MenuItem>
                     <MenuItem value="en-GB">DD/MM/YYYY</MenuItem>
                     <MenuItem value="en-US">MM/DD/YYYY</MenuItem>
@@ -622,7 +620,7 @@ const Settings: React.FC = () => {
                     value={currency}
                     label="Currency"
                     onChange={(e): void => setCurrency(e.target.value as CurrencyCode)}
-                    inputProps={{ 'data-testid': 'currency-select' } as React.InputHTMLAttributes<HTMLInputElement>}>
+                    inputProps={{ 'data-testid': 'currency-select' }}>
                     <MenuItem value="USD">USD ($)</MenuItem>
                     <MenuItem value="SEK">SEK (kr)</MenuItem>
                     <MenuItem value="EUR">EUR (€)</MenuItem>
@@ -647,7 +645,7 @@ const Settings: React.FC = () => {
                       label="Max Chat Width"
                       onChange={(e): void => setChatWidth(e.target.value as 'sm' | 'md' | 'lg' | 'xl' | 'full')}
                       inputProps={
-                        { 'data-testid': 'chat-width-select' } as React.InputHTMLAttributes<HTMLInputElement>
+                        { 'data-testid': 'chat-width-select' }
                       }>
                       <MenuItem value="full">Full Width</MenuItem>
                       <MenuItem value="xl">Extra Wide (1600px)</MenuItem>
@@ -676,7 +674,7 @@ const Settings: React.FC = () => {
                       label="Topic Preload Count"
                       onChange={(e): void => setTopicPreloadCount(e.target.value as number)}
                       inputProps={
-                        { 'data-testid': 'topic-preload-select' } as React.InputHTMLAttributes<HTMLInputElement>
+                        { 'data-testid': 'topic-preload-select' }
                       }>
                       <MenuItem value={0}>Disabled</MenuItem>
                       <MenuItem value={3}>3 topics</MenuItem>
@@ -695,7 +693,7 @@ const Settings: React.FC = () => {
                       label="Message Preview Length"
                       onChange={(e): void => setMessageTruncateChars(e.target.value as number)}
                       inputProps={
-                        { 'data-testid': 'message-preview-select' } as React.InputHTMLAttributes<HTMLInputElement>
+                        { 'data-testid': 'message-preview-select' }
                       }>
                       <MenuItem value={0}>Always show full messages</MenuItem>
                       <MenuItem value={100}>Tiny (100 characters)</MenuItem>
@@ -715,7 +713,7 @@ const Settings: React.FC = () => {
                       label="Camera Button"
                       onChange={(e): void => setShowCameraButton(e.target.value as 'auto' | 'always' | 'never')}
                       inputProps={
-                        { 'data-testid': 'camera-button-select' } as React.InputHTMLAttributes<HTMLInputElement>
+                        { 'data-testid': 'camera-button-select' }
                       }>
                       <MenuItem value="auto">Auto (mobile only)</MenuItem>
                       <MenuItem value="always">Always show</MenuItem>
@@ -770,7 +768,7 @@ const Settings: React.FC = () => {
                         value={ttsVoiceId}
                         label="Voice"
                         onChange={(e): void => setTtsVoiceId(e.target.value)}
-                        inputProps={{ 'data-testid': 'voice-select' } as React.InputHTMLAttributes<HTMLInputElement>}>
+                        inputProps={{ 'data-testid': 'voice-select' }}>
                         {ENGLISH_VOICES.map((voice) => (
                           <MenuItem
                             key={voice.id}
@@ -854,7 +852,7 @@ const Settings: React.FC = () => {
                       label="Max Context Tokens"
                       onChange={(e): void => setMaxContextTokens(e.target.value as number)}
                       inputProps={
-                        { 'data-testid': 'max-context-tokens-select' } as React.InputHTMLAttributes<HTMLInputElement>
+                        { 'data-testid': 'max-context-tokens-select' }
                       }>
                       <MenuItem value={4000}>4k — Minimal (cheap)</MenuItem>
                       <MenuItem value={8000}>8k — Compact</MenuItem>
@@ -872,7 +870,7 @@ const Settings: React.FC = () => {
                       label="Default Recent Messages"
                       onChange={(e): void => setDefaultMaxContextMessages(e.target.value as number)}
                       inputProps={
-                        { 'data-testid': 'default-recent-select' } as React.InputHTMLAttributes<HTMLInputElement>
+                        { 'data-testid': 'default-recent-select' }
                       }>
                       <MenuItem value={5}>5 messages</MenuItem>
                       <MenuItem value={10}>10 messages (default)</MenuItem>
@@ -1008,26 +1006,6 @@ const Settings: React.FC = () => {
                   Additional Features
                 </Typography>
                 <Stack spacing={1}>
-                  <FormControlLabel
-                    control={
-                      <Switch
-                        checked={ragEnabled}
-                        onChange={(e): void => setRagEnabled(e.target.checked)}
-                        size="small"
-                      />
-                    }
-                    label={
-                      <Box>
-                        <Typography variant="body2">Semantic Search (RAG)</Typography>
-                        <Typography
-                          variant="caption"
-                          color="text.secondary">
-                          Retrieves relevant older messages using local embeddings.
-                        </Typography>
-                      </Box>
-                    }
-                    sx={{ alignItems: 'flex-start' }}
-                  />
                   <FormControlLabel
                     control={
                       <Switch
@@ -1525,7 +1503,7 @@ const Settings: React.FC = () => {
                                 inputProps={
                                   {
                                     'data-testid': 'backup-frequency-select',
-                                  } as React.InputHTMLAttributes<HTMLInputElement>
+                                  }
                                 }>
                                 <MenuItem value={1}>1 Minute</MenuItem>
                                 <MenuItem value={5}>5 Minutes</MenuItem>

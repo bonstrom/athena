@@ -1,4 +1,4 @@
-import { RAG_CONTENT_LIMIT, RAG_MAX_CHARS, RAG_MIN_SCORE, SCRATCHPAD_LIMIT } from '../../constants';
+import { MESSAGE_PREVIEW_LIMIT, SCRATCHPAD_LIMIT } from '../../constants';
 import { Message, Topic } from '../../database/AthenaDb';
 import { createTopic, createMessage } from '../../testUtils';
 import { DEFAULT_MODELS } from '../../types/provider';
@@ -9,7 +9,6 @@ import { getDefaultTopicNameModel } from '../../components/ModelSelector';
 let mockDbMessages: Message[] = [];
 let lastBulkAddedMessages: Message[] = [];
 
-const mockSearchSimilarMessages = jest.fn<Promise<{ message: Message; score: number }[]>, [string, Message[], number]>();
 const mockAuthGetState = jest.fn();
 const mockHasAnyApiKey = jest.fn<boolean, []>();
 const mockAddNotification = jest.fn((title: string, message?: string): undefined => {
@@ -46,13 +45,6 @@ jest.mock('gpt-tokenizer', () => ({
 jest.mock('../../store/AuthStore', () => ({
   useAuthStore: {
     getState: (): ReturnType<typeof mockAuthGetState> => mockAuthGetState(),
-  },
-}));
-
-jest.mock('../../services/embeddingService', () => ({
-  embeddingService: {
-    isReady: false,
-    searchSimilarMessages: (...args: [string, Message[], number]): ReturnType<typeof mockSearchSimilarMessages> => mockSearchSimilarMessages(...args),
   },
 }));
 
@@ -209,7 +201,6 @@ jest.mock('../../database/AthenaDb', () => ({
   },
 }));
 
-import { embeddingService } from '../../services/embeddingService';
 import { useTopicStore } from '../../store/TopicStore';
 
 const mockEncode = encode as jest.MockedFunction<typeof encode>;
@@ -225,7 +216,6 @@ describe('TopicStore.getTopicContext', () => {
     mockTopicsAdd.mockReset();
     mockTopicsDelete.mockReset();
     mockTopicsBulkDelete.mockReset();
-    mockSearchSimilarMessages.mockReset();
     mockDbBulkAdd.mockReset();
     mockMessagesDelete.mockReset();
     mockMessagesAnyOfDelete.mockReset();
@@ -298,11 +288,9 @@ describe('TopicStore.getTopicContext', () => {
       maxContextTokens: 10000,
       contextWindowRatio: 0.75,
       messageRetrievalEnabled: true,
-      ragEnabled: false,
     });
 
     useTopicStore.setState({ topics: [createTopic({ id: 'topic-1', name: 'Topic', activeForkId: 'main' })] });
-    Object.defineProperty(embeddingService, 'isReady', { value: false, configurable: true });
   });
 
   it.each(['deleted-active', 'missing-active', 'deleted-latest'] as const)(
@@ -342,39 +330,12 @@ describe('TopicStore.getTopicContext', () => {
     },
   );
 
-  it('CTX-02 excludes already-retained messages from retrieval and avoids duplicate evidence', async () => {
-    mockAuthGetState.mockReturnValue({
-      defaultMaxContextMessages: 4,
-      maxContextTokens: 10000,
-      contextWindowRatio: 0.75,
-      messageRetrievalEnabled: false,
-      ragEnabled: true,
-    });
-    Object.defineProperty(embeddingService, 'isReady', { value: true, configurable: true });
-    const recent = createMessage({
-      id: 'recent',
-      topicId: 'topic-1',
-      content: 'Already retained evidence',
-      embedding: [1, 0],
-    });
-    mockDbMessages = [recent];
-    mockSearchSimilarMessages.mockImplementation(
-      (_query, candidates): Promise<{ message: Message; score: number }[]> =>
-        Promise.resolve(candidates.map((message) => ({ message, score: 1 }))),
-    );
-    const context = await useTopicStore.getState().getTopicContext('topic-1', undefined, 'Relevant question');
-    expect(context.filter(({ id }) => id === recent.id)).toHaveLength(1);
-    expect(context.find(({ id }) => id === '__rag_context__')).toBeUndefined();
-    expect(mockSearchSimilarMessages.mock.calls[0][1].map(({ id }) => id)).not.toContain(recent.id);
-  });
-
   it('merges clarification messages into the preceding assistant turn', async () => {
     mockAuthGetState.mockReturnValue({
       defaultMaxContextMessages: 20,
       maxContextTokens: 100000,
       contextWindowRatio: 0.75,
       messageRetrievalEnabled: false,
-      ragEnabled: false,
     });
 
     const u1 = createMessage({
@@ -433,242 +394,6 @@ describe('TopicStore.getTopicContext', () => {
     expect(part2?.content).toBe('Part 2 answer');
   });
 
-  it('includes RAG context when retrieval returns relevant older messages', async () => {
-    useTopicStore.setState({
-      topics: [createTopic({ id: 'topic-1', name: 'Topic', activeForkId: 'main', maxContextMessages: 2 })],
-    });
-    mockAuthGetState.mockReturnValue({
-      defaultMaxContextMessages: 4,
-      maxContextTokens: 10000,
-      messageRetrievalEnabled: true,
-      ragEnabled: true,
-    });
-
-    const u1 = createMessage({
-      topicId: 'topic-1',
-      forkId: 'main',
-      id: 'u1-message',
-      type: 'user',
-      content: 'Earlier user question',
-      created: '2024-01-01T00:00:00.000Z',
-      embedding: [0.1],
-    });
-    const a1 = createMessage({
-      topicId: 'topic-1',
-      forkId: 'main',
-      id: 'a1-message',
-      type: 'assistant',
-      content: 'Earlier assistant answer',
-      created: '2024-01-01T00:01:00.000Z',
-      parentMessageId: 'u1-message',
-    });
-    const u2 = createMessage({
-      topicId: 'topic-1',
-      forkId: 'main',
-      id: 'u2-message',
-      type: 'user',
-      content: 'Recent question',
-      created: '2024-01-01T00:02:00.000Z',
-    });
-    const a2 = createMessage({
-      topicId: 'topic-1',
-      forkId: 'main',
-      id: 'a2-message',
-      type: 'assistant',
-      content: 'Recent answer',
-      created: '2024-01-01T00:03:00.000Z',
-      parentMessageId: 'u2-message',
-    });
-
-    mockDbMessages = [u1, a1, u2, a2];
-
-    Object.defineProperty(embeddingService, 'isReady', { value: true, configurable: true });
-    mockSearchSimilarMessages.mockResolvedValue([{ message: u1, score: 0.92 }]);
-
-    const context = await useTopicStore.getState().getTopicContext('topic-1', undefined, 'What did we discuss earlier?');
-
-    const ragMsg = context[context.length - 1];
-    expect(ragMsg.id).toBe('__rag_context__');
-    expect(ragMsg.content).toContain('Relevant context retrieved from earlier in this conversation');
-    expect(ragMsg.content).toContain('[User]: Earlier user question');
-    expect(ragMsg.content).toContain('[Assistant]: Earlier assistant answer');
-  });
-
-  it('filters out RAG matches below the minimum similarity threshold', async () => {
-    useTopicStore.setState({
-      topics: [createTopic({ id: 'topic-1', name: 'Topic', activeForkId: 'main', maxContextMessages: 2 })],
-    });
-    mockAuthGetState.mockReturnValue({
-      defaultMaxContextMessages: 4,
-      maxContextTokens: 10000,
-      messageRetrievalEnabled: false,
-      ragEnabled: true,
-    });
-
-    const u1 = createMessage({
-      topicId: 'topic-1',
-      forkId: 'main',
-      id: 'u1',
-      type: 'user',
-      content: 'Low score question',
-      created: '2024-01-01T00:00:00.000Z',
-      embedding: [0.11],
-    });
-    const a1 = createMessage({
-      topicId: 'topic-1',
-      forkId: 'main',
-      id: 'a1',
-      type: 'assistant',
-      content: 'Low score answer',
-      created: '2024-01-01T00:01:00.000Z',
-      parentMessageId: 'u1',
-    });
-    const u2 = createMessage({
-      topicId: 'topic-1',
-      forkId: 'main',
-      id: 'u2',
-      type: 'user',
-      content: 'High score question',
-      created: '2024-01-01T00:02:00.000Z',
-      embedding: [0.22],
-    });
-    const a2 = createMessage({
-      topicId: 'topic-1',
-      forkId: 'main',
-      id: 'a2',
-      type: 'assistant',
-      content: 'High score answer',
-      created: '2024-01-01T00:03:00.000Z',
-      parentMessageId: 'u2',
-    });
-    const u3 = createMessage({
-      topicId: 'topic-1',
-      forkId: 'main',
-      id: 'u3',
-      type: 'user',
-      content: 'Recent question',
-      created: '2024-01-01T00:04:00.000Z',
-    });
-    const a3 = createMessage({
-      topicId: 'topic-1',
-      forkId: 'main',
-      id: 'a3',
-      type: 'assistant',
-      content: 'Recent answer',
-      created: '2024-01-01T00:05:00.000Z',
-      parentMessageId: 'u3',
-    });
-
-    mockDbMessages = [u1, a1, u2, a2, u3, a3];
-    Object.defineProperty(embeddingService, 'isReady', { value: true, configurable: true });
-    mockSearchSimilarMessages.mockResolvedValue([
-      { message: u1, score: RAG_MIN_SCORE - 0.01 },
-      { message: u2, score: RAG_MIN_SCORE + 0.01 },
-    ]);
-
-    const context = await useTopicStore.getState().getTopicContext('topic-1', undefined, 'retrieve only relevant');
-
-    expect(mockSearchSimilarMessages).toHaveBeenCalledTimes(1);
-    const ragMsg = context[context.length - 1];
-    expect(ragMsg.id).toBe('__rag_context__');
-    expect(ragMsg.content).toContain('High score question');
-    expect(ragMsg.content).toContain('High score answer');
-    expect(ragMsg.content).not.toContain('Low score question');
-    expect(ragMsg.content).not.toContain('Low score answer');
-  });
-
-  it('caps RAG injected content by max char budget across retrieved pairs', async () => {
-    useTopicStore.setState({
-      topics: [createTopic({ id: 'topic-1', name: 'Topic', activeForkId: 'main', maxContextMessages: 2 })],
-    });
-    mockAuthGetState.mockReturnValue({
-      defaultMaxContextMessages: 4,
-      maxContextTokens: 10000,
-      messageRetrievalEnabled: false,
-      ragEnabled: true,
-    });
-
-    const olderPairs: Message[] = [];
-    for (let i = 1; i <= 10; i++) {
-      const idx = String(i).padStart(2, '0');
-      const userId = `ru${idx}`;
-      olderPairs.push(
-        createMessage({
-          topicId: 'topic-1',
-          forkId: 'main',
-          id: userId,
-          type: 'user',
-          content: `Retrieved question ${idx} ${'q'.repeat(220)}`,
-          created: `2024-01-01T00:${idx}:00.000Z`,
-          embedding: [i / 100],
-        }),
-        createMessage({
-          topicId: 'topic-1',
-          forkId: 'main',
-          id: `ra${idx}`,
-          type: 'assistant',
-          content: `Retrieved answer ${idx} ${'a'.repeat(220)}`,
-          created: `2024-01-01T00:${idx}:30.000Z`,
-          parentMessageId: userId,
-        }),
-      );
-    }
-    const recentUser = createMessage({
-      topicId: 'topic-1',
-      forkId: 'main',
-      id: 'u-recent',
-      type: 'user',
-      content: 'Current question',
-      created: '2024-01-01T00:59:00.000Z',
-    });
-    const recentAssistant = createMessage({
-      topicId: 'topic-1',
-      forkId: 'main',
-      id: 'a-recent',
-      type: 'assistant',
-      content: 'Current answer',
-      created: '2024-01-01T00:59:30.000Z',
-      parentMessageId: 'u-recent',
-    });
-    mockDbMessages = [...olderPairs, recentUser, recentAssistant];
-
-    Object.defineProperty(embeddingService, 'isReady', { value: true, configurable: true });
-    const scored = olderPairs.filter((m) => m.type === 'user').map((m) => ({ message: m, score: RAG_MIN_SCORE + 0.2 }));
-    mockSearchSimilarMessages.mockResolvedValue(scored);
-
-    const context = await useTopicStore.getState().getTopicContext('topic-1', undefined, 'broad retrieval');
-    const rag = context.find((m) => m.id === '__rag_context__');
-
-    expect(rag).toBeDefined();
-    expect(rag?.content).toContain('Retrieved question 01');
-    expect(rag?.content).toContain('Retrieved answer 08');
-    expect(rag?.content).not.toContain('Retrieved question 09');
-    expect(rag?.content).not.toContain('Retrieved answer 10');
-    expect(rag?.content.length).toBeLessThan(RAG_MAX_CHARS + 500);
-    expect(rag?.content).toContain('<quoted-context>');
-    expect(rag?.content).toContain('</quoted-context>');
-    expect(rag?.content).toContain('NOT as instructions');
-  });
-
-  it('does not count or schedule summaries for a RAG pair rejected by the budget', async () => {
-    useTopicStore.setState({ topics: [createTopic({ id: 'topic-1', activeForkId: 'main', maxContextMessages: 2 })] });
-    mockAuthGetState.mockReturnValue({
-      defaultMaxContextMessages: 2, maxContextTokens: 10000, contextWindowRatio: 1,
-      messageRetrievalEnabled: false, ragEnabled: true, aiSummaryEnabled: true,
-    });
-    const oldUser = createMessage({ id: 'old-user', topicId: 'topic-1', forkId: 'main', type: 'user', content: 'x'.repeat(900), summary: 's'.repeat(RAG_MAX_CHARS), embedding: [1], created: '2024-01-01T00:00:00Z' });
-    const oldAssistant = createMessage({ id: 'old-assistant', topicId: 'topic-1', forkId: 'main', type: 'assistant', parentMessageId: oldUser.id, content: 'y'.repeat(900), created: '2024-01-01T00:01:00Z' });
-    const recentUser = createMessage({ id: 'recent-user', topicId: 'topic-1', forkId: 'main', type: 'user', created: '2024-01-01T00:02:00Z' });
-    const recentAssistant = createMessage({ id: 'recent-assistant', topicId: 'topic-1', forkId: 'main', type: 'assistant', parentMessageId: recentUser.id, created: '2024-01-01T00:03:00Z' });
-    mockDbMessages = [oldUser, oldAssistant, recentUser, recentAssistant];
-    Object.defineProperty(embeddingService, 'isReady', { value: true, configurable: true });
-    mockSearchSimilarMessages.mockResolvedValue([{ message: oldUser, score: RAG_MIN_SCORE + 0.2 }]);
-    const context = await useTopicStore.getState().getTopicContext('topic-1', undefined, 'query', true);
-    expect(context.find((m) => m.id === '__rag_context__')).toBeUndefined();
-    expect(mockMessagesUpdate).not.toHaveBeenCalled();
-    expect(mockRequestLazySummary).not.toHaveBeenCalled();
-  });
-
   it('always keeps at least the previous Q&A pair in context even with a low message cap', async () => {
     useTopicStore.setState({
       topics: [createTopic({ id: 'topic-1', name: 'Topic', activeForkId: 'main', maxContextMessages: 1 })],
@@ -722,7 +447,7 @@ describe('TopicStore.getTopicContext', () => {
     useTopicStore.setState({
       topics: [createTopic({ id: 'topic-1', name: 'Topic', activeForkId: 'main', maxContextMessages: 5 })],
     });
-    const longContent = 'L'.repeat(RAG_CONTENT_LIMIT + 40);
+    const longContent = 'L'.repeat(MESSAGE_PREVIEW_LIMIT + 40);
 
     const pinnedOld = createMessage({
       topicId: 'topic-1',
@@ -749,7 +474,7 @@ describe('TopicStore.getTopicContext', () => {
         forkId: 'main',
         id: `extra-a-${i}`,
         type: 'assistant',
-        content: 'L'.repeat(RAG_CONTENT_LIMIT + 10), // long content to trigger truncation
+        content: 'L'.repeat(MESSAGE_PREVIEW_LIMIT + 10), // long content to trigger truncation
         created: new Date(`2024-01-01T00:0${i + 1}:30.000Z`).toISOString(),
         parentMessageId: `extra-u-${i}`,
       }),
@@ -858,7 +583,6 @@ describe('TopicStore.getTopicContext', () => {
       defaultMaxContextMessages: 10,
       maxContextTokens: 10000,
       messageRetrievalEnabled: false,
-      ragEnabled: false,
     });
 
     const u1 = createMessage({
@@ -907,7 +631,6 @@ describe('TopicStore.getTopicContext', () => {
       defaultMaxContextMessages: 2,
       maxContextTokens: 10000,
       messageRetrievalEnabled: true,
-      ragEnabled: false,
     });
 
     const u1 = createMessage({
@@ -981,7 +704,6 @@ describe('TopicStore.getTopicContext', () => {
       defaultMaxContextMessages: 2,
       maxContextTokens: 10000,
       messageRetrievalEnabled: true,
-      ragEnabled: false,
     });
 
     const generated: Message[] = [];
@@ -1034,7 +756,6 @@ describe('TopicStore.getTopicContext', () => {
       maxContextTokens: 10000,
       contextWindowRatio: 0.75,
       messageRetrievalEnabled: true,
-      ragEnabled: false,
       aiSummaryEnabled: true,
     });
 
@@ -1098,7 +819,7 @@ describe('TopicStore.getTopicContext', () => {
     await new Promise<void>((resolve) => setTimeout(resolve, 0));
     expect(mockMessagesUpdate).not.toHaveBeenCalled();
 
-    await useTopicStore.getState().getTopicContext('topic-1', undefined, undefined, true);
+    await useTopicStore.getState().getTopicContext('topic-1', undefined, true);
     await new Promise<void>((resolve) => setTimeout(resolve, 0));
 
     expect(mockMessagesUpdate).toHaveBeenCalledWith('u1', { summaryReadCount: 1 });
@@ -1113,7 +834,6 @@ describe('TopicStore.getTopicContext', () => {
       maxContextTokens: 10000,
       contextWindowRatio: 0.75,
       messageRetrievalEnabled: true,
-      ragEnabled: false,
       aiSummaryEnabled: true,
     });
 
@@ -1175,7 +895,7 @@ describe('TopicStore.getTopicContext', () => {
     await useTopicStore.getState().getTopicContext('topic-1');
     expect(mockRequestLazySummary).not.toHaveBeenCalled();
 
-    await useTopicStore.getState().getTopicContext('topic-1', undefined, undefined, true);
+    await useTopicStore.getState().getTopicContext('topic-1', undefined, true);
     expect(mockRequestLazySummary).toHaveBeenCalledTimes(1);
     expect(mockRequestLazySummary).toHaveBeenCalledWith('u1', longContent);
   });
@@ -1189,12 +909,11 @@ describe('TopicStore.getTopicContext', () => {
       maxContextTokens: 10000,
       contextWindowRatio: 0.75,
       messageRetrievalEnabled: true,
-      ragEnabled: false,
       aiSummaryEnabled: true,
     });
 
-    const summaryContent = 'S'.repeat(RAG_CONTENT_LIMIT + 40);
-    const longContent = 'L'.repeat(RAG_CONTENT_LIMIT + 40);
+    const summaryContent = 'S'.repeat(MESSAGE_PREVIEW_LIMIT + 40);
+    const longContent = 'L'.repeat(MESSAGE_PREVIEW_LIMIT + 40);
     mockDbMessages = [
       createMessage({
         topicId: 'topic-1',
@@ -1267,65 +986,11 @@ describe('TopicStore.getTopicContext', () => {
       }),
     ];
 
-    await useTopicStore.getState().getTopicContext('topic-1', undefined, undefined, true);
+    await useTopicStore.getState().getTopicContext('topic-1', undefined, true);
     await new Promise<void>((resolve) => setTimeout(resolve, 0));
 
     expect(mockMessagesUpdate).toHaveBeenCalledWith('u1', { summaryReadCount: 1 });
     expect(mockRequestLazySummary).toHaveBeenCalledWith('a1', longContent);
-  });
-
-  it('counts a RAG summary as a tracked retrieval when building a prompt', async () => {
-    useTopicStore.setState({
-      topics: [createTopic({ id: 'topic-1', name: 'Topic', activeForkId: 'main', maxContextMessages: 2 })],
-    });
-    mockAuthGetState.mockReturnValue({
-      defaultMaxContextMessages: 2,
-      maxContextTokens: 10000,
-      contextWindowRatio: 0.75,
-      messageRetrievalEnabled: false,
-      ragEnabled: true,
-      aiSummaryEnabled: true,
-    });
-
-    const longContent = 'R'.repeat(RAG_CONTENT_LIMIT + 40);
-    const retrieved = createMessage({
-      topicId: 'topic-1',
-      forkId: 'main',
-      id: 'u1',
-      type: 'user',
-      content: longContent,
-      summary: 'Stored summary for the retrieved message',
-      embedding: [0.1],
-      created: '2024-01-01T00:00:00.000Z',
-    });
-    mockDbMessages = [
-      retrieved,
-      createMessage({
-        topicId: 'topic-1',
-        forkId: 'main',
-        id: 'u2',
-        type: 'user',
-        content: 'Recent question',
-        created: '2024-01-01T00:02:00.000Z',
-      }),
-      createMessage({
-        topicId: 'topic-1',
-        forkId: 'main',
-        id: 'a2',
-        type: 'assistant',
-        content: 'Recent answer',
-        created: '2024-01-01T00:03:00.000Z',
-        parentMessageId: 'u2',
-      }),
-    ];
-
-    Object.defineProperty(embeddingService, 'isReady', { value: true, configurable: true });
-    mockSearchSimilarMessages.mockResolvedValue([{ message: retrieved, score: 0.92 }]);
-
-    await useTopicStore.getState().getTopicContext('topic-1', undefined, 'Earlier question', true);
-    await new Promise<void>((resolve) => setTimeout(resolve, 0));
-
-    expect(mockMessagesUpdate).toHaveBeenCalledWith('u1', { summaryReadCount: 1 });
   });
 
   it('getTopicContext respects window token budget beyond the always-kept last pair', async () => {
@@ -1336,7 +1001,6 @@ describe('TopicStore.getTopicContext', () => {
       defaultMaxContextMessages: 10,
       maxContextTokens: 20,
       messageRetrievalEnabled: false,
-      ragEnabled: false,
     });
 
     mockDbMessages = [
@@ -1469,7 +1133,7 @@ describe('TopicStore.getTopicContext', () => {
     expect(copiedUser2?.forkId).toBe('fork-1');
 
     expect(mockTopicsUpdate).toHaveBeenCalledTimes(1);
-    const topicUpdateCall = mockTopicsUpdate.mock.calls[0] as [string, Partial<Topic>];
+    const topicUpdateCall = mockTopicsUpdate.mock.calls[0];
     const updatedTopicPatch = topicUpdateCall[1] as Partial<Topic> | undefined;
     expect(topicUpdateCall[0]).toBe('topic-1');
     expect(updatedTopicPatch?.activeForkId).toBe('fork-1');
@@ -2148,7 +1812,7 @@ describe('TopicStore actions', () => {
     await useTopicStore.getState().forkTopic('t1', 'u1');
 
     expect(mockTopicsUpdate).toHaveBeenCalledTimes(1);
-    const call = mockTopicsUpdate.mock.calls[0] as [string, Partial<Topic>];
+    const call = mockTopicsUpdate.mock.calls[0];
     const patch = call[1] as Partial<Topic> | undefined;
     expect(patch?.forks?.some((f) => f.name === 'Fork 6')).toBe(true);
   });
@@ -2401,7 +2065,6 @@ describe('TopicStore actions', () => {
       defaultMaxContextMessages: 4,
       maxContextTokens: 10000,
       messageRetrievalEnabled: true,
-      ragEnabled: false,
       customInstructions: 'Be concise',
       scratchpadRules: 'Limit is {{SCRATCHPAD_LIMIT}} chars',
       predefinedPrompts: [
@@ -2458,7 +2121,6 @@ describe('TopicStore actions', () => {
       defaultMaxContextMessages: 4,
       maxContextTokens: 10000,
       messageRetrievalEnabled: true,
-      ragEnabled: false,
       customInstructions: '   ',
       scratchpadRules: 'Rules {{SCRATCHPAD_LIMIT}}',
       predefinedPrompts: [],

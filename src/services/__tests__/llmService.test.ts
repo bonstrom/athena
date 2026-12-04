@@ -14,7 +14,6 @@ jest.mock('../../components/ModelSelector', () => ({
   getDefaultModel: jest.fn(),
 }));
 jest.mock('../estimateTokens', () => ({ estimateTokens: jest.fn() }));
-jest.mock('../embeddingWorkerFactory', () => ({ createEmbeddingWorker: jest.fn() }));
 
 import {
   askLlm,

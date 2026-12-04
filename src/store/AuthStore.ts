@@ -35,7 +35,6 @@ interface AuthState {
   replyPredictionModel: string;
   topicPreloadCount: number;
   messageTruncateChars: number;
-  ragEnabled: boolean;
   maxContextTokens: number;
   contextWindowRatio: number;
   messageRetrievalEnabled: boolean;
@@ -53,7 +52,6 @@ interface AuthState {
   setSvgGenerationEnabled: (enabled: boolean) => void;
   setAiSummaryEnabled: (enabled: boolean) => void;
   setSummaryModel: (model: string) => void;
-  setRagEnabled: (enabled: boolean) => void;
   setMaxContextTokens: (tokens: number) => void;
   setContextWindowRatio: (ratio: number) => void;
   setMessageRetrievalEnabled: (enabled: boolean) => void;
@@ -80,7 +78,7 @@ interface AuthState {
 }
 
 export const useAuthStore = create<AuthState>((set) => {
-  for (const key of ['llmSuggestionEnabled', 'llmModelSelected', 'llmModelDownloadStatus', 'askUserEnabled']) {
+  for (const key of ['llmSuggestionEnabled', 'llmModelSelected', 'llmModelDownloadStatus', 'askUserEnabled', 'ragEnabled']) {
     localStorage.removeItem(key);
   }
   for (const key of ['summaryModel', 'replyPredictionModel']) {
@@ -89,7 +87,7 @@ export const useAuthStore = create<AuthState>((set) => {
   const userName = localStorage.getItem('userName') ?? '';
   const storedBackupInterval = Number(localStorage.getItem('backupInterval') ?? '30');
   const storedCustomInstructions = localStorage.getItem('customInstructions') ?? '';
-  // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+   
   const storedScratchpadRules = localStorage.getItem('scratchpadRules') ?? DEFAULT_SCRATCHPAD_RULES;
   const storedChatWidth = (localStorage.getItem('chatWidth') as 'sm' | 'md' | 'lg' | 'full' | null) ?? 'lg';
   const storedChatFontSize = Number(localStorage.getItem('chatFontSize') ?? '16');
@@ -102,7 +100,6 @@ export const useAuthStore = create<AuthState>((set) => {
   const storedReplyPredictionModel = localStorage.getItem('replyPredictionModel') ?? 'same';
   const storedTopicPreloadCount = Number(localStorage.getItem('topicPreloadCount') ?? '5');
   const storedMessageTruncateChars = Number(localStorage.getItem('messageTruncateChars') ?? '500');
-  const storedRagEnabled = localStorage.getItem('ragEnabled') === 'true'; // default false
   const storedMaxContextTokens = Number(localStorage.getItem('maxContextTokens') ?? '16000');
   const storedContextWindowRatio = Number(localStorage.getItem('contextWindowRatio') ?? '0.75');
   const storedMessageRetrievalEnabled = localStorage.getItem('messageRetrievalEnabled') !== 'false'; // default true
@@ -119,7 +116,7 @@ export const useAuthStore = create<AuthState>((set) => {
     deviceId: getDeviceId(),
     backupInterval: storedBackupInterval,
     customInstructions: storedCustomInstructions,
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+     
     scratchpadRules: storedScratchpadRules,
     chatWidth: storedChatWidth,
     chatFontSize: storedChatFontSize,
@@ -138,7 +135,6 @@ export const useAuthStore = create<AuthState>((set) => {
     replyPredictionModel: storedReplyPredictionModel,
     topicPreloadCount: storedTopicPreloadCount,
     messageTruncateChars: storedMessageTruncateChars,
-    ragEnabled: storedRagEnabled,
     maxContextTokens: storedMaxContextTokens,
     contextWindowRatio: storedContextWindowRatio,
     messageRetrievalEnabled: storedMessageRetrievalEnabled,
@@ -193,7 +189,6 @@ export const useAuthStore = create<AuthState>((set) => {
         predefinedPrompts: [],
         replyPredictionEnabled: false,
         replyPredictionModel: 'same',
-        ragEnabled: false,
         maxContextTokens: 16000,
         contextWindowRatio: 0.75,
         messageRetrievalEnabled: true,
@@ -241,10 +236,6 @@ export const useAuthStore = create<AuthState>((set) => {
     setMessageTruncateChars: (chars: number): void => {
       localStorage.setItem('messageTruncateChars', String(chars));
       set({ messageTruncateChars: chars });
-    },
-    setRagEnabled: (enabled: boolean): void => {
-      localStorage.setItem('ragEnabled', String(enabled));
-      set({ ragEnabled: enabled });
     },
     setMaxContextTokens: (tokens: number): void => {
       localStorage.setItem('maxContextTokens', String(tokens));

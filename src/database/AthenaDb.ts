@@ -585,7 +585,6 @@ export interface Message {
   parentMessageId?: string;
   activeResponseId?: string;
   attachments?: Attachment[];
-  embedding?: number[] | null;
   summary?: string;
   summaryTokens?: number;
   summaryCost?: number;

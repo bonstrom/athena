@@ -46,8 +46,6 @@ interface AuthState {
   setTopicPreloadCount: jest.MockedFunction<(count: number) => void>;
   messageTruncateChars: number;
   setMessageTruncateChars: jest.MockedFunction<(chars: number) => void>;
-  ragEnabled: boolean;
-  setRagEnabled: jest.MockedFunction<(enabled: boolean) => void>;
   maxContextTokens: number;
   setMaxContextTokens: jest.MockedFunction<(tokens: number) => void>;
   messageRetrievalEnabled: boolean;
@@ -185,8 +183,6 @@ function buildAuthState(): AuthState {
     setTopicPreloadCount: jest.fn(),
     messageTruncateChars: 500,
     setMessageTruncateChars: jest.fn(),
-    ragEnabled: false,
-    setRagEnabled: jest.fn(),
     maxContextTokens: 16000,
     setMaxContextTokens: jest.fn(),
     messageRetrievalEnabled: true,
@@ -545,7 +541,7 @@ describe('Settings page', () => {
     mockUseProviderStore.mockReturnValue({
       providers: [{ id: 'builtin-moonshot', name: 'Moonshot', apiKeyEncrypted: 'some-key' }],
     });
-    mockGetMoonshotBalance.mockResolvedValue({ available_balance: 5.0 } as { available_balance: number });
+    mockGetMoonshotBalance.mockResolvedValue({ available_balance: 5.0 });
 
     render(<Settings />);
 
@@ -560,7 +556,7 @@ describe('Settings page', () => {
     mockUseProviderStore.mockReturnValue({
       providers: [{ id: 'builtin-deepseek', name: 'DeepSeek', apiKeyEncrypted: 'some-key' }],
     });
-    mockGetDeepSeekBalance.mockResolvedValue({ balance: 100, currency: 'CNY' } as { balance: number; currency: string });
+    mockGetDeepSeekBalance.mockResolvedValue({ balance: 100, currency: 'CNY' });
 
     render(<Settings />);
 
@@ -641,18 +637,12 @@ describe('Settings page', () => {
     expect(authState.setReplyPredictionEnabled).toHaveBeenCalledWith(true);
   });
 
-  it('keeps the RAG toggle without local type-ahead controls', () => {
-    const authState = buildAuthState();
-    authState.ragEnabled = false;
-    mockUseAuthStore.mockReturnValue(authState);
-
+  it('does not offer semantic search or local type-ahead controls', () => {
     render(<Settings />);
 
     fireEvent.click(screen.getByRole('tab', { name: /ai intelligence/i }));
 
-    fireEvent.click(screen.getByLabelText(/semantic search/i));
-
-    expect(authState.setRagEnabled).toHaveBeenCalledWith(true);
+    expect(screen.queryByLabelText(/semantic search/i)).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/type-ahead suggestions/i)).not.toBeInTheDocument();
   });
 
@@ -684,7 +674,7 @@ describe('Settings page', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Reset Rules' }));
 
     const textarea = screen.getByLabelText(/Scratchpad Rules/i);
-    // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion
+     
     const textareaEl = textarea as HTMLTextAreaElement;
     expect(textareaEl.value).toBe(DEFAULT_SCRATCHPAD_RULES);
   });
