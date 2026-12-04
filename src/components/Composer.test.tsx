@@ -133,16 +133,14 @@ interface MockRecognition {
 function createMockRecognitionEvent(segments: { transcript: string; isFinal: boolean }[], resultIndex = 0): SpeechRecognitionEvent {
   const results = segments.map((segment) => {
     const alternative: SpeechRecognitionAlternative = { transcript: segment.transcript, confidence: 1 };
-    const result = {
+    const result: SpeechRecognitionResult = {
       isFinal: segment.isFinal,
       length: 1,
       item: (_index: number): SpeechRecognitionAlternative => alternative,
       0: alternative,
-      [Symbol.iterator]: function* (): IterableIterator<SpeechRecognitionAlternative> {
-        yield alternative;
-      },
+      [Symbol.iterator]: (): ArrayIterator<SpeechRecognitionAlternative> => [alternative][Symbol.iterator](),
     };
-    return result as SpeechRecognitionResult;
+    return result;
   });
 
   const resultsList = {

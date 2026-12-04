@@ -160,11 +160,11 @@ jest.mock('../../database/AthenaDb', () => ({
           toArray: (): Promise<ChecklistGroup[]> =>
             field === 'topicId' || field === 'tabId'
               ? mockLoadGroups(String(value))
-              : Promise.resolve(mockGroupsDb.filter((g) => (g as Record<string, unknown>)[field] === value)),
+              : Promise.resolve(mockGroupsDb.filter((g) => (g as unknown as Record<string, unknown>)[field] === value)),
           primaryKeys: (): Promise<string[]> =>
             Promise.resolve(
               mockGroupsDb
-                .filter((group) => (group as Record<string, unknown>)[field] === value)
+                .filter((group) => (group as unknown as Record<string, unknown>)[field] === value)
                 .map((group) => group.id),
             ),
           delete: (): Promise<number> => mockMakeWhereClause(mockGroupsDb, field, value).delete(),
@@ -203,11 +203,11 @@ jest.mock('../../database/AthenaDb', () => ({
         equals: (value: unknown): { toArray: () => Promise<ChecklistItem[]>; delete: () => Promise<number> } =>
           mockMakeWhereClause(mockItemsDb, field, value),
         anyOf: (values: unknown[]) => ({
-          toArray: (): Promise<ChecklistItem[]> => Promise.resolve(mockItemsDb.filter((i) => values.includes((i as Record<string, unknown>)[field]))),
+          toArray: (): Promise<ChecklistItem[]> => Promise.resolve(mockItemsDb.filter((i) => values.includes((i as unknown as Record<string, unknown>)[field]))),
 
           delete: (): Promise<number> => {
             const before = mockItemsDb.length;
-            mockItemsDb = mockItemsDb.filter((item) => !values.includes((item as Record<string, unknown>)[field]));
+            mockItemsDb = mockItemsDb.filter((item) => !values.includes((item as unknown as Record<string, unknown>)[field]));
             return Promise.resolve(before - mockItemsDb.length);
           },
         }),
@@ -230,7 +230,7 @@ jest.mock('../../database/AthenaDb', () => ({
         equals: (value: unknown) => ({
           sortBy: (): Promise<ChecklistHistoryEntry[]> =>
             Promise.resolve(
-              mockHistoryDb.filter((e) => (e as Record<string, unknown>)[field] === value).sort((a, b) => a.created.localeCompare(b.created)),
+              mockHistoryDb.filter((e) => (e as unknown as Record<string, unknown>)[field] === value).sort((a, b) => a.created.localeCompare(b.created)),
 
             ),
           delete: (): Promise<number> => mockMakeWhereClause(mockHistoryDb, field, value).delete(),

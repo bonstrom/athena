@@ -1073,7 +1073,7 @@ describe('TopicStore.getTopicContext', () => {
     });
 
     useTopicStore.setState({
-      topics: [createTopic({ id: 'topic-1', name: 'Topic', activeForkId: 'main', forks: [], activeForkId: 'main' })],
+      topics: [createTopic({ id: 'topic-1', name: 'Topic', forks: [], activeForkId: 'main' })],
     });
 
     const u1 = createMessage({
@@ -1151,7 +1151,7 @@ describe('TopicStore.getTopicContext', () => {
 
   it('forkTopic exits without writes when selected message is not found', async () => {
     useTopicStore.setState({
-      topics: [createTopic({ id: 'topic-1', name: 'Topic', activeForkId: 'main', forks: [], activeForkId: 'main' })],
+      topics: [createTopic({ id: 'topic-1', name: 'Topic', forks: [], activeForkId: 'main' })],
     });
     mockDbMessages = [
       createMessage({
@@ -1272,16 +1272,12 @@ describe('TopicStore actions', () => {
   it('loadTopics populates topics and clears loading/error flags on success', async () => {
     const loadedTopics: Topic[] = [
       createTopic({
-        id: 'topic-1',
-        name: 'Topic',
         activeForkId: 'main',
         id: 'newer',
         name: 'Newer',
         updatedOn: '2024-01-03T00:00:00.000Z',
       }),
       createTopic({
-        id: 'topic-1',
-        name: 'Topic',
         activeForkId: 'main',
         id: 'older',
         name: 'Older',
@@ -1320,8 +1316,6 @@ describe('TopicStore actions', () => {
     });
 
     const existingTopic = createTopic({
-      id: 'topic-1',
-      name: 'Topic',
       activeForkId: 'main',
       id: 'existing',
       name: 'Existing',
@@ -1344,16 +1338,12 @@ describe('TopicStore actions', () => {
 
   it('renameTopic updates target name and sorts topics by updatedOn desc', async () => {
     const t1 = createTopic({
-      id: 'topic-1',
-      name: 'Topic',
       activeForkId: 'main',
       id: 't1',
       name: 'First',
       updatedOn: '2024-01-01T00:00:00.000Z',
     });
     const t2 = createTopic({
-      id: 'topic-1',
-      name: 'Topic',
       activeForkId: 'main',
       id: 't2',
       name: 'Second',
@@ -1385,8 +1375,6 @@ describe('TopicStore actions', () => {
     useTopicStore.setState({
       topics: [
         createTopic({
-          id: 'topic-1',
-          name: 'Topic',
           activeForkId: 'main',
           id: 't1',
           name: 'Existing Name',
@@ -1406,7 +1394,7 @@ describe('TopicStore actions', () => {
 
   it('generateTopicName uses local fallback when no API key exists', async () => {
     useTopicStore.setState({
-      topics: [createTopic({ id: 'topic-1', name: 'Topic', activeForkId: 'main', id: 't1', name: 'New Topic' })],
+      topics: [createTopic({ activeForkId: 'main', id: 't1', name: 'New Topic' })],
     });
     mockHasAnyApiKey.mockReturnValue(false);
 
@@ -1423,7 +1411,7 @@ describe('TopicStore actions', () => {
 
   it('generateTopicName uses LLM result when API key exists', async () => {
     useTopicStore.setState({
-      topics: [createTopic({ id: 'topic-1', name: 'Topic', activeForkId: 'main', id: 't1', name: 'New Topic' })],
+      topics: [createTopic({ activeForkId: 'main', id: 't1', name: 'New Topic' })],
     });
     mockHasAnyApiKey.mockReturnValue(true);
 
@@ -1460,7 +1448,7 @@ describe('TopicStore actions', () => {
 
   it('generateTopicName falls back to message preview when LLM call fails', async () => {
     useTopicStore.setState({
-      topics: [createTopic({ id: 'topic-1', name: 'Topic', activeForkId: 'main', id: 't1', name: 'New Topic' })],
+      topics: [createTopic({ activeForkId: 'main', id: 't1', name: 'New Topic' })],
     });
     mockHasAnyApiKey.mockReturnValue(true);
 
@@ -1479,7 +1467,7 @@ describe('TopicStore actions', () => {
 
   it('generateTopicName renames a debate topic ("New Debate")', async () => {
     useTopicStore.setState({
-      topics: [createTopic({ id: 'topic-1', name: 'Topic', activeForkId: 'main', id: 't1', name: 'New Debate' })],
+      topics: [createTopic({ activeForkId: 'main', id: 't1', name: 'New Debate' })],
     });
     mockHasAnyApiKey.mockReturnValue(false);
 
@@ -1491,16 +1479,12 @@ describe('TopicStore actions', () => {
 
   it('updateTopicScratchpad updates scratchpad and sorts by updatedOn desc', async () => {
     const t1 = createTopic({
-      id: 'topic-1',
-      name: 'Topic',
       activeForkId: 'main',
       id: 't1',
       name: 'First',
       updatedOn: '2024-01-01T00:00:00.000Z',
     });
     const t2 = createTopic({
-      id: 'topic-1',
-      name: 'Topic',
       activeForkId: 'main',
       id: 't2',
       name: 'Second',
@@ -1531,16 +1515,12 @@ describe('TopicStore actions', () => {
 
   it('updateTopicTimestamp updates timestamp and reorders topics', async () => {
     const t1 = createTopic({
-      id: 'topic-1',
-      name: 'Topic',
       activeForkId: 'main',
       id: 't1',
       name: 'First',
       updatedOn: '2024-01-01T00:00:00.000Z',
     });
     const t2 = createTopic({
-      id: 'topic-1',
-      name: 'Topic',
       activeForkId: 'main',
       id: 't2',
       name: 'Second',
@@ -1564,8 +1544,8 @@ describe('TopicStore actions', () => {
   it('updateTopicPromptSelection updates selected prompts', async () => {
     useTopicStore.setState({
       topics: [
-        createTopic({ id: 'topic-1', name: 'Topic', activeForkId: 'main', id: 't1' }),
-        createTopic({ id: 'topic-1', name: 'Topic', activeForkId: 'main', id: 't2' }),
+        createTopic({ name: 'Topic', activeForkId: 'main', id: 't1' }),
+        createTopic({ name: 'Topic', activeForkId: 'main', id: 't2' }),
       ],
     });
 
@@ -1615,7 +1595,7 @@ describe('TopicStore actions', () => {
 
   it('switchFork updates active fork and state', async () => {
     useTopicStore.setState({
-      topics: [createTopic({ id: 'topic-1', name: 'Topic', activeForkId: 'main', id: 't1', activeForkId: 'main' })],
+      topics: [createTopic({ name: 'Topic', id: 't1', activeForkId: 'main' })],
     });
 
     await useTopicStore.getState().switchFork('t1', 'fork-2');
@@ -1637,9 +1617,7 @@ describe('TopicStore actions', () => {
 
   it('deleteFork removes non-active fork and deletes matching messages', async () => {
     const topic = createTopic({
-      id: 'topic-1',
       name: 'Topic',
-      activeForkId: 'main',
       id: 't1',
       activeForkId: 'main',
       forks: [
@@ -1651,8 +1629,6 @@ describe('TopicStore actions', () => {
 
     mockDbMessages = [
       createMessage({
-        topicId: 'topic-1',
-        forkId: 'main',
         id: 'm-main',
         topicId: 't1',
         type: 'user',
@@ -1661,8 +1637,6 @@ describe('TopicStore actions', () => {
         forkId: 'main',
       }),
       createMessage({
-        topicId: 'topic-1',
-        forkId: 'main',
         id: 'm-fork',
         topicId: 't1',
         type: 'user',
@@ -1689,9 +1663,7 @@ describe('TopicStore actions', () => {
 
   it('deleteFork switches active fork when deleting current one', async () => {
     const topic = createTopic({
-      id: 'topic-1',
       name: 'Topic',
-      activeForkId: 'main',
       id: 't1',
       activeForkId: 'fork-2',
       forks: [
@@ -1712,9 +1684,7 @@ describe('TopicStore actions', () => {
     useTopicStore.setState({
       topics: [
         createTopic({
-          id: 'topic-1',
           name: 'Topic',
-          activeForkId: 'main',
           id: 't1',
           activeForkId: 'main',
           forks: [
@@ -1984,8 +1954,8 @@ describe('TopicStore actions', () => {
   it('deleteTopic removes topic and its messages from store on success', async () => {
     useTopicStore.setState({
       topics: [
-        createTopic({ id: 'topic-1', name: 'Topic', activeForkId: 'main', id: 't1', name: 'Topic 1' }),
-        createTopic({ id: 'topic-1', name: 'Topic', activeForkId: 'main', id: 't2', name: 'Topic 2' }),
+        createTopic({ activeForkId: 'main', id: 't1', name: 'Topic 1' }),
+        createTopic({ activeForkId: 'main', id: 't2', name: 'Topic 2' }),
       ],
     });
 
@@ -2009,7 +1979,7 @@ describe('TopicStore actions', () => {
 
   it('deleteTopic also deletes checklist tabs, groups, and items', async () => {
     useTopicStore.setState({
-      topics: [createTopic({ id: 'topic-1', name: 'Topic', activeForkId: 'main', id: 't1', mode: 'checklist' })],
+      topics: [createTopic({ name: 'Topic', activeForkId: 'main', id: 't1', mode: 'checklist' })],
     });
     mockChecklistGroupsPrimaryKeys.mockResolvedValue(['g1', 'g2']);
 
@@ -2025,8 +1995,8 @@ describe('TopicStore actions', () => {
   it('updateTopicMaxContextMessages persists and updates state', async () => {
     useTopicStore.setState({
       topics: [
-        createTopic({ id: 'topic-1', name: 'Topic', activeForkId: 'main', id: 't1', maxContextMessages: 8 }),
-        createTopic({ id: 'topic-1', name: 'Topic', activeForkId: 'main', id: 't2', maxContextMessages: 12 }),
+        createTopic({ name: 'Topic', activeForkId: 'main', id: 't1', maxContextMessages: 8 }),
+        createTopic({ name: 'Topic', activeForkId: 'main', id: 't2', maxContextMessages: 12 }),
       ],
     });
 
@@ -2052,7 +2022,6 @@ describe('TopicStore actions', () => {
     useTopicStore.setState({
       topics: [
         createTopic({
-          id: 'topic-1',
           name: 'Topic',
           activeForkId: 'main',
           id: 'token-topic',
@@ -2076,7 +2045,6 @@ describe('TopicStore actions', () => {
 
     const contextMessages: Message[] = [
       createMessage({
-        topicId: 'topic-1',
         forkId: 'main',
         id: 'ctx-1',
         topicId: 'token-topic',
@@ -2085,7 +2053,6 @@ describe('TopicStore actions', () => {
         created: '2024-01-01T00:00:00.000Z',
       }),
       createMessage({
-        topicId: 'topic-1',
         forkId: 'main',
         id: 'ctx-2',
         topicId: 'token-topic',
@@ -2135,7 +2102,6 @@ describe('TopicStore actions', () => {
   it('getTopicTotalCost sums matching message costs', async () => {
     mockDbMessages = [
       createMessage({
-        topicId: 'topic-1',
         forkId: 'main',
         id: 'm1',
         topicId: 'cost-topic',
@@ -2145,7 +2111,6 @@ describe('TopicStore actions', () => {
         totalCost: 1.25,
       }),
       createMessage({
-        topicId: 'topic-1',
         forkId: 'main',
         id: 'm2',
         topicId: 'cost-topic',
@@ -2155,7 +2120,6 @@ describe('TopicStore actions', () => {
         totalCost: 2.75,
       }),
       createMessage({
-        topicId: 'topic-1',
         forkId: 'main',
         id: 'm3',
         topicId: 'other-topic',
@@ -2165,7 +2129,6 @@ describe('TopicStore actions', () => {
         totalCost: 9.9,
       }),
       createMessage({
-        topicId: 'topic-1',
         forkId: 'main',
         id: 'm4',
         topicId: 'cost-topic',
@@ -2183,7 +2146,6 @@ describe('TopicStore actions', () => {
   it('getTopicTotalCost returns 0 when topic has no messages', async () => {
     mockDbMessages = [
       createMessage({
-        topicId: 'topic-1',
         forkId: 'main',
         id: 'm1',
         topicId: 'different-topic',

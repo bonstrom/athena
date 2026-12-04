@@ -532,7 +532,7 @@ describe('ChatStore', () => {
       currentRequestTopicId: 'topic-1',
       messagesByTopic: { 'topic-1': [pendingUser, pendingAssistant] },
     });
-    const deletion = createDeferred<null>();
+    const deletion = createDeferred<undefined>();
     mockDbBulkDelete.mockReturnValueOnce(deletion.promise);
     const stopping = useChatStore.getState().stopSending();
 
@@ -553,7 +553,7 @@ describe('ChatStore', () => {
     };
     useChatStore.setState(replacement);
 
-    deletion.resolve(null);
+    deletion.resolve(undefined);
     await stopping;
 
     const afterLateDelete = useChatStore.getState();

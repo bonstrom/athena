@@ -1,5 +1,5 @@
 import type { Message, OperationLease, Topic } from '../../database/AthenaDb';
-import { createMessage } from '../../testUtils';
+import { createMessage, createUserChatModel } from '../../testUtils';
 
 // ---- shared mutable state for DB ----
 const mockMessages: Message[] = [];
@@ -10,7 +10,7 @@ const mockMessagesAdd = jest.fn<Promise<string>, [Message]>().mockResolvedValue(
 const mockMessagesUpdate = jest.fn<Promise<number>, [string, Partial<Message>]>().mockResolvedValue(1);
 const mockMessagesDelete = jest.fn<Promise<undefined>, [string]>().mockResolvedValue(undefined);
 const mockTopicsUpdate = jest.fn<Promise<number>, [string, Partial<Topic>]>().mockResolvedValue(1);
-const mockAskLlmStream = jest.fn<unknown, unknown[]>();
+const mockAskLlmStream = jest.fn<Promise<StreamResult>, unknown[]>();
 const mockGetAvailableModels = jest.fn<unknown, unknown[]>();
 const mockGetDefaultModel = jest.fn<unknown, unknown[]>();
 const mockCalculateCostUSD = jest.fn<number, unknown[]>().mockReturnValue(0.5);
@@ -117,18 +117,20 @@ jest.mock('../ChatStore', () => ({
 }));
 
 // ---- helpers ----
-function makeStreamResult(content: string): {
+interface StreamResult {
   content: string;
   promptTokens: number;
   completionTokens: number;
   promptTokensDetails: undefined;
   reasoning: undefined;
-} {
+}
+
+function makeStreamResult(content: string): StreamResult {
   return { content, promptTokens: 10, completionTokens: 5, promptTokensDetails: undefined, reasoning: undefined };
 }
 
-const modelA = { id: 'model-a', apiModelId: 'api-a', label: 'Model A' };
-const modelB = { id: 'model-b', apiModelId: 'api-b', label: 'Model B' };
+const modelA = createUserChatModel({ id: 'model-a', apiModelId: 'api-a', label: 'Model A' });
+const modelB = createUserChatModel({ id: 'model-b', apiModelId: 'api-b', label: 'Model B' });
 
 // ---- import store after mocks ----
 import { useDebateStore } from '../DebateStore';
@@ -168,7 +170,7 @@ beforeEach(() => {
   Object.defineProperty(globalThis, 'crypto', {
     value: {
       randomUUID: jest
-        .fn<`${string}-${string}-${string}-${string}-${string}`, []>()
+        .fn<string, []>()
         .mockReturnValueOnce('uuid-user-00000-000000000000')
         .mockReturnValueOnce('uuid-ans-a-0000-000000000000')
         .mockReturnValueOnce('uuid-ans-b-0000-000000000000')
@@ -254,9 +256,9 @@ describe('DebateStore – sendDebateRound happy path', () => {
       .mockResolvedValueOnce(makeStreamResult('final-b'))
       .mockResolvedValueOnce(makeStreamResult('consensus'));
     // Seed mockMessages so the consensus query finds something
-    mockMessagesAdd.mockImplementation((msg: Message): string => {
+    mockMessagesAdd.mockImplementation((msg: Message): Promise<string> => {
       mockMessages.push(msg);
-      return msg.id;
+      return Promise.resolve(msg.id);
     });
   });
 
@@ -441,7 +443,7 @@ describe('DebateStore – continueDebate', () => {
 
     mockMessagesAdd.mockImplementation((msg: Message): Promise<string> => {
       mockMessages.push(msg);
-      return msg.id;
+      return Promise.resolve(msg.id);
     });
     mockAskLlmStream
       .mockResolvedValueOnce(makeStreamResult('final-a'))
@@ -479,7 +481,7 @@ describe('DebateStore – continueDebate', () => {
 
     mockMessagesAdd.mockImplementation((msg: Message): Promise<string> => {
       mockMessages.push(msg);
-      return msg.id;
+      return Promise.resolve(msg.id);
     });
     mockAskLlmStream
       .mockResolvedValueOnce(makeStreamResult('final-a'))

@@ -427,7 +427,7 @@ describe('rollupAnalytics', () => {
 
     await rollupAnalytics();
     expect(snapshots.get('2026-01-01')?.latencySamples).toEqual([100]);
-    expect(snapshots.get('2026-01-01')?.toolStats.update_scratchpad.errors).toEqual(['Error: old failure']);
+    expect(snapshots.get('2026-01-01')?.toolStats?.update_scratchpad.errors).toEqual(['Error: old failure']);
 
     message.latencyMs = 200;
     message.rawResponse = JSON.stringify({
@@ -437,7 +437,7 @@ describe('rollupAnalytics', () => {
 
     const snapshot = snapshots.get('2026-01-01');
     expect(snapshot?.latencySamples).toEqual([200]);
-    expect(snapshot?.toolStats.update_scratchpad).toEqual({ calls: 1, successCount: 1, errors: [] });
+    expect(snapshot?.toolStats?.update_scratchpad).toEqual({ calls: 1, successCount: 1, errors: [] });
   });
 
   it('ACC-07 preserves a shared tool error until every contributing record is corrected', async (): Promise<void> => {
@@ -450,7 +450,7 @@ describe('rollupAnalytics', () => {
     mockMessagesToArray.mockImplementation((): Promise<Message[]> => Promise.resolve([{ ...first }, { ...second }]));
 
     await rollupAnalytics();
-    expect(snapshots.get('2026-01-01')?.toolStats.update_scratchpad).toEqual({
+    expect(snapshots.get('2026-01-01')?.toolStats?.update_scratchpad).toEqual({
       calls: 2,
       successCount: 0,
       errors: ['Error: shared failure'],
@@ -460,7 +460,7 @@ describe('rollupAnalytics', () => {
       toolLoopTrace: [{ toolResults: [{ toolName: 'update_scratchpad', result: 'Saved' }] }],
     });
     await rollupAnalytics();
-    expect(snapshots.get('2026-01-01')?.toolStats.update_scratchpad).toEqual({
+    expect(snapshots.get('2026-01-01')?.toolStats?.update_scratchpad).toEqual({
       calls: 2,
       successCount: 1,
       errors: ['Error: shared failure'],
@@ -470,7 +470,7 @@ describe('rollupAnalytics', () => {
       toolLoopTrace: [{ toolResults: [{ toolName: 'update_scratchpad', result: 'Saved' }] }],
     });
     await rollupAnalytics();
-    expect(snapshots.get('2026-01-01')?.toolStats.update_scratchpad).toEqual({
+    expect(snapshots.get('2026-01-01')?.toolStats?.update_scratchpad).toEqual({
       calls: 2,
       successCount: 2,
       errors: [],

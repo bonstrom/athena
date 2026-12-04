@@ -2,7 +2,7 @@ import { screen, waitFor } from '@testing-library/react';
 import { renderWithTheme } from '../../testUtils';
 
 const mockOpen = jest.fn<Promise<void>, []>();
-const mockClose = jest.fn<() => void>();
+const mockClose = jest.fn<undefined, []>();
 
 jest.mock('../../database/AthenaDb', () => ({
   athenaDb: {

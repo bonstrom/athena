@@ -20,6 +20,7 @@ jest.mock('../../database/AthenaDb', () => ({
 }));
 
 interface AuthStoreSlice {
+  userName: string;
   fontId: FontId;
   setFontId: (fontId: FontId) => void;
   backupInterval: number;
