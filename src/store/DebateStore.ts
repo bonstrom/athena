@@ -270,6 +270,8 @@ async function runDebatePhase(
         undefined,
         undefined,
         phaseController.signal,
+        // buildSystemMessage already carries the custom instructions.
+        { includeCustomInstructions: false },
       ).finally(() => setStore({ modelAActive: false })),
       askLlmStream(
         debateModelB,
@@ -283,6 +285,8 @@ async function runDebatePhase(
         undefined,
         undefined,
         phaseController.signal,
+        // buildSystemMessage already carries the custom instructions.
+        { includeCustomInstructions: false },
       ).finally(() => setStore({ modelBActive: false })),
     ]);
   } catch (err) {

@@ -304,6 +304,15 @@ describe('DebateStore – sendDebateRound happy path', () => {
     expect(mockAskLlmStream).toHaveBeenCalledTimes(7);
   });
 
+  it('tells the request layer not to add custom instructions again (the debate system message already has them)', async () => {
+    await useDebateStore.getState().sendDebateRound('What is AI?', 'topic-1');
+
+    expect(mockAskLlmStream).toHaveBeenCalledTimes(7);
+    for (const call of mockAskLlmStream.mock.calls) {
+      expect(call[7]).toEqual({ includeCustomInstructions: false });
+    }
+  });
+
   it('review prompt uses the structured rubric', async () => {
     await useDebateStore.getState().sendDebateRound('What is AI?', 'topic-1');
 
