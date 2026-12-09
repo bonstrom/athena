@@ -72,6 +72,8 @@ interface ChatStoreSlice {
   temperature: number;
   setTemperature: (temp: number) => void;
   currentTopicId: string | null;
+  currentRequestTopicId?: string | null;
+  streaming?: { topicId: string; assistantMessageId: string; content: string; reasoning: string } | null;
   stopSending: jest.Mock<Promise<string | null>>;
   messagesByTopic: Record<string, Message[] | undefined>;
   webSearchEnabled: boolean;
@@ -1146,6 +1148,68 @@ describe('Composer', () => {
 
     await waitFor(() => {
       expect(chatStore.stopSending).toHaveBeenCalled();
+    });
+  });
+
+  describe('while another chat is still replying', () => {
+    beforeEach(() => {
+      chatStore.currentTopicId = 'topic-1';
+      chatStore.currentRequestTopicId = 'topic-2';
+      chatStore.streaming = { topicId: 'topic-2', assistantMessageId: 'a-2', content: 'partial', reasoning: '' };
+      selectorize(mockUseChatStore, chatStore);
+    });
+
+    it('disables sending, says why, and offers no Stop button for the other chat', () => {
+      render(
+        <Composer
+          sending
+          onSend={onSend}
+          isMobile={false}
+        />,
+      );
+
+      expect(screen.queryByRole('button', { name: 'Stop Generation' })).not.toBeInTheDocument();
+      const sendButton = screen.getByRole('button', { name: /another chat is still replying/i });
+      expect(sendButton).toBeDisabled();
+
+      fireEvent.click(sendButton);
+      expect(chatStore.stopSending).not.toHaveBeenCalled();
+      expect(onSend).not.toHaveBeenCalled();
+    });
+
+    it('keeps a typed draft instead of sending it or stopping the other chat on Enter', () => {
+      render(
+        <Composer
+          sending
+          onSend={onSend}
+          isMobile={false}
+        />,
+      );
+
+      const input = screen.getByPlaceholderText('Type your message...');
+      expect(input).toBeEnabled();
+      fireEvent.change(input, { target: { value: 'Draft for this chat' } });
+      fireEvent.keyDown(input, { key: 'Enter', code: 'Enter' });
+
+      expect(chatStore.stopSending).not.toHaveBeenCalled();
+      expect(onSend).not.toHaveBeenCalled();
+      expect(input).toHaveValue('Draft for this chat');
+      expect(screen.getByRole('button', { name: /another chat is still replying/i })).toBeDisabled();
+    });
+
+    it('still offers Stop in the chat that owns the request', () => {
+      chatStore.currentTopicId = 'topic-2';
+      selectorize(mockUseChatStore, chatStore);
+
+      render(
+        <Composer
+          sending
+          onSend={onSend}
+          isMobile={false}
+        />,
+      );
+
+      expect(screen.getByRole('button', { name: 'Stop Generation' })).toBeEnabled();
     });
   });
 });

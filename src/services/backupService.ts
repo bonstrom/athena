@@ -1,5 +1,6 @@
+import Dexie from 'dexie';
 import { exportDB, importDB, importInto, peakImportFile } from 'dexie-export-import';
-import { athenaDb } from '../database/AthenaDb';
+import { AthenaDatabase, athenaDb } from '../database/AthenaDb';
 import { get, set } from 'idb-keyval';
 import { useBackupStore } from '../store/BackupStore';
 import { useNotificationStore } from '../store/NotificationStore';
@@ -96,6 +97,79 @@ function canStageRestore(): boolean {
   );
 }
 
+function liveDatabaseVersion(): number | undefined {
+  const version = (athenaDb as unknown as { verno?: unknown }).verno;
+  return typeof version === 'number' ? version : undefined;
+}
+
+/** The schema version a backup file was exported from, read from its header. */
+async function readBackupVersion(backup: File | Blob): Promise<number | undefined> {
+  const version: unknown = (await peakImportFile(backup)).data.databaseVersion;
+  return typeof version === 'number' ? version : undefined;
+}
+
+/**
+ * Cheap header check, run before any export or download: a backup written by a
+ * newer app has a schema this build cannot read. Older backups are fine; they
+ * are upgraded while staged.
+ */
+async function assertBackupNotNewer(backup: File | Blob): Promise<void> {
+  const currentVersion = liveDatabaseVersion();
+  if (currentVersion === undefined) return;
+  const backupVersion = await readBackupVersion(backup);
+  if (backupVersion !== undefined && backupVersion > currentVersion) {
+    throw new NonDestructiveRestoreError(
+      new Error(
+        `This backup was made by a newer version of Athena (database version ${String(backupVersion)}; this app uses version ${String(currentVersion)}). Update the app, then try again.`,
+      ),
+    );
+  }
+}
+
+interface StagedTable {
+  name: string;
+  rows: unknown[];
+}
+
+/**
+ * Loads a backup into a temporary database and returns its rows in the live
+ * schema. A backup from an older schema version is reopened with the app's own
+ * database class so the normal `version()` upgrades run on the staged copy.
+ * The live database is never touched, and the staging database is always
+ * deleted, whether staging succeeds or fails.
+ */
+async function stageBackupRows(backup: File | Blob): Promise<StagedTable[]> {
+  await assertBackupNotNewer(backup);
+  const currentVersion = liveDatabaseVersion();
+  const backupVersion = await readBackupVersion(backup);
+  const needsUpgrade = currentVersion !== undefined && backupVersion !== undefined && backupVersion < currentVersion;
+
+  const stagingName = `athena_restore_staging_${crypto.randomUUID()}`;
+  let staging: Dexie | undefined;
+  try {
+    staging = await importDB(backup, { name: stagingName });
+    if (needsUpgrade) {
+      staging.close();
+      staging = new AthenaDatabase(stagingName);
+      await staging.open();
+    }
+    const stagedTables: StagedTable[] = [];
+    for (const table of staging.tables) {
+      stagedTables.push({ name: table.name, rows: await table.toArray() });
+    }
+    return stagedTables;
+  } finally {
+    if (staging) {
+      staging.close();
+      await staging.delete();
+    } else {
+      // The importer creates the database before it can fail, and does not
+      // hand it back on failure. Remove it by name; there may be nothing to remove.
+      await Dexie.delete(stagingName).catch((): undefined => undefined);
+    }
+  }
+}
+
 /**
  * Replace the live database from a backup without clearing it until the whole
  * staged import is ready. The live clear/import runs in one Dexie transaction,
@@ -111,28 +185,9 @@ async function replaceDatabaseFromBackup(backup: File | Blob): Promise<void> {
   // Everything before the live transaction is non-destructive. Read all staged
   // rows and close the staging database before opening the live transaction so
   // that transaction never awaits another database (which would auto-commit).
-  let stagedRowsByTable: { name: string; rows: unknown[] }[];
+  let stagedRowsByTable: StagedTable[];
   try {
-    const metadata = await peakImportFile(backup);
-    const currentVersion = (athenaDb as unknown as { verno?: number }).verno;
-    if (typeof currentVersion === 'number' && metadata.data.databaseVersion !== currentVersion) {
-      throw new NonDestructiveRestoreError(
-        new Error(
-          `Database version differs: backup version ${String(metadata.data.databaseVersion)} cannot replace database version ${String(currentVersion)}.`,
-        ),
-      );
-    }
-
-    const staging = await importDB(backup, { name: `athena_restore_staging_${crypto.randomUUID()}` });
-    try {
-      stagedRowsByTable = [];
-      for (const table of staging.tables) {
-        stagedRowsByTable.push({ name: table.name, rows: await table.toArray() });
-      }
-    } finally {
-      staging.close();
-      await staging.delete();
-    }
+    stagedRowsByTable = await stageBackupRows(backup);
   } catch (error) {
     if (error instanceof NonDestructiveRestoreError) throw error;
     throw new NonDestructiveRestoreError(error);
@@ -154,6 +209,27 @@ async function replaceDatabaseFromBackup(backup: File | Blob): Promise<void> {
     // Replaying the earlier snapshot would erase writes accepted since export.
     throw new NonDestructiveRestoreError(error);
   }
+}
+
+/**
+ * Add a backup's rows to the live database, overwriting rows with the same key
+ * and keeping everything else. Staged and upgraded like a restore, then written
+ * in one transaction so a failure leaves the live data as it was.
+ */
+async function mergeDatabaseFromBackup(backup: File | Blob): Promise<void> {
+  if (!canStageRestore()) {
+    // Test/diagnostic fallback for environments without a real Dexie database.
+    await importInto(athenaDb, backup, { overwriteValues: true, clearTablesBeforeImport: false });
+    return;
+  }
+
+  const stagedRows = new Map((await stageBackupRows(backup)).map(({ name, rows }) => [name, rows]));
+  await athenaDb.transaction('rw', athenaDb.tables, async () => {
+    for (const table of athenaDb.tables) {
+      const rows = stagedRows.get(table.name);
+      if (rows && rows.length > 0) await table.bulkPut(rows);
+    }
+  });
 }
 
 function triggerDownload(blob: Blob, filename: string): void {
@@ -225,6 +301,9 @@ export const BackupService = {
         const msg = validationError instanceof Error ? validationError.message : 'File could not be read as JSON.';
         throw new Error(`Backup validation failed: ${msg}`);
       }
+
+      // Reject a backup this build cannot read before the expensive full export.
+      await assertBackupNotNewer(file);
 
       // Create an in-memory safety backup before clearing existing data.
       // Fail closed: if we cannot export the current database, abort instead of
@@ -306,6 +385,7 @@ export const BackupService = {
   /**
    * Merges a JSON backup file into the existing database without deleting current data.
    * Downloads a pre-merge safety backup first, then imports with overwrite enabled.
+   * Backups from an older schema version are upgraded before they are merged.
    */
   async mergeBackup(file: File): Promise<void> {
     return enqueueOperation(async () => {
@@ -316,13 +396,17 @@ export const BackupService = {
         throw new Error(`Backup validation failed: ${msg}`);
       }
 
+      // Reject a backup this build cannot read before exporting and downloading
+      // a safety copy for a merge that would then fail.
+      await assertBackupNotNewer(file);
+
       // Download a pre-merge safety backup inline (already inside the shared
       // operation queue, so it must not enqueue again).
       const preMergeBlob = await exportDB(athenaDb, { prettyJson: true });
       triggerDownload(preMergeBlob, `athena_pre_import_backup_${new Date().toISOString().replace(/[:.]/g, '-')}.json`);
 
       try {
-        await importInto(athenaDb, file, { overwriteValues: true, clearTablesBeforeImport: false });
+        await mergeDatabaseFromBackup(file);
       } catch (error) {
         if (process.env.NODE_ENV === 'development') {
           console.error('Failed to merge database', error);

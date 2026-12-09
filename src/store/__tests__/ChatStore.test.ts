@@ -3280,4 +3280,255 @@ describe('ChatStore', () => {
 
     expect(mockUpdateTopicModelId).toHaveBeenCalledWith('topic-1', mockDefaultModel.apiModelId);
   });
+
+  describe('stopping a regenerate', () => {
+    it('keeps the original question and its previous answer, and removes only the new placeholder', async () => {
+      const question = createMessage({
+        id: 'u-1',
+        topicId: 'topic-1',
+        type: 'user',
+        content: 'Original question',
+        created: '2024-01-01T00:00:00.000Z',
+        activeResponseId: 'a-1',
+      });
+      const answer = createMessage({
+        id: 'a-1',
+        topicId: 'topic-1',
+        type: 'assistant',
+        content: 'Old answer',
+        created: '2024-01-01T00:00:01.000Z',
+        parentMessageId: 'u-1',
+      });
+      useChatStore.setState({ currentTopicId: 'topic-1', messagesByTopic: { 'topic-1': [question, answer] } });
+      mockDbGet.mockImplementation((id: string) => Promise.resolve(id === 'u-1' ? question : undefined));
+      const started = createDeferred<null>();
+      const result = createDeferred<LlmLoopResult>();
+      mockOrchestrateLlmLoop.mockImplementationOnce((): Promise<LlmLoopResult> => {
+        started.resolve(null);
+        return result.promise;
+      });
+
+      const regenerating = useChatStore.getState().regenerateResponse('a-1');
+      await started.promise;
+      const placeholderId = useChatStore.getState().currentRequestMessageIds?.assistantMessageId;
+      expect(placeholderId).toBeDefined();
+      expect(placeholderId).not.toBe('a-1');
+
+      const restored = await useChatStore.getState().stopSending();
+      result.reject(new DOMException('Stopped', 'AbortError'));
+      await regenerating;
+
+      const deletedIds = [...mockDbBulkDelete.mock.calls.flatMap(([ids]) => ids), ...mockDbDelete.mock.calls.flat()];
+      expect(deletedIds).toEqual([placeholderId]);
+      expect(mockDbUpdate).toHaveBeenLastCalledWith('u-1', expect.objectContaining({ activeResponseId: 'a-1' }));
+
+      const messages = useChatStore.getState().messagesByTopic['topic-1'] ?? [];
+      expect(messages.map((m) => m.id)).toEqual(['u-1', 'a-1']);
+      expect(messages[0].activeResponseId).toBe('a-1');
+      expect(messages[0].content).toBe('Original question');
+      // The question is still in the conversation, so there is nothing to put back in the composer.
+      expect(restored).toBeNull();
+      expect(useChatStore.getState().sending).toBe(false);
+    });
+
+    it('points the question back at its previous answer when the stop lands while the placeholder is being written', async () => {
+      const question = createMessage({
+        id: 'u-1',
+        topicId: 'topic-1',
+        type: 'user',
+        content: 'Original question',
+        created: '2024-01-01T00:00:00.000Z',
+        activeResponseId: 'a-1',
+      });
+      const answer = createMessage({
+        id: 'a-1',
+        topicId: 'topic-1',
+        type: 'assistant',
+        content: 'Old answer',
+        created: '2024-01-01T00:00:01.000Z',
+        parentMessageId: 'u-1',
+      });
+      useChatStore.setState({ currentTopicId: 'topic-1', messagesByTopic: { 'topic-1': [question, answer] } });
+      mockDbGet.mockImplementation((id: string) => Promise.resolve(id === 'u-1' ? question : undefined));
+      const commitStarted = createDeferred<null>();
+      const commit = createDeferred<null>();
+      mockDbTransaction.mockImplementationOnce(async (_mode, _table, callback): Promise<void> => {
+        await callback();
+        commitStarted.resolve(null);
+        await commit.promise;
+      });
+
+      const regenerating = useChatStore.getState().regenerateResponse('a-1');
+      await commitStarted.promise;
+      await useChatStore.getState().stopSending();
+      commit.resolve(null);
+      await regenerating;
+
+      expect(mockOrchestrateLlmLoop).not.toHaveBeenCalled();
+      expect(mockDbDelete.mock.calls.flat()).not.toContain('u-1');
+      expect(mockDbUpdate).toHaveBeenLastCalledWith('u-1', expect.objectContaining({ activeResponseId: 'a-1' }));
+      expect((useChatStore.getState().messagesByTopic['topic-1'] ?? []).map((m) => m.id)).toEqual(['u-1', 'a-1']);
+    });
+  });
+
+  describe('a request that finishes after the user opened another topic', () => {
+    const loopResult = (text: string): LlmLoopResult => ({
+      finalContent: text,
+      totalPromptTokens: 10,
+      totalCompletionTokens: 5,
+      totalCachedTokens: 0,
+      totalCacheCreationTokens: 0,
+      totalSearchCount: 0,
+      toolLoopTrace: [],
+      lastResult: { content: text, rawContent: text, promptTokens: 10, completionTokens: 5, searchCount: 0 },
+    });
+    const otherTopicMessage = createMessage({ id: 'b-1', topicId: 'topic-2', type: 'user', content: 'Other chat' });
+
+    interface MediaResult {
+      content: string;
+      attachment: { type: string; data: string };
+      model: string;
+    }
+    type MediaMock = jest.Mock<Promise<MediaResult>, [string, AbortSignal]>;
+    const mediaMocks = (): { generateImage: MediaMock; generateMusic: MediaMock } =>
+      jest.requireMock<{ generateImage: MediaMock; generateMusic: MediaMock }>('../../services/mediaService');
+
+    /** Opens topic-2 the way the chat page does, while topic-1's request is still running. */
+    const openOtherTopic = async (): Promise<void> => {
+      mockDbSortBy.mockResolvedValueOnce([otherTopicMessage]);
+      await useChatStore.getState().fetchMessages('topic-2');
+      expect(useChatStore.getState().currentTopicId).toBe('topic-2');
+    };
+
+    beforeEach(() => {
+      useChatStore.setState({ currentTopicId: 'topic-1', messagesByTopic: { 'topic-1': [] } });
+    });
+
+    it('writes the finished reply into the topic that asked', async () => {
+      const started = createDeferred<null>();
+      const result = createDeferred<LlmLoopResult>();
+      mockOrchestrateLlmLoop.mockImplementationOnce((): Promise<LlmLoopResult> => {
+        started.resolve(null);
+        return result.promise;
+      });
+
+      const sendPromise = useChatStore.getState().sendMessageStream('Question for A', 'topic-1');
+      await started.promise;
+      await openOtherTopic();
+      result.resolve(loopResult('Answer for A'));
+      await sendPromise;
+
+      const state = useChatStore.getState();
+      const requestTopic = state.messagesByTopic['topic-1'] ?? [];
+      expect(requestTopic.find((m) => m.type === 'assistant')?.content).toBe('Answer for A');
+      expect(requestTopic.find((m) => m.type === 'user')?.promptTokens).toBe(10);
+      expect(state.messagesByTopic['topic-2']).toEqual([otherTopicMessage]);
+      expect(state.currentTopicId).toBe('topic-2');
+      expect(state.sending).toBe(false);
+    });
+
+    it('marks the failure on the topic that asked', async () => {
+      const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation((..._args: unknown[]): void => {});
+      try {
+        const started = createDeferred<null>();
+        const result = createDeferred<LlmLoopResult>();
+        mockOrchestrateLlmLoop.mockImplementationOnce((): Promise<LlmLoopResult> => {
+          started.resolve(null);
+          return result.promise;
+        });
+
+        const sendPromise = useChatStore.getState().sendMessageStream('Question for A', 'topic-1');
+        await started.promise;
+        await openOtherTopic();
+        result.reject(new Error('Provider down'));
+        await sendPromise;
+
+        const state = useChatStore.getState();
+        const requestTopic = state.messagesByTopic['topic-1'] ?? [];
+        expect(requestTopic.find((m) => m.type === 'user')?.failed).toBe(true);
+        expect(requestTopic.find((m) => m.type === 'assistant')?.isDeleted).toBe(true);
+        expect(state.messagesByTopic['topic-2']).toEqual([otherTopicMessage]);
+      } finally {
+        consoleErrorSpy.mockRestore();
+      }
+    });
+
+    it.each(['image', 'music'] as const)('writes a finished %s into the topic that asked', async (kind) => {
+      useChatStore.setState(kind === 'image' ? { imageGenerationEnabled: true } : { musicGenerationEnabled: true });
+      const generate = kind === 'image' ? mediaMocks().generateImage : mediaMocks().generateMusic;
+      const started = createDeferred<null>();
+      const result = createDeferred<MediaResult>();
+      generate.mockImplementationOnce((): Promise<MediaResult> => {
+        started.resolve(null);
+        return result.promise;
+      });
+
+      const sendPromise = useChatStore.getState().sendMessageStream('Make something', 'topic-1');
+      await started.promise;
+      await openOtherTopic();
+      result.resolve({ content: 'Generated media', attachment: { type: 'image/png', data: 'data' }, model: 'media-1' });
+      await sendPromise;
+
+      const state = useChatStore.getState();
+      const assistant = (state.messagesByTopic['topic-1'] ?? []).find((m) => m.type === 'assistant');
+      expect(assistant?.content).toBe('Generated media');
+      expect(assistant?.attachments).toHaveLength(1);
+      expect(state.messagesByTopic['topic-2']).toEqual([otherTopicMessage]);
+    });
+
+    it.each(['image', 'music'] as const)('marks a failed %s on the topic that asked', async (kind) => {
+      const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation((..._args: unknown[]): void => {});
+      try {
+        useChatStore.setState(kind === 'image' ? { imageGenerationEnabled: true } : { musicGenerationEnabled: true });
+        const generate = kind === 'image' ? mediaMocks().generateImage : mediaMocks().generateMusic;
+        const started = createDeferred<null>();
+        const result = createDeferred<MediaResult>();
+        generate.mockImplementationOnce((): Promise<MediaResult> => {
+          started.resolve(null);
+          return result.promise;
+        });
+
+        const sendPromise = useChatStore.getState().sendMessageStream('Make something', 'topic-1');
+        await started.promise;
+        await openOtherTopic();
+        result.reject(new Error('Media API error'));
+        await sendPromise;
+
+        const state = useChatStore.getState();
+        const assistant = (state.messagesByTopic['topic-1'] ?? []).find((m) => m.type === 'assistant');
+        expect(assistant?.failed).toBe(true);
+        expect(assistant?.content).toBe('Error: Media API error');
+        expect(state.messagesByTopic['topic-2']).toEqual([otherTopicMessage]);
+      } finally {
+        consoleErrorSpy.mockRestore();
+      }
+    });
+
+    it('does not create a message list for a request topic that is no longer cached', async () => {
+      const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation((..._args: unknown[]): void => {});
+      try {
+        useChatStore.setState({ imageGenerationEnabled: true });
+        const started = createDeferred<null>();
+        const result = createDeferred<MediaResult>();
+        mediaMocks().generateImage.mockImplementationOnce((): Promise<MediaResult> => {
+          started.resolve(null);
+          return result.promise;
+        });
+
+        const sendPromise = useChatStore.getState().sendMessageStream('Make something', 'topic-1');
+        await started.promise;
+        await openOtherTopic();
+        // The cache evicted the request's topic while the user browsed other chats.
+        useChatStore.setState({ messagesByTopic: { 'topic-2': [otherTopicMessage] } });
+        result.reject(new Error('Media API error'));
+        await sendPromise;
+
+        // An empty list here would be served as the whole conversation on return.
+        expect(useChatStore.getState().messagesByTopic['topic-1']).toBeUndefined();
+        expect(mockDbUpdate).toHaveBeenLastCalledWith(expect.any(String), expect.objectContaining({ failed: true }));
+      } finally {
+        consoleErrorSpy.mockRestore();
+      }
+    });
+  });
 });

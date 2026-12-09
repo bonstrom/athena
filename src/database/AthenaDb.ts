@@ -27,7 +27,7 @@ function readCustomApiModelIds(): Set<string> {
   }
 }
 
-class AthenaDatabase extends Dexie {
+export class AthenaDatabase extends Dexie {
   topics!: Table<Topic, string>;
   messages!: Table<Message, string>;
   predefinedPrompts!: Table<PredefinedPrompt, string>;
@@ -35,8 +35,12 @@ class AthenaDatabase extends Dexie {
   llmOperationUsages!: Table<LlmOperationUsage, string>;
   operationLeases!: Table<OperationLease, string>;
 
-  constructor() {
-    super('AthenaDatabase');
+  /**
+   * `name` is only overridden to open a staged copy of a backup under a
+   * temporary name, so the same `version()` upgrades run on it.
+   */
+  constructor(name = 'AthenaDatabase') {
+    super(name);
 
     this.version(1).stores({
       topics: 'id, userId, name, createdOn, updatedOn, isDeleted',

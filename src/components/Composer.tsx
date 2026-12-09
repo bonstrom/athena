@@ -164,6 +164,10 @@ const Composer: React.FC<ComposerProps> = ({ sending, onSend, isMobile, forksCol
   const setTemperature = useChatStore((s) => s.setTemperature);
   const currentTopicId = useChatStore((s) => s.currentTopicId);
   const stopSending = useChatStore((s) => s.stopSending);
+  // Only one request runs at a time, and it may belong to a chat the user has left.
+  // This composer must then neither stop that request nor swallow a new message.
+  const requestTopicId = useChatStore((s) => s.currentRequestTopicId ?? s.streaming?.topicId ?? null);
+  const busyElsewhere = sending && requestTopicId !== null && requestTopicId !== currentTopicId;
   const autoReadEnabled = useChatStore((s) => s.autoReadEnabled);
   const setAutoReadEnabled = useChatStore((s) => s.setAutoReadEnabled);
   const webSearchEnabled = useChatStore((s) => s.webSearchEnabled);
@@ -340,6 +344,8 @@ const Composer: React.FC<ComposerProps> = ({ sending, onSend, isMobile, forksCol
       return;
     }
 
+    if (busyElsewhere) return;
+
     if (sending) {
       void handleStop();
       return;
@@ -362,6 +368,9 @@ const Composer: React.FC<ComposerProps> = ({ sending, onSend, isMobile, forksCol
   };
 
   const handleSend = (): void => {
+    // The store ignores a send while another chat's request runs; keep the draft.
+    if (busyElsewhere) return;
+
     const currentContent = inputValue;
     const updatedPages = pages.map((p, i) => (i === activePageIndex ? { ...p, content: currentContent } : p));
 
@@ -1715,7 +1724,7 @@ const Composer: React.FC<ComposerProps> = ({ sending, onSend, isMobile, forksCol
                   questionRef.current = e.target.value;
                 }}
                 onKeyDown={handleKeyDown}
-                disabled={sending}
+                disabled={sending && !busyElsewhere}
                 InputProps={{
                   className: 'athena-composer-input',
                   endAdornment: (
@@ -1816,39 +1825,44 @@ const Composer: React.FC<ComposerProps> = ({ sending, onSend, isMobile, forksCol
             )}
             <Tooltip
               title={
-                sending
-                  ? 'Stop Generation'
-                  : currentlySpeakingMessageId
-                    ? 'Stop Reading'
-                    : isListening
-                      ? 'Stop Voice Input'
-                      : !inputValue.trim() && !attachments.length && isMobile
-                        ? 'Start Voice Input'
-                        : 'Send Message (Enter)'
+                busyElsewhere
+                  ? 'Another chat is still replying. You can send here when it finishes.'
+                  : sending
+                    ? 'Stop Generation'
+                    : currentlySpeakingMessageId
+                      ? 'Stop Reading'
+                      : isListening
+                        ? 'Stop Voice Input'
+                        : !inputValue.trim() && !attachments.length && isMobile
+                          ? 'Start Voice Input'
+                          : 'Send Message (Enter)'
               }
               disableTouchListener={isMobile}>
               <span>
                 <IconButton
                   color={isListening ? 'error' : 'primary'}
                   aria-label={
-                    sending
-                      ? 'Stop Generation'
-                      : currentlySpeakingMessageId
-                        ? 'Stop Reading'
-                        : isListening
-                          ? 'Stop Voice Input'
-                          : !inputValue.trim() && !attachments.length && isMobile
-                            ? 'Start Voice Input'
-                            : 'Send Message'
+                    busyElsewhere
+                      ? 'Another chat is still replying'
+                      : sending
+                        ? 'Stop Generation'
+                        : currentlySpeakingMessageId
+                          ? 'Stop Reading'
+                          : isListening
+                            ? 'Stop Voice Input'
+                            : !inputValue.trim() && !attachments.length && isMobile
+                              ? 'Start Voice Input'
+                              : 'Send Message'
                   }
                   onClick={handleSendOrRecord}
                   disabled={
-                    !sending &&
-                    !inputValue.trim() &&
-                    attachments.length === 0 &&
-                    !isMobile &&
-                    !isListening &&
-                    !currentlySpeakingMessageId
+                    busyElsewhere ||
+                    (!sending &&
+                      !inputValue.trim() &&
+                      attachments.length === 0 &&
+                      !isMobile &&
+                      !isListening &&
+                      !currentlySpeakingMessageId)
                   }
                   sx={{
                     width: 44,
@@ -1867,7 +1881,9 @@ const Composer: React.FC<ComposerProps> = ({ sending, onSend, isMobile, forksCol
                         }
                       : {}),
                   }}>
-                  {sending ? (
+                  {busyElsewhere ? (
+                    <SendIcon />
+                  ) : sending ? (
                     <StopCircleIcon />
                   ) : isListening ? (
                     <MicIcon />

@@ -193,9 +193,10 @@ interface ChatStore {
   setInitialLoad: (value: boolean) => void;
   addMessage: (message: Message) => Promise<void>;
   addMessages: (messages: Message[]) => Promise<void>;
-  updateMessage: (id: string, patch: Partial<Message>) => Promise<void>;
+  /** `topicId` names the cached topic to patch; it defaults to the open topic. */
+  updateMessage: (id: string, patch: Partial<Message>, topicId?: string) => Promise<void>;
   updateMessages: (updates: { id: string; patch: Partial<Message> }[]) => Promise<void>;
-  updateMessageStateOnly: (id: string, patch: Partial<Message>) => void;
+  updateMessageStateOnly: (id: string, patch: Partial<Message>, topicId?: string) => void;
   editSvgInMessage: (
     messageId: string,
     svgSource: string,
@@ -223,7 +224,16 @@ interface ChatStore {
   thinkingMode: 'enabled' | 'disabled' | null;
   setThinkingMode: (mode: 'enabled' | 'disabled' | null) => void;
   abortController: AbortController | null;
-  currentRequestMessageIds: { userMessageId: string; assistantMessageId: string } | null;
+  currentRequestMessageIds: {
+    userMessageId: string;
+    assistantMessageId: string;
+    /**
+     * Set when the request reuses a question that was already in the conversation
+     * (regenerate, retry). Holds what the request changed on that row, so stopping
+     * can put it back instead of deleting the question.
+     */
+    reusedUserMessage?: ReusedUserMessageState;
+  } | null;
   currentRequestTopicId: string | null;
   streaming: StreamingState | null;
   stopSending: () => Promise<string | null>;
@@ -299,6 +309,27 @@ const summarizePending: (() => void)[] = [];
 function spriteBoundToTopic(topicId: string | undefined): PixelDocument | undefined {
   if (!topicId) return undefined;
   return usePixelStore.getState().documents.find((document) => document.chatTopicId === topicId);
+}
+
+/** The fields a retry overwrites on the question it reuses. */
+interface ReusedUserMessageState {
+  activeResponseId: string | undefined;
+  failed: boolean;
+}
+
+/**
+ * Patches one message in a cached topic. A topic that is not cached is left
+ * alone: creating a list for it would later be served as the whole conversation.
+ */
+function patchCachedMessage(
+  messagesByTopic: Record<string, Message[] | undefined>,
+  topicId: string,
+  id: string,
+  patch: Partial<Message>,
+): Record<string, Message[] | undefined> {
+  const cached = messagesByTopic[topicId];
+  if (cached === undefined) return messagesByTopic;
+  return { ...messagesByTopic, [topicId]: cached.map((m) => (m.id === id ? { ...m, ...patch } : m)) };
 }
 
 export const useChatStore = create<ChatStore>((set, get) => ({
@@ -644,7 +675,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
     });
   },
 
-  updateMessage: async (id, patch): Promise<void> => {
+  updateMessage: async (id, patch, topicId): Promise<void> => {
     try {
       await athenaDb.messages.update(id, patch);
     } catch (err) {
@@ -653,15 +684,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
       throw err;
     }
 
-    const { currentTopicId, messagesByTopic } = get();
-    if (!currentTopicId) return;
-
-    set({
-      messagesByTopic: {
-        ...messagesByTopic,
-        [currentTopicId]: (messagesByTopic[currentTopicId] ?? []).map((m) => (m.id === id ? { ...m, ...patch } : m)),
-      },
-    });
+    get().updateMessageStateOnly(id, patch, topicId);
   },
 
   updateMessages: async (updates): Promise<void> => {
@@ -687,7 +710,13 @@ export const useChatStore = create<ChatStore>((set, get) => ({
     });
   },
 
-  updateMessageStateOnly: (id, patch): void => {
+  updateMessageStateOnly: (id, patch, topicId): void => {
+    if (topicId !== undefined) {
+      // An explicit topic is a background write: the user may have opened another chat.
+      set((state) => ({ messagesByTopic: patchCachedMessage(state.messagesByTopic, topicId, id, patch) }));
+      return;
+    }
+
     const { currentTopicId, messagesByTopic } = get();
     if (!currentTopicId) return;
 
@@ -827,6 +856,12 @@ export const useChatStore = create<ChatStore>((set, get) => ({
           attachments: attachments,
         };
       }
+
+      // A retry reuses a question that is already part of the conversation. Remember
+      // what this request overwrites on it so a stop can restore the row.
+      const reusedUserMessage: ReusedUserMessageState | undefined = isRetry
+        ? { activeResponseId: userMessage.activeResponseId, failed: userMessage.failed }
+        : undefined;
 
       // 2. Build Context
       const existingContext = await topicStoreState.getTopicContext(topicId, isRetry ? messageId : undefined, true);
@@ -968,7 +1003,11 @@ export const useChatStore = create<ChatStore>((set, get) => ({
             updated.push(assistantMessage);
             return {
               messagesByTopic: { ...state.messagesByTopic, [topicId]: sortMessages(updated) },
-              currentRequestMessageIds: { userMessageId: userMessage.id, assistantMessageId: assistantId },
+              currentRequestMessageIds: {
+                userMessageId: userMessage.id,
+                assistantMessageId: assistantId,
+                reusedUserMessage,
+              },
               currentRequestTopicId: topicId,
             };
           });
@@ -1005,7 +1044,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
           });
 
           await athenaDb.messages.update(assistantId, finalizedAssistant);
-          get().updateMessageStateOnly(assistantId, finalizedAssistant);
+          get().updateMessageStateOnly(assistantId, finalizedAssistant, topicId);
           set({ imageGenerationEnabled: false }); // Auto-disable after use
 
           // Summaries are generated lazily when a later prompt needs them.
@@ -1018,7 +1057,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
           console.error('Image generation failed:', err);
           const errorPatch = { content: `Error: ${err instanceof Error ? err.message : String(err)}`, failed: true };
           await athenaDb.messages.update(assistantId, errorPatch);
-          get().updateMessageStateOnly(assistantId, errorPatch);
+          get().updateMessageStateOnly(assistantId, errorPatch, topicId);
         } finally {
           releaseRequest();
         }
@@ -1044,7 +1083,11 @@ export const useChatStore = create<ChatStore>((set, get) => ({
             updated.push(assistantMessage);
             return {
               messagesByTopic: { ...state.messagesByTopic, [topicId]: sortMessages(updated) },
-              currentRequestMessageIds: { userMessageId: userMessage.id, assistantMessageId: assistantId },
+              currentRequestMessageIds: {
+                userMessageId: userMessage.id,
+                assistantMessageId: assistantId,
+                reusedUserMessage,
+              },
               currentRequestTopicId: topicId,
             };
           });
@@ -1081,7 +1124,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
           });
 
           await athenaDb.messages.update(assistantId, finalizedAssistant);
-          get().updateMessageStateOnly(assistantId, finalizedAssistant);
+          get().updateMessageStateOnly(assistantId, finalizedAssistant, topicId);
           set({ musicGenerationEnabled: false });
 
           // Summaries are generated lazily when a later prompt needs them.
@@ -1094,7 +1137,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
           console.error('Music generation failed:', err);
           const errorPatch = { content: `Error: ${err instanceof Error ? err.message : String(err)}`, failed: true };
           await athenaDb.messages.update(assistantId, errorPatch);
-          get().updateMessageStateOnly(assistantId, errorPatch);
+          get().updateMessageStateOnly(assistantId, errorPatch, topicId);
         } finally {
           releaseRequest();
         }
@@ -1124,7 +1167,11 @@ export const useChatStore = create<ChatStore>((set, get) => ({
         if (!canContinueRequest()) {
           if (!isContinuation) {
             await athenaDb.messages.delete(assistantId);
-            if (!isRetry) await athenaDb.messages.delete(userMessage.id);
+            if (reusedUserMessage) {
+              await athenaDb.messages.update(userMessage.id, reusedUserMessage);
+            } else {
+              await athenaDb.messages.delete(userMessage.id);
+            }
           }
           return;
         }
@@ -1151,7 +1198,11 @@ export const useChatStore = create<ChatStore>((set, get) => ({
               ...state.messagesByTopic,
               [topicId]: sortMessages(updated),
             },
-            currentRequestMessageIds: { userMessageId: userMessage.id, assistantMessageId: assistantId },
+            currentRequestMessageIds: {
+              userMessageId: userMessage.id,
+              assistantMessageId: assistantId,
+              reusedUserMessage,
+            },
             currentRequestTopicId: topicId,
             streaming: { topicId, assistantMessageId: assistantId, content: contentPrefix, reasoning: '' },
           };
@@ -1620,10 +1671,10 @@ export const useChatStore = create<ChatStore>((set, get) => ({
         useNotificationStore.getState().addNotification('LLM request failed', msg);
 
         if (isContinuation) {
-          await get().updateMessage(assistantId, { failed: true });
+          await get().updateMessage(assistantId, { failed: true }, topicId);
         } else {
-          await get().updateMessage(userMessage.id, { failed: true });
-          await get().updateMessage(assistantId, { isDeleted: true });
+          await get().updateMessage(userMessage.id, { failed: true }, topicId);
+          await get().updateMessage(assistantId, { isDeleted: true }, topicId);
         }
       } finally {
         releaseRequest();
@@ -1699,17 +1750,24 @@ export const useChatStore = create<ChatStore>((set, get) => ({
         return null;
       }
 
-      const idsToDelete = [userMessageId, assistantMessageId];
+      // Delete only the rows this request created. A regenerate or retry reuses a
+      // question that was already there: keep it, and point it back at the answer
+      // it had before.
+      const { reusedUserMessage } = currentRequestMessageIds;
+      const idsToDelete = reusedUserMessage ? [assistantMessageId] : [userMessageId, assistantMessageId];
 
       // Delete from DB
       await athenaDb.messages.bulkDelete(idsToDelete);
+      if (reusedUserMessage) await athenaDb.messages.update(userMessageId, reusedUserMessage);
 
       // Update state. The stopped request may have finalized while the delete
       // was pending, allowing a replacement request to acquire ownership.
       set((state) => {
         const messagesByTopic = {
           ...state.messagesByTopic,
-          [requestTopicId]: (state.messagesByTopic[requestTopicId] ?? []).filter((m) => !idsToDelete.includes(m.id)),
+          [requestTopicId]: (state.messagesByTopic[requestTopicId] ?? [])
+            .filter((m) => !idsToDelete.includes(m.id))
+            .map((m) => (reusedUserMessage && m.id === userMessageId ? { ...m, ...reusedUserMessage } : m)),
         };
         const stillOwnsLifecycle =
           state.abortController === abortController && state.currentRequestMessageIds?.userMessageId === userMessageId;
@@ -1724,7 +1782,8 @@ export const useChatStore = create<ChatStore>((set, get) => ({
         };
       });
 
-      return content;
+      // A kept question has nothing to hand back to the composer.
+      return reusedUserMessage ? null : content;
     }
 
     if (get().abortController === abortController) {

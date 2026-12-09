@@ -193,7 +193,7 @@ describe('ChatView page', () => {
     ).toBeInTheDocument();
   });
 
-  it('calls stopSending on unmount when sending is true', () => {
+  it('keeps the request running on unmount when sending is true', () => {
     const stopSending = jest.fn();
     (useChatStore as unknown as { getState: jest.Mock }).getState.mockReturnValue({
       sending: true,
@@ -214,7 +214,38 @@ describe('ChatView page', () => {
     const { unmount } = render(<ChatView />);
     unmount();
 
-    expect(stopSending).toHaveBeenCalled();
+    // The reply keeps streaming in the background and is there on return.
+    expect(stopSending).not.toHaveBeenCalled();
+  });
+
+  it('keeps the request running when the user opens another topic while a reply streams', async () => {
+    const stopSending = jest.fn();
+    const fetchMessages = jest.fn((): Promise<void> => Promise.resolve());
+    (useChatStore as unknown as { getState: jest.Mock }).getState.mockReturnValue({
+      sending: true,
+      stopSending,
+    });
+
+    selectorize(mockUseChatStore, {
+      messagesByTopic: { 'topic-1': [], 'topic-2': [] },
+      sending: true,
+      sendMessageStream: jest.fn((): Promise<void> => Promise.resolve()),
+      fetchMessages,
+      pendingSuggestions: null,
+      clearSuggestions: jest.fn(),
+      isSuggestionsLoading: false,
+      stopSending,
+    });
+    mockUseTopicStore.getState.mockReturnValue({ topics: [{ id: 'topic-1' }, { id: 'topic-2' }] });
+
+    const { rerender } = render(<ChatView />);
+    mockUseParams.mockReturnValue({ topicId: 'topic-2' });
+    rerender(<ChatView />);
+
+    await waitFor(() => {
+      expect(fetchMessages).toHaveBeenCalledWith('topic-2');
+    });
+    expect(stopSending).not.toHaveBeenCalled();
   });
 
   it('does not call stopSending on unmount when not sending', () => {

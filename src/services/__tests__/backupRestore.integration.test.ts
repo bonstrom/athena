@@ -7,7 +7,19 @@ if (typeof globalThis.structuredClone !== 'function') {
 }
 import { athenaDb } from '../../database/AthenaDb';
 import { createMessage } from '../../testUtils';
+import { DEFAULT_MODELS, getLegacyBuiltInAttribution } from '../../types/provider';
 import { BackupService } from '../backupService';
+
+interface DexieDump {
+  formatName: string;
+  formatVersion: number;
+  data: {
+    databaseName: string;
+    databaseVersion: number;
+    tables: { name: string; schema: string; rowCount: number }[];
+    data: { tableName: string; inbound: boolean; rows: Record<string, unknown>[] }[];
+  };
+}
 
 function readBlobText(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -81,5 +93,173 @@ describe('BackupService staged restore integration', () => {
       importSpy.mockRestore();
       exportSpy.mockRestore();
     }
+  });
+});
+
+describe('BackupService backups from other schema versions', () => {
+  const builtInModelId = DEFAULT_MODELS[0].apiModelId;
+  const expectedAttribution = getLegacyBuiltInAttribution(builtInModelId);
+  let createObjectURL: jest.Mock<string, [Blob]>;
+  let anchorClick: jest.SpiedFunction<typeof HTMLAnchorElement.prototype.click>;
+  const originalCreateObjectURL = Object.getOwnPropertyDescriptor(URL, 'createObjectURL');
+  const originalRevokeObjectURL = Object.getOwnPropertyDescriptor(URL, 'revokeObjectURL');
+
+  /**
+   * Exports the live database, then rewrites the file so it looks like an export
+   * made by another schema version. `edit` reshapes tables that differ there.
+   */
+  async function exportAsVersion(databaseVersion: number, edit?: (dump: DexieDump) => void): Promise<File> {
+    const dump = JSON.parse(await readBlobText(await backupIo.exportDB(athenaDb))) as DexieDump;
+    dump.data.databaseVersion = databaseVersion;
+    edit?.(dump);
+    return backupFile(new Blob([JSON.stringify(dump)], { type: 'application/json' }));
+  }
+
+  /** A message as the previous schema version stored it: no provider attribution yet. */
+  async function seedLegacyMessage(): Promise<void> {
+    await athenaDb.messages.clear();
+    const legacy = createMessage({ id: 'legacy', topicId: 'topic-1', type: 'assistant', model: builtInModelId });
+    expect(legacy.providerName).toBeUndefined();
+    await athenaDb.messages.add(legacy);
+  }
+
+  async function stagingDatabaseNames(): Promise<string[]> {
+    return (await Dexie.getDatabaseNames()).filter((name) => name.startsWith('athena_restore_staging_'));
+  }
+
+  beforeAll(async () => {
+    await athenaDb.open();
+    expect(expectedAttribution).not.toBeNull();
+  });
+
+  beforeEach(() => {
+    createObjectURL = jest.fn((_blob: Blob): string => 'blob:test-url');
+    Object.defineProperty(URL, 'createObjectURL', { configurable: true, writable: true, value: createObjectURL });
+    Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, writable: true, value: jest.fn() });
+    anchorClick = jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation((): void => undefined);
+  });
+
+  afterEach(() => {
+    anchorClick.mockRestore();
+    if (originalCreateObjectURL) Object.defineProperty(URL, 'createObjectURL', originalCreateObjectURL);
+    else Reflect.deleteProperty(URL, 'createObjectURL');
+    if (originalRevokeObjectURL) Object.defineProperty(URL, 'revokeObjectURL', originalRevokeObjectURL);
+    else Reflect.deleteProperty(URL, 'revokeObjectURL');
+  });
+
+  afterAll(async () => {
+    athenaDb.close();
+    await Dexie.delete(athenaDb.name);
+  });
+
+  it('restores a backup made by the previous schema version and upgrades its rows', async () => {
+    await seedLegacyMessage();
+    const olderBackup = await exportAsVersion(athenaDb.verno - 1);
+    await athenaDb.messages.clear();
+    await athenaDb.messages.add(createMessage({ id: 'live', topicId: 'topic-1' }));
+
+    await BackupService.restoreBackup(olderBackup);
+
+    const rows = await athenaDb.messages.toArray();
+    expect(rows.map(({ id }) => id)).toEqual(['legacy']);
+    // The newest migration ran on the staged copy before it replaced the live rows.
+    expect(rows[0]).toMatchObject({ ...expectedAttribution });
+    expect(await stagingDatabaseNames()).toEqual([]);
+  });
+
+  it('restores a backup from before a table existed', async () => {
+    await seedLegacyMessage();
+    // Version 21 had no palette library table.
+    const olderBackup = await exportAsVersion(21, (dump) => {
+      dump.data.tables = dump.data.tables.filter(({ name }) => name !== 'pixelPalettes');
+      dump.data.data = dump.data.data.filter(({ tableName }) => tableName !== 'pixelPalettes');
+    });
+    await athenaDb.messages.clear();
+
+    await BackupService.restoreBackup(olderBackup);
+
+    const rows = await athenaDb.messages.toArray();
+    expect(rows.map(({ id }) => id)).toEqual(['legacy']);
+    expect(rows[0]).toMatchObject({ ...expectedAttribution });
+    expect(await athenaDb.pixelPalettes.count()).toBe(0);
+    expect(await stagingDatabaseNames()).toEqual([]);
+  });
+
+  it('merges a backup made by the previous schema version, upgraded, next to the live rows', async () => {
+    await seedLegacyMessage();
+    const olderBackup = await exportAsVersion(athenaDb.verno - 1);
+    await athenaDb.messages.clear();
+    await athenaDb.messages.add(createMessage({ id: 'live', topicId: 'topic-1', content: 'Live row' }));
+
+    await BackupService.mergeBackup(olderBackup);
+
+    const rows = await athenaDb.messages.orderBy('id').toArray();
+    expect(rows.map(({ id }) => id)).toEqual(['legacy', 'live']);
+    expect(rows[0]).toMatchObject({ ...expectedAttribution });
+    expect(rows[1].content).toBe('Live row');
+    expect(await stagingDatabaseNames()).toEqual([]);
+  });
+
+  it('merge overwrites a live row that has the same id as a backup row', async () => {
+    await athenaDb.messages.clear();
+    await athenaDb.messages.add(createMessage({ id: 'shared', topicId: 'topic-1', content: 'From backup' }));
+    const backup = await exportAsVersion(athenaDb.verno);
+    await athenaDb.messages.clear();
+    await athenaDb.messages.bulkAdd([
+      createMessage({ id: 'shared', topicId: 'topic-1', content: 'Live copy' }),
+      createMessage({ id: 'live-only', topicId: 'topic-1', content: 'Live only' }),
+    ]);
+
+    await BackupService.mergeBackup(backup);
+
+    const rows = await athenaDb.messages.orderBy('id').toArray();
+    expect(rows.map(({ id, content }) => [id, content])).toEqual([
+      ['live-only', 'Live only'],
+      ['shared', 'From backup'],
+    ]);
+  });
+
+  it.each(['restoreBackup', 'mergeBackup'] as const)(
+    '%s rejects a backup from a newer app before exporting or downloading anything',
+    async (operation) => {
+      await athenaDb.messages.clear();
+      await athenaDb.messages.add(createMessage({ id: 'from-the-future', topicId: 'topic-1' }));
+      const newerBackup = await exportAsVersion(athenaDb.verno + 1);
+      await athenaDb.messages.clear();
+      await athenaDb.messages.add(createMessage({ id: 'live', topicId: 'topic-1' }));
+
+      const exportSpy = jest.spyOn(backupIo, 'exportDB');
+      const importSpy = jest.spyOn(backupIo, 'importDB');
+      try {
+        await expect(BackupService[operation](newerBackup)).rejects.toThrow(/newer version of Athena.*update/i);
+
+        expect(exportSpy).not.toHaveBeenCalled();
+        expect(importSpy).not.toHaveBeenCalled();
+        expect(createObjectURL).not.toHaveBeenCalled();
+        expect(anchorClick).not.toHaveBeenCalled();
+        expect((await athenaDb.messages.toArray()).map(({ id }) => id)).toEqual(['live']);
+      } finally {
+        importSpy.mockRestore();
+        exportSpy.mockRestore();
+      }
+    },
+  );
+
+  it('deletes the staging database when the backup cannot be staged', async () => {
+    await athenaDb.messages.clear();
+    await athenaDb.messages.add(createMessage({ id: 'broken', topicId: 'topic-1' }));
+    // A row without its primary key is rejected while the staging copy is being filled.
+    const brokenBackup = await exportAsVersion(athenaDb.verno, (dump) => {
+      for (const table of dump.data.data) {
+        if (table.tableName === 'messages') table.rows = [{ content: 'No id' }];
+      }
+    });
+    await athenaDb.messages.clear();
+    await athenaDb.messages.add(createMessage({ id: 'live', topicId: 'topic-1' }));
+
+    await expect(BackupService.restoreBackup(brokenBackup)).rejects.toThrow();
+
+    expect((await athenaDb.messages.toArray()).map(({ id }) => id)).toEqual(['live']);
+    expect(await stagingDatabaseNames()).toEqual([]);
   });
 });

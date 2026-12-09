@@ -26,7 +26,6 @@ const ChatView: React.FC = () => {
   const pendingSuggestions = useChatStore((s) => s.pendingSuggestions);
   const clearSuggestions = useChatStore((s) => s.clearSuggestions);
   const isSuggestionsLoading = useChatStore((s) => s.isSuggestionsLoading);
-  const stopSending = useChatStore((s) => s.stopSending);
   const [displayTopicId, setDisplayTopicId] = useState<string | undefined>(topicId);
   const [isVisible, setIsVisible] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -64,14 +63,12 @@ const ChatView: React.FC = () => {
         setError('Failed to load messages. Please try again or reload the page.');
       });
 
+    // Leaving a chat does not stop its request: the reply keeps streaming in the
+    // background and is there when the user comes back.
     return (): void => {
       cancelled = true;
-      const chatState = useChatStore.getState();
-      if (chatState.sending) {
-        void chatState.stopSending();
-      }
     };
-  }, [fetchMessages, topicId, clearSuggestions, stopSending]);
+  }, [fetchMessages, topicId, clearSuggestions]);
 
   useEffect(() => {
     if (topicsLoaded && displayTopicId && !topic) {
