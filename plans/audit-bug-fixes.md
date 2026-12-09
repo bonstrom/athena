@@ -60,17 +60,17 @@ Commits `1293d52` (chat and backup items) and `9816326` (the curator item, done 
 
 ## Phase 2: Forks and topic state
 
-Status: Not started
+Status: Complete
 
-- [ ] **Forking reloads the message list.** `forkTopic` in `src/store/TopicStore.ts` (~638) relies on a `ChatView` effect that was removed; `handleFork` in `src/components/MessageBubble.tsx` (~393) never calls `fetchMessages`. Test (`TopicStore.test.ts`): U1 A1 U2 A2, fork at A1; expect `messagesByTopic[topicId]` to contain only rows with the new `forkId` (copies of U1, A1). Fix: after the fork transaction, call `useChatStore.getState().fetchMessages(topicId, newForkId)`; correct the stale comment.
-- [ ] **Preload respects the active fork.** `preloadTopics` in `ChatStore.ts` (~349) caches all forks; the cached fast path in `fetchMessages` (~541) serves them. Test (`ChatStore.test.ts`): topic with `activeForkId: 'f1'` and rows in `main` and `f1`; after `preloadTopics`, then `fetchMessages(topicId)`, expect only `f1` rows. Fix: filter preload by each topic's `activeForkId` (default `'main'`).
-- [ ] **`refreshTopicMessages` reads the fork from the DB when the topic list is not loaded** (~577), matching what `e8457e1` did for `fetchMessages`. Test first.
-- [ ] **Regenerate finds the question by `parentMessageId`.** `regenerateResponse` (~1651) picks the nearest preceding user row by array position. Test: U1 A1 U2 A2 plus A1′ (child of U1, created last); regenerate A1′; expect the request to carry U1's content and U1's `activeResponseId` to change, U2 untouched. Fix: look up `messages.find((m) => m.id === assistant.parentMessageId)`, falling back to the positional lookup only when `parentMessageId` is missing.
-- [ ] **Context order follows the conversation, not creation time, for regenerated answers.** `getTopicContext` in `TopicStore.ts` (~240-289, ~319) walks by `created`, so a regenerated answer to U1 is emitted after A2. Test: same fixture; expect the order U1, A1′, U2, A2. Fix: emit each user row followed by its active response.
-- [ ] **A late `fetchMessages` does not hijack `currentTopicId`.** (~555-573.) Test: start `fetchMessages('A')` with a deferred DB promise, run `fetchMessages('B')` on a cached topic, resolve A; expect `currentTopicId === 'B'` and `selectedModel` unchanged by A, while A's rows are still cached. Fix: a module-level request counter; only the latest call sets `currentTopicId`, `selectedModel` and the per-view flags.
-- [ ] **`currentTopicId` is cleared on Home.** `Composer.tsx` (~204, ~1086-1103, ~1137-1181, ~1639-1651) applies prompt selection, context limit, Inspect and Scratchpad to the last-opened topic. Test (`Home.test.tsx` / `Composer.test.tsx`): open topic A, render Home, tick a predefined prompt; expect `updateTopicPromptSelection` not called for A, and the selection applied to the topic created on send. Fix: add `clearCurrentTopic` to the chat store, call it from `Home`; hold the Home composer's selections in local state and pass them to `createTopic`.
-- [ ] **Reply suggestions are discarded if the topic changed.** (~1602.) Test: finish a reply in A, switch to B before the suggestion call resolves; expect `pendingSuggestions` empty. Fix: compare the request's topic with `currentTopicId` before setting.
-- [ ] **Pinning from "Edit Context" on a non-current topic updates that topic's cache.** `updateMessageContext` (~594-605) patches `messagesByTopic[currentTopicId]`. Test first; fix by keying on the message's `topicId`.
+- [x] **Forking reloads the message list.** `forkTopic` in `src/store/TopicStore.ts` (~638) relies on a `ChatView` effect that was removed; `handleFork` in `src/components/MessageBubble.tsx` (~393) never calls `fetchMessages`. Test (`TopicStore.test.ts`): U1 A1 U2 A2, fork at A1; expect `messagesByTopic[topicId]` to contain only rows with the new `forkId` (copies of U1, A1). Fix: after the fork transaction, call `useChatStore.getState().fetchMessages(topicId, newForkId)`; correct the stale comment.
+- [x] **Preload respects the active fork.** `preloadTopics` in `ChatStore.ts` (~349) caches all forks; the cached fast path in `fetchMessages` (~541) serves them. Test (`ChatStore.test.ts`): topic with `activeForkId: 'f1'` and rows in `main` and `f1`; after `preloadTopics`, then `fetchMessages(topicId)`, expect only `f1` rows. Fix: filter preload by each topic's `activeForkId` (default `'main'`).
+- [x] **`refreshTopicMessages` reads the fork from the DB when the topic list is not loaded** (~577), matching what `e8457e1` did for `fetchMessages`. Test first.
+- [x] **Regenerate finds the question by `parentMessageId`.** `regenerateResponse` (~1651) picks the nearest preceding user row by array position. Test: U1 A1 U2 A2 plus A1′ (child of U1, created last); regenerate A1′; expect the request to carry U1's content and U1's `activeResponseId` to change, U2 untouched. Fix: look up `messages.find((m) => m.id === assistant.parentMessageId)`, falling back to the positional lookup only when `parentMessageId` is missing.
+- [x] **Context order follows the conversation, not creation time, for regenerated answers.** `getTopicContext` in `TopicStore.ts` (~240-289, ~319) walks by `created`, so a regenerated answer to U1 is emitted after A2. Test: same fixture; expect the order U1, A1′, U2, A2. Fix: emit each user row followed by its active response.
+- [x] **A late `fetchMessages` does not hijack `currentTopicId`.** (~555-573.) Test: start `fetchMessages('A')` with a deferred DB promise, run `fetchMessages('B')` on a cached topic, resolve A; expect `currentTopicId === 'B'` and `selectedModel` unchanged by A, while A's rows are still cached. Fix: a module-level request counter; only the latest call sets `currentTopicId`, `selectedModel` and the per-view flags.
+- [x] **`currentTopicId` is cleared on Home.** `Composer.tsx` (~204, ~1086-1103, ~1137-1181, ~1639-1651) applies prompt selection, context limit, Inspect and Scratchpad to the last-opened topic. Test (`Home.test.tsx` / `Composer.test.tsx`): open topic A, render Home, tick a predefined prompt; expect `updateTopicPromptSelection` not called for A, and the selection applied to the topic created on send. Fix: add `clearCurrentTopic` to the chat store, call it from `Home`; hold the Home composer's selections in local state and pass them to `createTopic`.
+- [x] **Reply suggestions are discarded if the topic changed.** (~1602.) Test: finish a reply in A, switch to B before the suggestion call resolves; expect `pendingSuggestions` empty. Fix: compare the request's topic with `currentTopicId` before setting.
+- [x] **Pinning from "Edit Context" on a non-current topic updates that topic's cache.** `updateMessageContext` (~594-605) patches `messagesByTopic[currentTopicId]`. Test first; fix by keying on the message's `topicId`.
 
 ### Verification Plan
 
@@ -80,7 +80,18 @@ Status: Not started
 
 ### Phase Summary
 
-_(write when phase completes)_
+Commit on `main`: "Fix fork loading, regenerate targeting, and stale topic state". All 9 items had a failing test first (24 new tests failed with production code reverted; 8 more are controls).
+
+- **Fork reload.** `forkTopic` calls `useChatStore.getState().fetchMessages(topicId, newForkId)` after the transaction. `TopicStore.ts` now imports `ChatStore` (a circular import; both sides use the other only inside functions, and `npm run build` succeeds). The test asserts the call, since `ChatStore` is mocked in that file; there is no end-to-end test across both real stores.
+- **Preload and cache.** `preloadTopics` filters by the topic's active fork. The cached fast path in `fetchMessages` is used only when every cached row is on the active fork. A shared `findTopic` helper (topic list, then DB) serves fetch, refresh and preload.
+- **Regenerate** looks up the question by `parentMessageId`. If the parent is set but not in the cached list it does nothing, rather than guessing by position.
+- **Context order.** `getTopicContext` moves an active answer that was created after a later turn to just before the next user turn following its question; nothing else changes order. All existing `CTX-` tests pass.
+- **Late loads.** A module-level `topicOpenRequest` counter: only the latest `fetchMessages` call sets `currentTopicId`, the model and the per-view flags; a stale call still caches its rows. The saved per-topic model is now applied after the DB read.
+- **Home.** `clearCurrentTopic` (also clears pending suggestions) is called by Home on mount. With no topic open, the composer holds prompt selection and context limit locally and passes them as a third `onSend` argument; Home forwards them to `createTopic('topic', settings)`.
+- **Suggestions** and their loading flag are set only when the request's topic is the open one.
+- **`updateMessageContext`** patches whichever cached list contains the message.
+- **Known gap:** if the reload after a fork fails, the user sees "Failed to fork topic" although the fork was written.
+- Verification: full check green after merge (84 suites, 1687 tests); `npm run build` succeeds. One conflict in `Home.test.tsx` with the Phase 4 commit was resolved by keeping both new test blocks. Nothing was run in a browser.
 
 ## Phase 3: LLM requests
 
