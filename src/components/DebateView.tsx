@@ -28,6 +28,9 @@ const PHASE_LABELS: Partial<Record<string, string>> = {
   consensus: 'Consensus',
 };
 
+/** How close to the bottom (px) a column must be to keep following new content. */
+const FOLLOW_THRESHOLD_PX = 80;
+
 const DebateColumn = React.memo(function DebateColumn({
   side,
   model,
@@ -42,11 +45,21 @@ const DebateColumn = React.memo(function DebateColumn({
   const theme = useTheme();
   const bottomRef = useRef<HTMLDivElement>(null);
   const prevMessageCountRef = useRef(messages.length);
+  // Whether the reader is at (or near) the bottom. Recorded on scroll, because by
+  // the time new content has rendered the old distance from the bottom is gone.
+  const followRef = useRef(true);
   const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
+
+  const handleScroll = (event: React.UIEvent<HTMLDivElement>): void => {
+    const el = event.currentTarget;
+    followRef.current = el.scrollHeight - el.scrollTop - el.clientHeight <= FOLLOW_THRESHOLD_PX;
+  };
 
   useEffect(() => {
     const isNewMessage = messages.length !== prevMessageCountRef.current;
     prevMessageCountRef.current = messages.length;
+    // Leave the column where it is once the reader has scrolled up to read.
+    if (!followRef.current) return;
     // Use smooth scroll only when a new message arrives; streaming content
     // updates use an instant scroll to avoid overlapping smooth animations.
     bottomRef.current?.scrollIntoView({ behavior: isNewMessage && !reducedMotion ? 'smooth' : 'auto' });
@@ -88,6 +101,8 @@ const DebateColumn = React.memo(function DebateColumn({
 
       {/* Message list */}
       <Box
+        data-testid={`debate-column-scroll-${side}`}
+        onScroll={handleScroll}
         flexGrow={1}
         overflow="auto"
         px={1}
@@ -153,21 +168,19 @@ const PHASE_BANNER: Partial<Record<string, string>> = {
 };
 
 const DebateView = ({ topic, messages }: DebateViewProps): JSX.Element => {
-  const {
-    debateModelA,
-    debateModelB,
-    debateSending,
-    modelAActive,
-    modelBActive,
-    currentPhase,
-    streamingContentA,
-    streamingContentB,
-    streamingConsensus,
-    initDebateModels,
-    sendDebateRound,
-    continueDebate,
-    stopDebate,
-  } = useDebateStore();
+  const round = useDebateStore();
+  const { debateModelA, debateModelB, initDebateModels, sendDebateRound, continueDebate, stopDebate } = round;
+
+  // Round progress in the store is global, but a round belongs to one topic.
+  // On any other topic this view shows an idle debate.
+  const isRoundTopic = round.debateTopicId === topic.id;
+  const debateSending = isRoundTopic && round.debateSending;
+  const modelAActive = isRoundTopic && round.modelAActive;
+  const modelBActive = isRoundTopic && round.modelBActive;
+  const currentPhase = isRoundTopic ? round.currentPhase : 'idle';
+  const streamingContentA = isRoundTopic ? round.streamingContentA : '';
+  const streamingContentB = isRoundTopic ? round.streamingContentB : '';
+  const streamingConsensus = isRoundTopic ? round.streamingConsensus : '';
 
   useEffect(() => {
     initDebateModels(topic.id);

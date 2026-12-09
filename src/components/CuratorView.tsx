@@ -29,7 +29,7 @@ import RefreshIcon from '@mui/icons-material/Refresh';
 import VisibilityOffIcon from '@mui/icons-material/VisibilityOff';
 import { Message, Topic, ReflectionQuestion } from '../database/AthenaDb';
 import { athenaDb } from '../database/AthenaDb';
-import { useCuratorStore } from '../store/CuratorStore';
+import { generatePartOnce, useCuratorStore } from '../store/CuratorStore';
 import { useChatStore } from '../store/ChatStore';
 import { useTopicStore } from '../store/TopicStore';
 import { askLlmStream, LlmMessage, LlmResult } from '../services/llmService';
@@ -422,6 +422,36 @@ function isJsonOnlyMessage(content: string): boolean {
   return normalizePlan(parsed) !== null || parseSuggestions(parsed) !== null || parseOutline(parsed) !== null;
 }
 
+/**
+ * After a page reload the in-memory outline is gone. The outline JSON the model
+ * returned and the prompt that asked for it are still in the topic's messages, so
+ * recover the answer spine, per-part ideas and the learner's question from there.
+ */
+function rebuildOutlineFromMessages(
+  messages: Message[],
+  partCount: number,
+): { outline: CourseOutline; question: string | null } | null {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const message = messages[i];
+    if (message.type !== 'assistant') continue;
+    const parsed = tryParseJson<unknown>(message.content);
+    if (parsed === null) continue;
+    const outline = parseOutline(parsed);
+    if (outline?.parts.length !== partCount) continue;
+
+    let question: string | null = null;
+    for (let j = i - 1; j >= 0; j--) {
+      const candidate = messages[j];
+      if (candidate.type !== 'user' || !candidate.content.startsWith('[CURATOR]')) continue;
+      const match = /The user chose: "([\s\S]*?)"\. Prior knowledge:/.exec(candidate.content);
+      question = match ? match[1] : null;
+      break;
+    }
+    return { outline, question };
+  }
+  return null;
+}
+
 function isAutoMessage(content: string): boolean {
   return content.startsWith('[CURATOR]') || content.startsWith('Suggest 3') || content.startsWith('I choose:');
 }
@@ -545,6 +575,7 @@ const CuratorView = ({ topic, messages }: CuratorViewProps): JSX.Element => {
     getActiveCycle,
     getPartsForCycle,
     completePart,
+    completeCoursePart,
     createCycle,
     saveCourseParts,
     updateCyclePhase,
@@ -581,6 +612,8 @@ const CuratorView = ({ topic, messages }: CuratorViewProps): JSX.Element => {
   const outlineRef = useRef<CourseOutline | null>(null);
   const creatingCycleRef = useRef<boolean>(false);
   const suggestionAbortRefs = useRef<AbortController[]>([]);
+  // Bumped whenever the whole set of suggestion cards is replaced or dismissed.
+  const suggestionBatchRef = useRef(0);
   const [genStage, setGenStage] = useState(0);
   const [genProgress, setGenProgress] = useState(0);
   const genTimerRef = useRef<number>(0);
@@ -754,7 +787,7 @@ const CuratorView = ({ topic, messages }: CuratorViewProps): JSX.Element => {
   );
 
   const generatePartContent = useCallback(
-    async (partNum: number, outline: CourseOutline, cycleId: string, silent = false): Promise<void> => {
+    async (partNum: number, outline: CourseOutline, cycleId: string, silent = false): Promise<boolean> => {
       const outlinePart = outline.parts[partNum - 1];
       // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
       if (!outlinePart) {
@@ -762,78 +795,52 @@ const CuratorView = ({ topic, messages }: CuratorViewProps): JSX.Element => {
           setGenerationError('Part not found in outline. Please try again.');
           setGeneratingPhase('idle');
         }
-        return;
+        return false;
       }
 
+      let saved = false;
       try {
-        const coveredParts = outline.parts.slice(0, partNum - 1);
-        const coveredTitles = coveredParts.map((p, i) => `${i + 1}. ${p.title}`).join('\n');
-        const nextPart = partNum < outline.parts.length ? outline.parts[partNum] : undefined;
-        const nextPartTitle = nextPart ? nextPart.title : '';
+        // A part is generated at most once at a time: Continue while the silent
+        // prefetch of the same part is pending waits for that request instead.
+        saved = await generatePartOnce(cycleId, partNum, async (): Promise<boolean> => {
+          const coveredParts = outline.parts.slice(0, partNum - 1);
+          const coveredTitles = coveredParts.map((p, i) => `${i + 1}. ${p.title}`).join('\n');
+          const nextPart = partNum < outline.parts.length ? outline.parts[partNum] : undefined;
+          const nextPartTitle = nextPart ? nextPart.title : '';
 
-        const knowledgeLevel =
-          useCuratorStore.getState().cycles.find((cycle) => cycle.id === cycleId)?.priorKnowledgeLevel ??
-          'intermediate';
-        const partPrompt = buildPartGenerationPrompt(
-          partNum,
-          outline.parts.length,
-          outline.courseTitle,
-          selectedQuestionRef.current?.question ?? outline.courseTitle,
-          outline.answerSpine,
-          outlinePart.title,
-          outlinePart.coreIdea,
-          outlinePart.hookArchetype,
-          outlinePart.device,
-          coveredTitles,
-          nextPartTitle,
-        );
-        const prompt = `Learner's prior knowledge: ${knowledgeLevel}.\n\n${partPrompt}`;
+          const knowledgeLevel =
+            useCuratorStore.getState().cycles.find((cycle) => cycle.id === cycleId)?.priorKnowledgeLevel ??
+            'intermediate';
+          const partPrompt = buildPartGenerationPrompt(
+            partNum,
+            outline.parts.length,
+            outline.courseTitle,
+            selectedQuestionRef.current?.question ?? outline.courseTitle,
+            outline.answerSpine,
+            outlinePart.title,
+            outlinePart.coreIdea,
+            outlinePart.hookArchetype,
+            outlinePart.device,
+            coveredTitles,
+            nextPartTitle,
+          );
+          const prompt = `Learner's prior knowledge: ${knowledgeLevel}.\n\n${partPrompt}`;
 
-        const controller = new AbortController();
-        let accumulated = '';
-        const partModel = getDefaultModel();
-        const startedAt = Date.now();
-        const result = await trackOperationFailure(
-          { topicId: topic.id, operationType: 'curator_course', model: partModel },
-          askLlmStream(
-            partModel,
-            1.0,
-            [
-              { role: 'system', content: 'You are generating course content. Output ONLY the requested JSON.' },
-              { role: 'user', content: prompt },
-            ],
-            (token: string): void => {
-              accumulated += token;
-            },
-            undefined,
-            undefined,
-            controller.signal,
-            { includeCustomInstructions: false },
-          ),
-        );
-        trackCuratorUsage('curator_course', topic.id, partModel, result, startedAt);
-
-        let finalContent = accumulated || result.content;
-        let parsed = tryParseJson<unknown>(finalContent);
-
-        // One repair retry when the model returned malformed JSON.
-        if (parsed === null || typeof parsed !== 'object') {
-          let repairAccumulated = '';
-          const repairStartedAt = Date.now();
-          const repairResult = await trackOperationFailure(
+          const controller = new AbortController();
+          let accumulated = '';
+          const partModel = getDefaultModel();
+          const startedAt = Date.now();
+          const result = await trackOperationFailure(
             { topicId: topic.id, operationType: 'curator_course', model: partModel },
             askLlmStream(
               partModel,
               1.0,
               [
                 { role: 'system', content: 'You are generating course content. Output ONLY the requested JSON.' },
-                {
-                  role: 'user',
-                  content: `${prompt}\n\nYour previous response was not valid JSON. Return ONLY the JSON object requested above, with no commentary or markdown.`,
-                },
+                { role: 'user', content: prompt },
               ],
               (token: string): void => {
-                repairAccumulated += token;
+                accumulated += token;
               },
               undefined,
               undefined,
@@ -841,56 +848,88 @@ const CuratorView = ({ topic, messages }: CuratorViewProps): JSX.Element => {
               { includeCustomInstructions: false },
             ),
           );
-          trackCuratorUsage('curator_course', topic.id, partModel, repairResult, repairStartedAt);
-          finalContent = repairAccumulated || repairResult.content;
-          parsed = tryParseJson<unknown>(finalContent);
-        }
+          trackCuratorUsage('curator_course', topic.id, partModel, result, startedAt);
 
-        if (parsed !== null && typeof parsed === 'object') {
+          let finalContent = accumulated || result.content;
+          let parsed = tryParseJson<unknown>(finalContent);
+
+          // One repair retry when the model returned malformed JSON.
+          if (parsed === null || typeof parsed !== 'object') {
+            let repairAccumulated = '';
+            const repairStartedAt = Date.now();
+            const repairResult = await trackOperationFailure(
+              { topicId: topic.id, operationType: 'curator_course', model: partModel },
+              askLlmStream(
+                partModel,
+                1.0,
+                [
+                  { role: 'system', content: 'You are generating course content. Output ONLY the requested JSON.' },
+                  {
+                    role: 'user',
+                    content: `${prompt}\n\nYour previous response was not valid JSON. Return ONLY the JSON object requested above, with no commentary or markdown.`,
+                  },
+                ],
+                (token: string): void => {
+                  repairAccumulated += token;
+                },
+                undefined,
+                undefined,
+                controller.signal,
+                { includeCustomInstructions: false },
+              ),
+            );
+            trackCuratorUsage('curator_course', topic.id, partModel, repairResult, repairStartedAt);
+            finalContent = repairAccumulated || repairResult.content;
+            parsed = tryParseJson<unknown>(finalContent);
+          }
+
+          if (parsed === null || typeof parsed !== 'object') {
+            throw new Error('Failed to parse generated part');
+          }
           const generatedPart = normalizePart(parsed, partNum - 1, outlinePart.hookArchetype);
 
-          const freshParts = useCuratorStore.getState().getPartsForCycle(cycleId);
-          const updatedParts = freshParts.map((d) => ({
-            partNumber: d.dayNumber,
-            subTopic: d.subTopic,
-            hook: d.dayNumber === partNum ? generatedPart.hook : d.hook,
-            opener: d.dayNumber === partNum ? generatedPart.opener : d.opener,
-            summary: d.dayNumber === partNum ? generatedPart.summary : d.summary,
-            links: d.dayNumber === partNum ? generatedPart.links : d.links,
-            bridge: d.dayNumber === partNum ? generatedPart.bridge : d.bridge,
-            keyTakeaway: d.dayNumber === partNum ? generatedPart.keyTakeaway : d.keyTakeaway,
-            hookArchetype: d.dayNumber === partNum ? generatedPart.hookArchetype : d.hookArchetype,
-            estimatedReadingMinutes:
-              d.dayNumber === partNum ? generatedPart.estimatedReadingMinutes : d.estimatedReadingMinutes,
-            reflectionQuestions: d.dayNumber === partNum ? generatedPart.reflectionQuestions : d.reflectionQuestions,
-            isCompleted: d.isCompleted,
-          }));
-
-          await useCuratorStore.getState().saveCourseParts(cycleId, updatedParts);
-          if (!silent) {
-            setGeneratingPhase('idle');
+          // Write this one part by course and part number. The store's loaded parts
+          // may belong to another topic by now, so they must not be written back.
+          const wasSaved = await useCuratorStore.getState().updateCoursePart(cycleId, partNum, {
+            hook: generatedPart.hook,
+            opener: generatedPart.opener,
+            summary: generatedPart.summary,
+            links: generatedPart.links,
+            bridge: generatedPart.bridge,
+            keyTakeaway: generatedPart.keyTakeaway,
+            hookArchetype: generatedPart.hookArchetype,
+            estimatedReadingMinutes: generatedPart.estimatedReadingMinutes,
+            reflectionQuestions: generatedPart.reflectionQuestions,
+          });
+          if (!wasSaved) {
+            throw new Error('The course part no longer exists');
           }
-
-          if (!silent) {
-            const nextNum = partNum + 1;
-            if (nextNum <= outline.parts.length) {
-              const nextFreshParts = useCuratorStore.getState().getPartsForCycle(cycleId);
-              const nextP = nextFreshParts.find((d) => d.dayNumber === nextNum);
-              if (nextP && !nextP.summary) {
-                void generatePartContent(nextNum, outline, cycleId, true);
-              }
-            }
-          }
-        } else {
-          throw new Error('Failed to parse generated part');
-        }
+          return true;
+        });
       } catch (err: unknown) {
         console.error('[CuratorView] Failed to generate part', err);
+      }
+
+      if (!saved) {
         if (!silent) {
           setGenerationError('Failed to generate part content. Click Continue to retry.');
           setGeneratingPhase('idle');
         }
+        return false;
       }
+
+      if (!silent) {
+        setGeneratingPhase('idle');
+        const nextNum = partNum + 1;
+        if (nextNum <= outline.parts.length) {
+          const nextFreshParts = useCuratorStore.getState().getPartsForCycle(cycleId);
+          const nextP = nextFreshParts.find((d) => d.dayNumber === nextNum);
+          if (nextP && !nextP.summary) {
+            void generatePartContent(nextNum, outline, cycleId, true);
+          }
+        }
+      }
+      return true;
     },
     [topic.id],
   );
@@ -1020,6 +1059,7 @@ const CuratorView = ({ topic, messages }: CuratorViewProps): JSX.Element => {
     // Abort any in-flight suggestion requests
     suggestionAbortRefs.current.forEach((c) => c.abort());
     suggestionAbortRefs.current = [];
+    suggestionBatchRef.current += 1;
 
     const initialSlots: SuggestionSlot[] = Array.from({ length: QUESTION_COUNT }, () => ({
       status: 'loading' as const,
@@ -1105,6 +1145,13 @@ const CuratorView = ({ topic, messages }: CuratorViewProps): JSX.Element => {
     const slot = suggestionSlots?.[index];
     if (!slot) return;
     const existingQuestion = slot.card?.question;
+    // The request belongs to the cards on screen now. If they are replaced
+    // ("Regenerate all", a new category, a picked question) it is cancelled, and
+    // an answer that still arrives is dropped instead of landing in the new set.
+    const batch = suggestionBatchRef.current;
+    const controller = new AbortController();
+    suggestionAbortRefs.current.push(controller);
+    const isStale = (): boolean => controller.signal.aborted || batch !== suggestionBatchRef.current;
 
     void getPickedQuestions().then((picked) => {
       const alreadyPicked = picked[selectedCategoryId] ?? [];
@@ -1115,6 +1162,7 @@ const CuratorView = ({ topic, messages }: CuratorViewProps): JSX.Element => {
           : '';
 
       void getPastRatingsForContext().then(async ({ ratingsContext }) => {
+        if (isStale()) return;
         const flavorKeys = Array.from(activeFlavors);
         const flavor =
           QUESTION_FLAVORS.find((f) => f.key === flavorKeys[index % flavorKeys.length]) ?? QUESTION_FLAVORS[0];
@@ -1134,7 +1182,6 @@ const CuratorView = ({ topic, messages }: CuratorViewProps): JSX.Element => {
           prev ? prev.map((s, i) => (i === index ? { status: 'loading', card: null } : s)) : null,
         );
 
-        const controller = new AbortController();
         try {
           let accumulated = '';
           const questionModel = getQuestionGenModel();
@@ -1162,6 +1209,7 @@ const CuratorView = ({ topic, messages }: CuratorViewProps): JSX.Element => {
             ),
           );
           trackCuratorUsage('curator_question', topic.id, questionModel, result, startedAt);
+          if (isStale()) return;
           const finalContent = accumulated || result.content;
           const parsed = tryParseJson<unknown>(finalContent);
           const card = parseQuestionStrict(parsed, expectedDifficulty(priorKnowledgeLevel));
@@ -1176,6 +1224,7 @@ const CuratorView = ({ topic, messages }: CuratorViewProps): JSX.Element => {
           }
         } catch (err: unknown) {
           if (err instanceof DOMException && err.name === 'AbortError') return;
+          if (isStale()) return;
           setSuggestionSlots((prev) =>
             prev ? prev.map((s, i) => (i === index ? { status: 'error', card: null } : s)) : null,
           );
@@ -1192,6 +1241,7 @@ const CuratorView = ({ topic, messages }: CuratorViewProps): JSX.Element => {
   const handleRegenerateAll = (): void => {
     suggestionAbortRefs.current.forEach((c) => c.abort());
     suggestionAbortRefs.current = [];
+    suggestionBatchRef.current += 1;
 
     void getPickedQuestions().then((picked) => {
       const alreadyPicked = picked[selectedCategoryId] ?? [];
@@ -1286,6 +1336,7 @@ const CuratorView = ({ topic, messages }: CuratorViewProps): JSX.Element => {
   const handleTopicSelect = async (suggestion: SuggestionCard): Promise<void> => {
     suggestionAbortRefs.current.forEach((c) => c.abort());
     suggestionAbortRefs.current = [];
+    suggestionBatchRef.current += 1;
     setSuggestionSlots(null);
     selectedQuestionRef.current = suggestion;
 
@@ -1326,17 +1377,26 @@ const CuratorView = ({ topic, messages }: CuratorViewProps): JSX.Element => {
     // Reconstruct outline from stored parts if ref is null (e.g. after page refresh)
     let outline = outlineRef.current;
     if (!outline && courseParts.length > 0) {
-      outline = {
-        answerSpine: '',
-        courseTitle: activeCycle.topicName || topic.name,
-        parts: courseParts.map((p) => ({
-          title: p.subTopic,
-          coreIdea: '',
-          newInformation: '',
-          hookArchetype: p.hookArchetype,
-          device: 'story',
-        })),
-      };
+      const stored = rebuildOutlineFromMessages(nonDeletedMessages, courseParts.length);
+      if (stored) {
+        outline = stored.outline;
+        if (!selectedQuestionRef.current && stored.question) {
+          selectedQuestionRef.current = { question: stored.question, context: '', difficulty: 2 };
+        }
+      } else {
+        // No stored outline (older courses): fall back to the part titles.
+        outline = {
+          answerSpine: '',
+          courseTitle: activeCycle.topicName || topic.name,
+          parts: courseParts.map((p) => ({
+            title: p.subTopic,
+            coreIdea: '',
+            newInformation: '',
+            hookArchetype: p.hookArchetype,
+            device: 'story',
+          })),
+        };
+      }
       outlineRef.current = outline;
     }
     if (!outline) {
@@ -1349,8 +1409,10 @@ const CuratorView = ({ topic, messages }: CuratorViewProps): JSX.Element => {
       const safeOutline = outline;
       setGeneratingPhase('part');
       generatingPartRef.current = part.dayNumber;
-      void generatePartContent(part.dayNumber, safeOutline, cycleId).then(() => {
-        void completePart(partId);
+      void generatePartContent(part.dayNumber, safeOutline, cycleId).then((saved) => {
+        // A failed generation leaves the part, and the course, unfinished.
+        if (!saved) return;
+        void completeCoursePart(cycleId, part.dayNumber);
         if (part.dayNumber >= totalParts) {
           void updateCyclePhase(cycleId, 'completed');
           void useTopicStore.getState().updateTopicTimestamp(topic.id);

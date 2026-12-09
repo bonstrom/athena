@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { athenaDb, DebatePhase, Message } from '../database/AthenaDb';
+import { athenaDb, DebatePhase, Message, OperationLease } from '../database/AthenaDb';
 import {
   ChatModel,
   calculateCostUSD,
@@ -10,7 +10,7 @@ import {
   getDefaultModel,
 } from '../components/ModelSelector';
 import { askLlmStream, LlmMessage } from '../services/llmService';
-import { useTopicStore } from './TopicStore';
+import { onTopicsDeleted, useTopicStore } from './TopicStore';
 import { useNotificationStore } from './NotificationStore';
 import { useAuthStore } from './AuthStore';
 import { useChatStore } from './ChatStore';
@@ -22,6 +22,8 @@ interface DebateState {
   debateModelA: ChatModel | null;
   debateModelB: ChatModel | null;
   debateSending: boolean;
+  /** The topic whose round is running; progress and streaming state belong to it alone. */
+  debateTopicId: string | null;
   modelAActive: boolean;
   modelBActive: boolean;
   currentPhase: 'idle' | DebatePhase;
@@ -36,25 +38,69 @@ interface DebateState {
   sendDebateRound: (question: string, topicId: string) => Promise<void>;
   continueDebate: (topicId: string) => Promise<void>;
   stopDebate: () => void;
+  /** Stop the running round if it belongs to one of these (deleted) topics. */
+  abortDebateForTopics: (topicIds: string[]) => void;
 }
 
 const DEBATE_TEMPERATURE = 1.0;
-const DEBATE_LEASE_MS = 30 * 60 * 1000;
+// A running round refreshes its lease every DEBATE_HEARTBEAT_MS. A lease whose
+// heartbeat is older than DEBATE_LEASE_STALE_MS belongs to a tab that was closed
+// or reloaded mid-round and can be taken over. The window is longer than one
+// minute because browsers throttle timers in background tabs to one per minute.
+const DEBATE_HEARTBEAT_MS = 10 * 1000;
+const DEBATE_LEASE_STALE_MS = 75 * 1000;
+
+/** `heartbeatAt` is not indexed, so it needs no schema change. Leases written before it existed lack it. */
+interface DebateLease extends OperationLease {
+  heartbeatAt?: number;
+}
+
+/** Thrown when a round finds that its topic was deleted; ends the round quietly. */
+class DebateTopicDeletedError extends Error {
+  constructor() {
+    super('The debate topic was deleted.');
+    this.name = 'DebateTopicDeletedError';
+  }
+}
+
+function isLeaseAlive(lease: DebateLease, now: number): boolean {
+  // No heartbeat means the lease was written by a version that could not show
+  // it was still alive; treating it as live is what blocked debates for 30 minutes.
+  return typeof lease.heartbeatAt === 'number' && now - lease.heartbeatAt < DEBATE_LEASE_STALE_MS;
+}
+
+function buildLease(topicId: string, owner: string, now: number): DebateLease {
+  return { id: `debate:${topicId}`, topicId, owner, expiresAt: now + DEBATE_LEASE_STALE_MS, heartbeatAt: now };
+}
 
 async function acquireDebateLease(topicId: string): Promise<string | null> {
   const leaseId = `debate:${topicId}`;
   const owner = crypto.randomUUID();
   return athenaDb.transaction('rw', athenaDb.operationLeases, async (): Promise<string | null> => {
-    const existing = await athenaDb.operationLeases.get(leaseId);
-    if (existing && existing.expiresAt > Date.now()) return null;
-    await athenaDb.operationLeases.put({
-      id: leaseId,
-      topicId,
-      owner,
-      expiresAt: Date.now() + DEBATE_LEASE_MS,
-    });
+    const existing: DebateLease | undefined = await athenaDb.operationLeases.get(leaseId);
+    const now = Date.now();
+    if (existing && isLeaseAlive(existing, now)) return null;
+    await athenaDb.operationLeases.put(buildLease(topicId, owner, now));
     return owner;
   });
+}
+
+/** Keeps the lease alive while the round runs. Returns the function that stops it. */
+function startDebateLeaseHeartbeat(topicId: string, owner: string): () => void {
+  const leaseId = `debate:${topicId}`;
+  const timer = setInterval(() => {
+    void athenaDb
+      .transaction('rw', athenaDb.operationLeases, async () => {
+        const lease = await athenaDb.operationLeases.get(leaseId);
+        if (lease?.owner === owner) await athenaDb.operationLeases.put(buildLease(topicId, owner, Date.now()));
+      })
+      .catch((err: unknown) => {
+        console.error('Failed to refresh debate lease', err);
+      });
+  }, DEBATE_HEARTBEAT_MS);
+  return (): void => {
+    clearInterval(timer);
+  };
 }
 
 async function releaseDebateLease(topicId: string, owner: string): Promise<void> {
@@ -106,8 +152,17 @@ function buildConsensusPrompt(question: string, finalTextA: string, finalTextB: 
   };
 }
 
-async function persistMessage(msg: Message): Promise<void> {
-  await athenaDb.messages.add(msg);
+/**
+ * Insert a round's messages, unless the round was stopped or its topic has been
+ * deleted (possibly from another tab) since the round started.
+ */
+async function persistDebateMessages(topicId: string, controller: AbortController, msgs: Message[]): Promise<void> {
+  if (controller.signal.aborted) throw new DOMException('The debate was stopped.', 'AbortError');
+  await athenaDb.transaction('rw', [athenaDb.topics, athenaDb.messages], async () => {
+    const topic = await athenaDb.topics.get(topicId);
+    if (!topic) throw new DebateTopicDeletedError();
+    await Promise.all(msgs.map((msg) => athenaDb.messages.add(msg)));
+  });
 }
 
 async function updateMessage(id: string, patch: Partial<Message>): Promise<void> {
@@ -171,7 +226,16 @@ async function runDebatePhase(
     parentMessageId: parentIdB,
   };
 
-  await Promise.all([persistMessage(placeholderA), persistMessage(placeholderB)]);
+  await persistDebateMessages(topicId, controller, [placeholderA, placeholderB]);
+
+  // Stopping the round aborts both sides; one side failing aborts only this
+  // phase, so the round's own signal still tells a failure from a user stop.
+  const phaseController = new AbortController();
+  const abortPhase = (): void => {
+    phaseController.abort();
+  };
+  if (controller.signal.aborted) abortPhase();
+  else controller.signal.addEventListener('abort', abortPhase, { once: true });
 
   let accA = '';
   let accB = '';
@@ -199,29 +263,35 @@ async function runDebatePhase(
         DEBATE_TEMPERATURE,
         messagesA,
         (token) => {
+          if (phaseController.signal.aborted) return;
           accA += token;
           setStore({ streamingContentA: accA });
         },
         undefined,
         undefined,
-        controller.signal,
+        phaseController.signal,
       ).finally(() => setStore({ modelAActive: false })),
       askLlmStream(
         debateModelB,
         DEBATE_TEMPERATURE,
         messagesB,
         (token) => {
+          if (phaseController.signal.aborted) return;
           accB += token;
           setStore({ streamingContentB: accB });
         },
         undefined,
         undefined,
-        controller.signal,
+        phaseController.signal,
       ).finally(() => setStore({ modelBActive: false })),
     ]);
   } catch (err) {
+    // The other side's answer is useless without this one: stop paying for it.
+    abortPhase();
     await Promise.all([updateMessage(msgIdA, { failed: true }), updateMessage(msgIdB, { failed: true })]);
     throw err;
+  } finally {
+    controller.signal.removeEventListener('abort', abortPhase);
   }
 
   const peakA = getRecordedPeakMultiplier(debateModelA);
@@ -281,10 +351,58 @@ async function runDebatePhase(
   return { msgIdA, msgIdB, contentA: resultA.content, contentB: resultB.content };
 }
 
+type RoundState = Pick<
+  DebateState,
+  | 'debateSending'
+  | 'debateTopicId'
+  | 'modelAActive'
+  | 'modelBActive'
+  | 'currentPhase'
+  | 'abortController'
+  | 'streamingContentA'
+  | 'streamingContentB'
+  | 'streamingConsensus'
+>;
+
+/** State when no round is running, including no leftover streamed text. */
+const ROUND_IDLE: RoundState = {
+  debateSending: false,
+  debateTopicId: null,
+  modelAActive: false,
+  modelBActive: false,
+  currentPhase: 'idle',
+  abortController: null,
+  streamingContentA: '',
+  streamingContentB: '',
+  streamingConsensus: '',
+};
+
+const ROUND_STARTED: Omit<RoundState, 'debateTopicId' | 'abortController'> = {
+  debateSending: true,
+  modelAActive: false,
+  modelBActive: false,
+  currentPhase: 'idle',
+  streamingContentA: '',
+  streamingContentB: '',
+  streamingConsensus: '',
+};
+
+/** Only one round runs at a time. Say so when the running one is on another topic. */
+function notifyIfOtherDebateRunning(runningTopicId: string | null, requestedTopicId: string): void {
+  if (runningTopicId === requestedTopicId) return;
+  useNotificationStore
+    .getState()
+    .addNotification(
+      'Debate already running',
+      'Wait for another debate to finish, or stop it, before starting one here.',
+    );
+}
+
 export const useDebateStore = create<DebateState>((set, get) => ({
   debateModelA: null,
   debateModelB: null,
   debateSending: false,
+  debateTopicId: null,
   modelAActive: false,
   modelBActive: false,
   currentPhase: 'idle',
@@ -325,26 +443,32 @@ export const useDebateStore = create<DebateState>((set, get) => ({
   },
 
   sendDebateRound: async (question, topicId): Promise<void> => {
-    if (get().debateSending) return;
+    if (get().debateSending) {
+      notifyIfOtherDebateRunning(get().debateTopicId, topicId);
+      return;
+    }
 
     const { debateModelA, debateModelB } = get();
     if (!debateModelA || !debateModelB) return;
 
-    const leaseOwner = await acquireDebateLease(topicId);
-    if (!leaseOwner) {
-      useNotificationStore.getState().addNotification('Debate already running', 'Another tab is updating this debate.');
-      return;
-    }
-
+    // Mark the round as running before the first await, so a double submit is
+    // ignored by the guard above instead of losing the race for the lease.
     const controller = new AbortController();
+    listenForTopicDeletions();
+    set({ ...ROUND_STARTED, debateTopicId: topicId, abortController: controller });
+
+    let leaseOwner: string | null = null;
+    let stopHeartbeat: (() => void) | null = null;
     try {
-      set({
-        debateSending: true,
-        abortController: controller,
-        streamingContentA: '',
-        streamingContentB: '',
-        streamingConsensus: '',
-      });
+      leaseOwner = await acquireDebateLease(topicId);
+      if (!leaseOwner) {
+        useNotificationStore
+          .getState()
+          .addNotification('Debate already running', 'Another tab is updating this debate.');
+        return;
+      }
+      if (controller.signal.aborted) return;
+      stopHeartbeat = startDebateLeaseHeartbeat(topicId, leaseOwner);
 
       const now = new Date().toISOString();
       const baseMessages = (msgs: LlmMessage[]): LlmMessage[] => {
@@ -368,7 +492,7 @@ export const useDebateStore = create<DebateState>((set, get) => ({
         completionTokens: 0,
         totalCost: 0,
       };
-      await persistMessage(userMessage);
+      await persistDebateMessages(topicId, controller, [userMessage]);
 
       // Update topic store so UI sees the new message immediately
       useTopicStore.setState((s) => ({
@@ -467,7 +591,7 @@ export const useDebateStore = create<DebateState>((set, get) => ({
         debatePhase: 'consensus',
         parentMessageId: userMessageId,
       };
-      await persistMessage(consensusPlaceholder);
+      await persistDebateMessages(topicId, controller, [consensusPlaceholder]);
 
       let accConsensus = '';
       const consensusPrompt = buildConsensusPrompt(question.trim(), finalTextA, finalTextB);
@@ -528,36 +652,44 @@ export const useDebateStore = create<DebateState>((set, get) => ({
 
       void rollupAnalytics();
     } catch (err) {
-      if (controller.signal.aborted) return;
+      if (controller.signal.aborted || err instanceof DebateTopicDeletedError) return;
       console.error('Debate round failed', err);
       const message = err instanceof Error ? err.message : String(err);
       useNotificationStore.getState().addNotification('Debate failed', message);
     } finally {
-      set({
-        debateSending: false,
-        modelAActive: false,
-        modelBActive: false,
-        currentPhase: 'idle',
-        abortController: null,
-      });
-      await releaseDebateLease(topicId, leaseOwner);
+      stopHeartbeat?.();
+      // A stopped round has already been reset; do not touch a round started since.
+      if (get().abortController === controller) set(ROUND_IDLE);
+      if (leaseOwner) await releaseDebateLease(topicId, leaseOwner);
     }
   },
 
   continueDebate: async (topicId): Promise<void> => {
-    if (get().debateSending) return;
+    if (get().debateSending) {
+      notifyIfOtherDebateRunning(get().debateTopicId, topicId);
+      return;
+    }
 
     const { debateModelA, debateModelB } = get();
     if (!debateModelA || !debateModelB) return;
 
-    const leaseOwner = await acquireDebateLease(topicId);
-    if (!leaseOwner) {
-      useNotificationStore.getState().addNotification('Debate already running', 'Another tab is updating this debate.');
-      return;
-    }
-
     const controller = new AbortController();
+    listenForTopicDeletions();
+    set({ ...ROUND_STARTED, debateTopicId: topicId, abortController: controller });
+
+    let leaseOwner: string | null = null;
+    let stopHeartbeat: (() => void) | null = null;
     try {
+      leaseOwner = await acquireDebateLease(topicId);
+      if (!leaseOwner) {
+        useNotificationStore
+          .getState()
+          .addNotification('Debate already running', 'Another tab is updating this debate.');
+        return;
+      }
+      if (controller.signal.aborted) return;
+      stopHeartbeat = startDebateLeaseHeartbeat(topicId, leaseOwner);
+
       // Load all messages for this topic's last round
       const allMessages = await athenaDb.messages
         .where('topicId')
@@ -597,14 +729,6 @@ export const useDebateStore = create<DebateState>((set, get) => ({
       const phasesToClean = new Set<string>(allPhases.slice(firstIncomplete));
       const msgsToDelete = roundMessages.filter((m) => m.debatePhase != null && phasesToClean.has(m.debatePhase));
       await Promise.all(msgsToDelete.map((m) => athenaDb.messages.delete(m.id)));
-
-      set({
-        debateSending: true,
-        abortController: controller,
-        streamingContentA: '',
-        streamingContentB: '',
-        streamingConsensus: '',
-      });
 
       const baseMessages = (msgs: LlmMessage[]): LlmMessage[] => {
         const instructions = useAuthStore.getState().customInstructions;
@@ -714,7 +838,7 @@ export const useDebateStore = create<DebateState>((set, get) => ({
           debatePhase: 'consensus',
           parentMessageId: userMessageId,
         };
-        await persistMessage(consensusPlaceholder);
+        await persistDebateMessages(topicId, controller, [consensusPlaceholder]);
 
         let accConsensus = '';
         const consensusPrompt = buildConsensusPrompt(question.trim(), finalTextA, finalTextB);
@@ -769,34 +893,40 @@ export const useDebateStore = create<DebateState>((set, get) => ({
 
       void rollupAnalytics();
     } catch (err) {
-      if (controller.signal.aborted) return;
+      if (controller.signal.aborted || err instanceof DebateTopicDeletedError) return;
       console.error('Debate continuation failed', err);
       const message = err instanceof Error ? err.message : String(err);
       useNotificationStore.getState().addNotification('Debate continuation failed', message);
     } finally {
-      set({
-        debateSending: false,
-        modelAActive: false,
-        modelBActive: false,
-        currentPhase: 'idle',
-        abortController: null,
-      });
-      await releaseDebateLease(topicId, leaseOwner);
+      stopHeartbeat?.();
+      if (get().abortController === controller) set(ROUND_IDLE);
+      if (leaseOwner) await releaseDebateLease(topicId, leaseOwner);
     }
   },
 
   stopDebate: (): void => {
     const { abortController } = get();
     abortController?.abort();
-    set({
-      debateSending: false,
-      modelAActive: false,
-      modelBActive: false,
-      currentPhase: 'idle',
-      abortController: null,
-      streamingContentA: '',
-      streamingContentB: '',
-      streamingConsensus: '',
-    });
+    set(ROUND_IDLE);
+  },
+
+  abortDebateForTopics: (topicIds): void => {
+    const { debateTopicId } = get();
+    if (debateTopicId !== null && topicIds.includes(debateTopicId)) get().stopDebate();
   },
 }));
+
+let listeningForTopicDeletions = false;
+
+/**
+ * A deleted topic must not keep a round running (and paying) in the background.
+ * Subscribed when the first round starts rather than at import, so merely loading
+ * this module has no side effect on the topic store.
+ */
+function listenForTopicDeletions(): void {
+  if (listeningForTopicDeletions) return;
+  listeningForTopicDeletions = true;
+  onTopicsDeleted((topicIds) => {
+    useDebateStore.getState().abortDebateForTopics(topicIds);
+  });
+}

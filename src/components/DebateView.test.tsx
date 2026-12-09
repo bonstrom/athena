@@ -1,5 +1,7 @@
 import React from 'react';
 import { screen, fireEvent } from '@testing-library/react';
+import { ThemeProvider } from '@mui/material/styles';
+import theme from '../theme';
 import DebateView from './DebateView';
 import { createMessage, createTopic, renderWithTheme } from '../testUtils';
 import { useDebateStore } from '../store/DebateStore';
@@ -10,6 +12,7 @@ interface DebateStoreSlice {
   debateModelA: unknown;
   debateModelB: unknown;
   debateSending: boolean;
+  debateTopicId: string | null;
   modelAActive: boolean;
   modelBActive: boolean;
   currentPhase: string;
@@ -28,6 +31,8 @@ const mockDebateStore: DebateStoreSlice = {
   debateModelA: { id: 'model-a', label: 'Model A', apiModelId: 'model-a-api' },
   debateModelB: { id: 'model-b', label: 'Model B', apiModelId: 'model-b-api' },
   debateSending: false,
+  // The fixtures' topic; only read while a round is running.
+  debateTopicId: 'topic-1',
   modelAActive: false,
   modelBActive: false,
   currentPhase: 'idle',
@@ -570,5 +575,150 @@ describe('DebateView', () => {
     );
 
     expect(screen.queryByTestId('composer-continue')).not.toBeInTheDocument();
+  });
+});
+
+describe('DebateView – progress belongs to the topic whose round is running', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockUseAuthStore.mockReturnValue({ chatWidth: 'md', setChatWidth: jest.fn() });
+  });
+
+  const runningElsewhere: Partial<DebateStoreSlice> = {
+    debateSending: true,
+    debateTopicId: 'topic-x',
+    currentPhase: 'consensus',
+    modelAActive: true,
+    modelBActive: true,
+    streamingContentA: 'Topic X streaming A',
+    streamingContentB: 'Topic X streaming B',
+    streamingConsensus: 'Topic X consensus',
+  };
+
+  it('shows no banner, live columns, consensus or sending state on another topic', () => {
+    setupDebateStore(runningElsewhere);
+
+    renderWithTheme(
+      <DebateView
+        topic={createBaseTopic({ id: 'topic-y' })}
+        messages={[]}
+      />,
+    );
+
+    expect(screen.queryByText('Round 4 — Consensus')).not.toBeInTheDocument();
+    expect(screen.queryByText('Topic X streaming A')).not.toBeInTheDocument();
+    expect(screen.queryByText('Topic X streaming B')).not.toBeInTheDocument();
+    expect(screen.queryByText('Topic X consensus')).not.toBeInTheDocument();
+    expect(screen.queryByText('Consensus')).not.toBeInTheDocument();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    // The composer is not in its "sending" (Stop) state for this topic.
+    expect(screen.getByTestId('composer-send')).not.toBeDisabled();
+    // An empty debate still shows its introduction.
+    expect(screen.getByText('Compare two perspectives')).toBeInTheDocument();
+  });
+
+  it('offers Continue for this topic’s own incomplete round while another topic runs', () => {
+    setupDebateStore(runningElsewhere);
+
+    renderWithTheme(
+      <DebateView
+        topic={createBaseTopic({ id: 'topic-y' })}
+        messages={[createMessage({ id: 'u1', topicId: 'topic-y', type: 'user', content: 'Question' })]}
+      />,
+    );
+
+    expect(screen.getByTestId('composer-continue')).toBeInTheDocument();
+  });
+
+  it('still shows the running round on its own topic', () => {
+    setupDebateStore({ ...runningElsewhere, currentPhase: 'answer' });
+
+    renderWithTheme(
+      <DebateView
+        topic={createBaseTopic({ id: 'topic-x' })}
+        messages={[]}
+      />,
+    );
+
+    expect(screen.getByText('Round 1 — Initial Answers')).toBeInTheDocument();
+    expect(screen.getByText('Topic X streaming A')).toBeInTheDocument();
+    expect(screen.getByText('Topic X streaming B')).toBeInTheDocument();
+    expect(screen.getByTestId('composer-send')).toBeDisabled();
+  });
+});
+
+describe('DebateView – columns follow the stream only while at the bottom', () => {
+  const originalScrollIntoView = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollIntoView');
+  const scrollIntoView = jest.fn<undefined, [ScrollIntoViewOptions?]>();
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockUseAuthStore.mockReturnValue({ chatWidth: 'md', setChatWidth: jest.fn() });
+    Object.defineProperty(Element.prototype, 'scrollIntoView', { value: scrollIntoView, configurable: true });
+  });
+
+  afterEach(() => {
+    if (originalScrollIntoView) {
+      Object.defineProperty(Element.prototype, 'scrollIntoView', originalScrollIntoView);
+    } else {
+      Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+    }
+  });
+
+  function view(): React.ReactElement {
+    return (
+      <ThemeProvider theme={theme}>
+        <DebateView
+          topic={createBaseTopic()}
+          messages={[createMessage({ id: 'u1', topicId: 'topic-1', type: 'user', content: 'Question' })]}
+        />
+      </ThemeProvider>
+    );
+  }
+
+  function scrollColumn(side: 'left' | 'right', scrollTop: number): void {
+    const column = screen.getByTestId(`debate-column-scroll-${side}`);
+    Object.defineProperty(column, 'scrollHeight', { value: 2000, configurable: true });
+    Object.defineProperty(column, 'clientHeight', { value: 500, configurable: true });
+    Object.defineProperty(column, 'scrollTop', { value: scrollTop, configurable: true });
+    fireEvent.scroll(column);
+  }
+
+  it('does not pull a column back down after the reader scrolled up', () => {
+    setupDebateStore({ debateSending: true, currentPhase: 'answer', streamingContentA: 'a', streamingContentB: 'b' });
+    const { rerender } = renderWithTheme(
+      <DebateView
+        topic={createBaseTopic()}
+        messages={[createMessage({ id: 'u1', topicId: 'topic-1', type: 'user', content: 'Question' })]}
+      />,
+    );
+    // Both columns scroll to the bottom on mount.
+    expect(scrollIntoView).toHaveBeenCalledTimes(2);
+
+    scrollColumn('left', 200);
+    scrollIntoView.mockClear();
+    setupDebateStore({ debateSending: true, currentPhase: 'answer', streamingContentA: 'a2', streamingContentB: 'b2' });
+    rerender(view());
+
+    // Only the right column, still at the bottom, keeps following.
+    expect(scrollIntoView).toHaveBeenCalledTimes(1);
+  });
+
+  it('follows again once the reader returns to the bottom', () => {
+    setupDebateStore({ debateSending: true, currentPhase: 'answer', streamingContentA: 'a', streamingContentB: 'b' });
+    const { rerender } = renderWithTheme(
+      <DebateView
+        topic={createBaseTopic()}
+        messages={[createMessage({ id: 'u1', topicId: 'topic-1', type: 'user', content: 'Question' })]}
+      />,
+    );
+    scrollColumn('left', 200);
+    scrollColumn('left', 1480);
+    scrollIntoView.mockClear();
+
+    setupDebateStore({ debateSending: true, currentPhase: 'answer', streamingContentA: 'a2', streamingContentB: 'b2' });
+    rerender(view());
+
+    expect(scrollIntoView).toHaveBeenCalledTimes(2);
   });
 });

@@ -1,6 +1,30 @@
 import { create } from 'zustand';
 import { athenaDb, LearningCycle, LearningDay, CuratorPhase, ReflectionQuestion } from '../database/AthenaDb';
 
+/** The generated fields of a course part; everything except its identity. */
+export type CoursePartPatch = Partial<Omit<LearningDay, 'id' | 'cycleId' | 'dayNumber'>>;
+
+const partGenerationsInFlight = new Map<string, Promise<boolean>>();
+
+/**
+ * Run at most one generation per course part at a time. A second caller for the
+ * same part (for example Continue while the silent prefetch is still pending)
+ * gets the first caller's promise instead of starting another LLM request.
+ */
+export function generatePartOnce(cycleId: string, dayNumber: number, run: () => Promise<boolean>): Promise<boolean> {
+  const key = `${cycleId}:${dayNumber}`;
+  const pending = partGenerationsInFlight.get(key);
+  if (pending) return pending;
+  const started = run().finally(() => {
+    partGenerationsInFlight.delete(key);
+  });
+  partGenerationsInFlight.set(key, started);
+  return started;
+}
+
+// Only the most recent loadCyclesForTopic call may write its result to the store.
+let latestLoadRequest = 0;
+
 interface CuratorState {
   cycles: LearningCycle[];
   days: LearningDay[];
@@ -32,7 +56,14 @@ interface CuratorState {
       isCompleted?: boolean;
     }[],
   ) => Promise<void>;
+  /**
+   * Update one part of a course, identified by course and part number. Reads the
+   * row from the database, not from store state, so it is safe to call after the
+   * view has loaded another topic. Resolves false when the part does not exist.
+   */
+  updateCoursePart: (cycleId: string, dayNumber: number, patch: CoursePartPatch) => Promise<boolean>;
   completePart: (dayId: string) => Promise<void>;
+  completeCoursePart: (cycleId: string, dayNumber: number) => Promise<boolean>;
   rateCycle: (cycleId: string, topicRating: number, contentRating: number, reflections: string) => Promise<void>;
   getActiveCycle: (topicId: string) => LearningCycle | undefined;
   getPartsForCycle: (cycleId: string) => LearningDay[];
@@ -50,6 +81,7 @@ export const useCuratorStore = create<CuratorState>((set, get) => ({
   loading: false,
 
   loadCyclesForTopic: async (topicId: string): Promise<void> => {
+    const request = ++latestLoadRequest;
     set({ loading: true });
     try {
       const cycles = await athenaDb.learningCycles.where('topicId').equals(topicId).toArray();
@@ -80,9 +112,11 @@ export const useCuratorStore = create<CuratorState>((set, get) => ({
         void athenaDb.learningDays.bulkDelete(toDelete);
       }
 
+      if (request !== latestLoadRequest) return;
       set({ cycles, days: deduped, loading: false });
     } catch (err) {
       console.error('[CuratorStore] Failed to load cycles', err);
+      if (request !== latestLoadRequest) return;
       set({ loading: false });
     }
   },
@@ -141,8 +175,14 @@ export const useCuratorStore = create<CuratorState>((set, get) => ({
       isCompleted?: boolean;
     }[],
   ): Promise<void> => {
-    const newParts: LearningDay[] = planParts.map((d) => ({
-      id: crypto.randomUUID(),
+    if (planParts.length === 0) {
+      // An empty list here has only ever meant "the caller lost track of the
+      // course" (it used to delete every part), never "delete the course".
+      throw new Error('Refusing to save an empty part list for a course.');
+    }
+
+    const toRow = (d: (typeof planParts)[number], id: string): LearningDay => ({
+      id,
       cycleId,
       dayNumber: d.partNumber,
       subTopic: d.subTopic,
@@ -156,13 +196,51 @@ export const useCuratorStore = create<CuratorState>((set, get) => ({
       estimatedReadingMinutes: d.estimatedReadingMinutes,
       reflectionQuestions: d.reflectionQuestions,
       isCompleted: d.isCompleted ?? false,
-    }));
+    });
 
-    await athenaDb.transaction('rw', athenaDb.learningDays, async () => {
-      await athenaDb.learningDays.where('cycleId').equals(cycleId).delete();
-      await athenaDb.learningDays.bulkAdd(newParts);
+    const newParts = await athenaDb.transaction('rw', athenaDb.learningDays, async (): Promise<LearningDay[]> => {
+      // Keep each part's row id across saves so ids held by the view stay valid.
+      const existing = await athenaDb.learningDays.where('cycleId').equals(cycleId).toArray();
+      const idByNumber = new Map<number, string>();
+      for (const row of existing) {
+        if (!idByNumber.has(row.dayNumber)) idByNumber.set(row.dayNumber, row.id);
+      }
+      const usedIds = new Set<string>();
+      const rows = planParts.map((d) => {
+        const existingId = idByNumber.get(d.partNumber);
+        const id = existingId !== undefined && !usedIds.has(existingId) ? existingId : crypto.randomUUID();
+        usedIds.add(id);
+        return toRow(d, id);
+      });
+      const staleIds = existing.map((row) => row.id).filter((id) => !usedIds.has(id));
+      if (staleIds.length > 0) await athenaDb.learningDays.bulkDelete(staleIds);
+      await athenaDb.learningDays.bulkPut(rows);
+      return rows;
     });
     set((state) => ({ days: [...state.days.filter((d) => d.cycleId !== cycleId), ...newParts] }));
+  },
+
+  updateCoursePart: async (cycleId: string, dayNumber: number, patch: CoursePartPatch): Promise<boolean> => {
+    const updated = await athenaDb.transaction(
+      'rw',
+      athenaDb.learningDays,
+      async (): Promise<LearningDay | undefined> => {
+        const rows = await athenaDb.learningDays.where('cycleId').equals(cycleId).toArray();
+        const row = rows.find((d) => d.dayNumber === dayNumber);
+        if (!row) return undefined;
+        const next: LearningDay = { ...row, ...patch, id: row.id, cycleId, dayNumber };
+        await athenaDb.learningDays.put(next);
+        return next;
+      },
+    );
+    if (!updated) return false;
+    // Only touch store state when this part is part of what is loaded.
+    set((state) =>
+      state.days.some((d) => d.id === updated.id)
+        ? { days: state.days.map((d) => (d.id === updated.id ? updated : d)) }
+        : state,
+    );
+    return true;
   },
 
   completePart: async (dayId: string): Promise<void> => {
@@ -170,6 +248,10 @@ export const useCuratorStore = create<CuratorState>((set, get) => ({
     set((state) => ({
       days: state.days.map((d) => (d.id === dayId ? { ...d, isCompleted: true } : d)),
     }));
+  },
+
+  completeCoursePart: async (cycleId: string, dayNumber: number): Promise<boolean> => {
+    return get().updateCoursePart(cycleId, dayNumber, { isCompleted: true });
   },
 
   rateCycle: async (

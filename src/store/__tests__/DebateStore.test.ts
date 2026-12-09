@@ -1,5 +1,5 @@
 import type { Message, OperationLease, Topic } from '../../database/AthenaDb';
-import { createMessage, createUserChatModel } from '../../testUtils';
+import { createMessage, createTopic, createUserChatModel } from '../../testUtils';
 
 // ---- shared mutable state for DB ----
 const mockMessages: Message[] = [];
@@ -10,6 +10,7 @@ const mockMessagesAdd = jest.fn<Promise<string>, [Message]>().mockResolvedValue(
 const mockMessagesUpdate = jest.fn<Promise<number>, [string, Partial<Message>]>().mockResolvedValue(1);
 const mockMessagesDelete = jest.fn<Promise<undefined>, [string]>().mockResolvedValue(undefined);
 const mockTopicsUpdate = jest.fn<Promise<number>, [string, Partial<Topic>]>().mockResolvedValue(1);
+const mockTopicsGet = jest.fn<Promise<Topic | undefined>, [string]>();
 const mockAskLlmStream = jest.fn<Promise<StreamResult>, unknown[]>();
 const mockGetAvailableModels = jest.fn<unknown, unknown[]>();
 const mockGetDefaultModel = jest.fn<unknown, unknown[]>();
@@ -46,6 +47,7 @@ jest.mock('../../database/AthenaDb', () => ({
     },
     topics: {
       update: (id: string, patch: Partial<Topic>): Promise<number> => mockTopicsUpdate(id, patch),
+      get: (id: string): Promise<Topic | undefined> => mockTopicsGet(id),
     },
     operationLeases: {
       get: (id: string): Promise<OperationLease | undefined> => Promise.resolve(mockOperationLeases.get(id)),
@@ -58,7 +60,7 @@ jest.mock('../../database/AthenaDb', () => ({
         return Promise.resolve();
       },
     },
-    transaction: async (_mode: string, _table: unknown, callback: () => Promise<void>): Promise<void> => callback(),
+    transaction: async <T>(_mode: string, _table: unknown, callback: () => Promise<T>): Promise<T> => callback(),
   },
 }));
 
@@ -80,21 +82,30 @@ jest.mock('../../components/ModelSelector', () => ({
   getRecordedPeakMultiplier: jest.fn((): undefined => undefined),
 }));
 
-jest.mock('../../store/TopicStore', () => ({
-  useTopicStore: {
-    getState: (): {
-      topics: Topic[];
-      generateTopicName: (topicId: string, question: string) => Promise<undefined>;
-    } => ({
-      topics: [{ id: 'topic-1', name: 'New Debate' } as Topic],
-      generateTopicName: (topicId: string, question: string): Promise<undefined> =>
-        mockGenerateTopicName(topicId, question),
-    }),
-    setState: (...args: unknown[]): void => {
-      mockTopicStoreSetState(...args);
+jest.mock('../../store/TopicStore', () => {
+  // Kept on the mock module itself: the factory runs before this file's consts exist.
+  const topicsDeletedListeners: ((ids: string[]) => void)[] = [];
+  return {
+    topicsDeletedListeners,
+    onTopicsDeleted: (listener: (ids: string[]) => void): (() => void) => {
+      topicsDeletedListeners.push(listener);
+      return (): void => undefined;
     },
-  },
-}));
+    useTopicStore: {
+      getState: (): {
+        topics: Topic[];
+        generateTopicName: (topicId: string, question: string) => Promise<undefined>;
+      } => ({
+        topics: [{ id: 'topic-1', name: 'New Debate' } as Topic],
+        generateTopicName: (topicId: string, question: string): Promise<undefined> =>
+          mockGenerateTopicName(topicId, question),
+      }),
+      setState: (...args: unknown[]): void => {
+        mockTopicStoreSetState(...args);
+      },
+    },
+  };
+});
 
 jest.mock('../../store/AuthStore', () => ({
   useAuthStore: {
@@ -142,6 +153,10 @@ const modelB = createUserChatModel({ id: 'model-b', apiModelId: 'api-b', label: 
 
 // ---- import store after mocks ----
 import { useDebateStore } from '../DebateStore';
+
+const mockTopicsDeletedListeners = jest.requireMock<{ topicsDeletedListeners: ((ids: string[]) => void)[] }>(
+  '../../store/TopicStore',
+).topicsDeletedListeners;
 import { getProviderAttributionForModel, getRecordedPeakMultiplier } from '../../components/ModelSelector';
 
 // ---- setup ----
@@ -166,6 +181,8 @@ beforeEach(() => {
   mockMessagesUpdate.mockResolvedValue(1);
   mockMessagesDelete.mockResolvedValue(undefined);
   mockTopicsUpdate.mockResolvedValue(1);
+  mockTopicsGet.mockImplementation((id: string): Promise<Topic | undefined> => Promise.resolve(createTopic({ id })));
+  mockAskLlmStream.mockReset();
   mockCalculateCostUSD.mockReturnValue(0.5);
   jest.mocked(getProviderAttributionForModel).mockReturnValue({
     providerId: 'p1',
@@ -620,5 +637,304 @@ describe('DebateStore – continueDebate', () => {
 
     expect(mockMessagesDelete).toHaveBeenCalledWith('stale-a');
     expect(mockMessagesDelete).toHaveBeenCalledWith('stale-b');
+  });
+});
+
+// ---- helpers for the concurrency tests ----
+type TokenHandler = (token: string) => void;
+
+interface PendingStream {
+  onToken: TokenHandler;
+  signal: AbortSignal;
+  resolve: (result: StreamResult) => void;
+  reject: (err: Error) => void;
+}
+
+/** Makes every askLlmStream call wait until the test settles it. */
+function deferStreams(): PendingStream[] {
+  const pending: PendingStream[] = [];
+  mockAskLlmStream.mockImplementation((...args: unknown[]): Promise<StreamResult> => {
+    return new Promise<StreamResult>((resolve, reject) => {
+      pending.push({ onToken: args[3] as TokenHandler, signal: args[6] as AbortSignal, resolve, reject });
+    });
+  });
+  return pending;
+}
+
+async function flushAsync(): Promise<void> {
+  for (let i = 0; i < 20; i++) {
+    await Promise.resolve();
+  }
+}
+
+function resolveAllStreams(): void {
+  let n = 0;
+  mockAskLlmStream.mockImplementation((): Promise<StreamResult> => {
+    n += 1;
+    return Promise.resolve(makeStreamResult(`content-${n}`));
+  });
+}
+
+function recordAddedMessages(): void {
+  mockMessagesAdd.mockImplementation((msg: Message): Promise<string> => {
+    mockMessages.push(msg);
+    return Promise.resolve(msg.id);
+  });
+}
+
+describe('DebateStore – one side failing aborts the other', () => {
+  it('aborts the surviving request and drops its later tokens', async () => {
+    jest.spyOn(console, 'error').mockImplementationOnce((): void => undefined);
+    useDebateStore.setState({ debateModelA: modelA, debateModelB: modelB });
+    const pending = deferStreams();
+
+    const round = useDebateStore.getState().sendDebateRound('question', 'topic-1');
+    await flushAsync();
+    expect(pending).toHaveLength(2);
+    pending[1].onToken('partial B');
+    expect(useDebateStore.getState().streamingContentB).toBe('partial B');
+
+    pending[0].reject(new Error('side A failed'));
+    await round;
+
+    expect(pending[1].signal.aborted).toBe(true);
+    expect(mockAddNotification).toHaveBeenCalledWith('Debate failed', 'side A failed');
+    expect(useDebateStore.getState().streamingContentA).toBe('');
+    expect(useDebateStore.getState().streamingContentB).toBe('');
+
+    pending[1].onToken(' late token');
+    expect(useDebateStore.getState().streamingContentB).toBe('');
+  });
+
+  it('still reports the failure rather than treating it as a user stop', async () => {
+    jest.spyOn(console, 'error').mockImplementationOnce((): void => undefined);
+    useDebateStore.setState({ debateModelA: modelA, debateModelB: modelB });
+    const pending = deferStreams();
+
+    const round = useDebateStore.getState().continueDebate('topic-1');
+    mockMessages.push(createMessage({ id: 'user-1', type: 'user', content: 'question', topicId: 'topic-1' }));
+    await flushAsync();
+    expect(pending).toHaveLength(2);
+    pending[1].reject(new Error('side B failed'));
+    await round;
+
+    expect(pending[0].signal.aborted).toBe(true);
+    expect(mockAddNotification).toHaveBeenCalledWith('Debate continuation failed', 'side B failed');
+    expect(useDebateStore.getState().debateSending).toBe(false);
+  });
+});
+
+describe('DebateStore – debate lease', () => {
+  const leaseId = 'debate:topic-1';
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it('takes over a lease whose owner stopped sending heartbeats (for example after a reload)', async () => {
+    useDebateStore.setState({ debateModelA: modelA, debateModelB: modelB });
+    recordAddedMessages();
+    resolveAllStreams();
+    const staleLease: OperationLease & { heartbeatAt: number } = {
+      id: leaseId,
+      topicId: 'topic-1',
+      owner: 'tab-that-was-reloaded',
+      expiresAt: Date.now() + 29 * 60 * 1000,
+      heartbeatAt: Date.now() - 5 * 60 * 1000,
+    };
+    mockOperationLeases.set(leaseId, staleLease);
+
+    await useDebateStore.getState().sendDebateRound('question', 'topic-1');
+
+    expect(mockAddNotification).not.toHaveBeenCalledWith('Debate already running', expect.anything());
+    expect(mockAskLlmStream).toHaveBeenCalledTimes(7);
+    expect(mockOperationLeases.has(leaseId)).toBe(false);
+  });
+
+  it('takes over an unexpired lease left by the previous version, which never sent heartbeats', async () => {
+    useDebateStore.setState({ debateModelA: modelA, debateModelB: modelB });
+    recordAddedMessages();
+    resolveAllStreams();
+    mockOperationLeases.set(leaseId, {
+      id: leaseId,
+      topicId: 'topic-1',
+      owner: 'old-version-tab',
+      expiresAt: Date.now() + 29 * 60 * 1000,
+    });
+
+    await useDebateStore.getState().sendDebateRound('question', 'topic-1');
+
+    expect(mockAddNotification).not.toHaveBeenCalled();
+    expect(mockAskLlmStream).toHaveBeenCalledTimes(7);
+  });
+
+  it('is still blocked by another tab whose round is alive', async () => {
+    useDebateStore.setState({ debateModelA: modelA, debateModelB: modelB });
+    resolveAllStreams();
+    const liveLease: OperationLease & { heartbeatAt: number } = {
+      id: leaseId,
+      topicId: 'topic-1',
+      owner: 'other-live-tab',
+      expiresAt: Date.now() + 60 * 1000,
+      heartbeatAt: Date.now() - 1000,
+    };
+    mockOperationLeases.set(leaseId, liveLease);
+
+    await useDebateStore.getState().sendDebateRound('question', 'topic-1');
+    await useDebateStore.getState().continueDebate('topic-1');
+
+    expect(mockAddNotification).toHaveBeenCalledTimes(2);
+    expect(mockAddNotification).toHaveBeenCalledWith('Debate already running', 'Another tab is updating this debate.');
+    expect(mockAskLlmStream).not.toHaveBeenCalled();
+    expect(mockMessagesAdd).not.toHaveBeenCalled();
+    expect(mockOperationLeases.get(leaseId)?.owner).toBe('other-live-tab');
+    expect(useDebateStore.getState().debateSending).toBe(false);
+    expect(useDebateStore.getState().debateTopicId).toBeNull();
+  });
+
+  it('refreshes its heartbeat while the round runs and stops when it ends', async () => {
+    jest.useFakeTimers();
+    useDebateStore.setState({ debateModelA: modelA, debateModelB: modelB });
+    const pending = deferStreams();
+
+    const round = useDebateStore.getState().sendDebateRound('question', 'topic-1');
+    await jest.advanceTimersByTimeAsync(0);
+    expect(pending).toHaveLength(2);
+    const heartbeatAt = (): number | undefined => {
+      const lease: (OperationLease & { heartbeatAt?: number }) | undefined = mockOperationLeases.get(leaseId);
+      return lease?.heartbeatAt;
+    };
+    const first = heartbeatAt();
+    expect(first).toEqual(expect.any(Number));
+
+    await jest.advanceTimersByTimeAsync(5 * 60 * 1000);
+
+    // Still alive after five minutes: the heartbeat is recent, so another tab stays blocked.
+    expect(heartbeatAt()).toBeGreaterThanOrEqual(Date.now() - 30 * 1000);
+    expect(heartbeatAt()).toBeGreaterThan(first ?? 0);
+
+    useDebateStore.getState().stopDebate();
+    pending.forEach((stream) => stream.reject(new DOMException('Aborted', 'AbortError')));
+    await round;
+    expect(mockOperationLeases.has(leaseId)).toBe(false);
+    expect(jest.getTimerCount()).toBe(0);
+  });
+
+  it('ignores a double submit instead of reporting another tab', async () => {
+    useDebateStore.setState({ debateModelA: modelA, debateModelB: modelB });
+    recordAddedMessages();
+    resolveAllStreams();
+
+    const first = useDebateStore.getState().sendDebateRound('question', 'topic-1');
+    const second = useDebateStore.getState().sendDebateRound('question', 'topic-1');
+    await Promise.all([first, second]);
+
+    expect(mockAddNotification).not.toHaveBeenCalled();
+    expect(mockMessages.filter((m) => m.type === 'user')).toHaveLength(1);
+    expect(mockAskLlmStream).toHaveBeenCalledTimes(7);
+  });
+});
+
+describe('DebateStore – debate progress is per topic', () => {
+  it('records which topic the running round belongs to', async () => {
+    useDebateStore.setState({ debateModelA: modelA, debateModelB: modelB });
+    const pending = deferStreams();
+
+    const round = useDebateStore.getState().sendDebateRound('question', 'topic-1');
+    await flushAsync();
+
+    expect(useDebateStore.getState().debateSending).toBe(true);
+    expect(useDebateStore.getState().debateTopicId).toBe('topic-1');
+
+    useDebateStore.getState().stopDebate();
+    pending.forEach((stream) => stream.reject(new DOMException('Aborted', 'AbortError')));
+    await round;
+    expect(useDebateStore.getState().debateTopicId).toBeNull();
+  });
+
+  it('tells the user when another debate is still running instead of doing nothing', async () => {
+    useDebateStore.setState({ debateModelA: modelA, debateModelB: modelB });
+    const pending = deferStreams();
+    const round = useDebateStore.getState().sendDebateRound('question', 'topic-1');
+    await flushAsync();
+
+    await useDebateStore.getState().sendDebateRound('other question', 'topic-2');
+
+    expect(mockAddNotification).toHaveBeenCalledWith('Debate already running', expect.stringContaining('another'));
+    expect(mockMessagesAdd.mock.calls.some(([msg]) => msg.topicId === 'topic-2')).toBe(false);
+
+    useDebateStore.getState().stopDebate();
+    pending.forEach((stream) => stream.reject(new DOMException('Aborted', 'AbortError')));
+    await round;
+  });
+});
+
+describe('DebateStore – deleting a topic stops its debate', () => {
+  it('aborts the round when its topic is deleted and adds no more messages', async () => {
+    useDebateStore.setState({ debateModelA: modelA, debateModelB: modelB });
+    const pending = deferStreams();
+    const round = useDebateStore.getState().sendDebateRound('question', 'topic-1');
+    await flushAsync();
+    expect(pending).toHaveLength(2);
+    const addsBeforeDelete = mockMessagesAdd.mock.calls.length;
+    expect(addsBeforeDelete).toBe(3);
+
+    // TopicStore announces the deletion to its listeners; the debate store is one of them.
+    expect(mockTopicsDeletedListeners).toHaveLength(1);
+    mockTopicsGet.mockResolvedValue(undefined);
+    mockTopicsDeletedListeners.forEach((listener) => {
+      listener(['topic-1']);
+    });
+
+    expect(pending[0].signal.aborted).toBe(true);
+    expect(pending[1].signal.aborted).toBe(true);
+    expect(useDebateStore.getState().debateSending).toBe(false);
+
+    // Even if the provider still answers, nothing is written for the deleted topic.
+    pending[0].resolve(makeStreamResult('answer-a'));
+    pending[1].resolve(makeStreamResult('answer-b'));
+    await round;
+
+    expect(mockMessagesAdd).toHaveBeenCalledTimes(addsBeforeDelete);
+    expect(mockAskLlmStream).toHaveBeenCalledTimes(2);
+    expect(mockAddNotification).not.toHaveBeenCalled();
+  });
+
+  it('leaves a debate on another topic running', async () => {
+    useDebateStore.setState({ debateModelA: modelA, debateModelB: modelB });
+    const pending = deferStreams();
+    const round = useDebateStore.getState().sendDebateRound('question', 'topic-1');
+    await flushAsync();
+
+    mockTopicsDeletedListeners.forEach((listener) => {
+      listener(['topic-2']);
+    });
+
+    expect(pending[0].signal.aborted).toBe(false);
+    expect(useDebateStore.getState().debateSending).toBe(true);
+
+    useDebateStore.getState().stopDebate();
+    pending.forEach((stream) => stream.reject(new DOMException('Aborted', 'AbortError')));
+    await round;
+  });
+
+  it('checks the topic still exists before each phase insert (deleted from another tab)', async () => {
+    useDebateStore.setState({ debateModelA: modelA, debateModelB: modelB });
+    recordAddedMessages();
+    const pending = deferStreams();
+    const round = useDebateStore.getState().sendDebateRound('question', 'topic-1');
+    await flushAsync();
+    expect(mockMessagesAdd).toHaveBeenCalledTimes(3);
+
+    mockTopicsGet.mockResolvedValue(undefined);
+    pending[0].resolve(makeStreamResult('answer-a'));
+    pending[1].resolve(makeStreamResult('answer-b'));
+    await round;
+
+    expect(mockMessagesAdd).toHaveBeenCalledTimes(3);
+    expect(mockAskLlmStream).toHaveBeenCalledTimes(2);
+    expect(mockAddNotification).not.toHaveBeenCalled();
+    expect(useDebateStore.getState().debateSending).toBe(false);
+    expect(useDebateStore.getState().currentPhase).toBe('idle');
   });
 });

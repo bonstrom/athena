@@ -30,6 +30,31 @@ function broadcastDeletedTopics(ids: string[]): void {
   topicSyncChannel?.postMessage({ type: 'topics-deleted', ids });
 }
 
+type TopicsDeletedListener = (ids: string[]) => void;
+const topicsDeletedListeners = new Set<TopicsDeletedListener>();
+
+/**
+ * Register for topic deletions in this tab. Called just before the rows are
+ * deleted, so background work for those topics (a running debate round) can stop
+ * instead of writing into a topic that no longer exists. Returns an unsubscribe.
+ */
+export function onTopicsDeleted(listener: TopicsDeletedListener): () => void {
+  topicsDeletedListeners.add(listener);
+  return (): void => {
+    topicsDeletedListeners.delete(listener);
+  };
+}
+
+function announceTopicsDeleted(ids: string[]): void {
+  for (const listener of topicsDeletedListeners) {
+    try {
+      listener(ids);
+    } catch (err) {
+      console.error('Topic deletion listener failed', err);
+    }
+  }
+}
+
 async function deleteTopicsFromDb(ids: string[]): Promise<void> {
   await athenaDb.transaction(
     'rw',
@@ -42,6 +67,8 @@ async function deleteTopicsFromDb(ids: string[]): Promise<void> {
       athenaDb.checklistHistory,
       athenaDb.llmOperationUsages,
       athenaDb.operationLeases,
+      athenaDb.learningCycles,
+      athenaDb.learningDays,
     ],
     async () => {
       // Delete checklist groups (and their items) for any checklist topics being removed.
@@ -57,6 +84,13 @@ async function deleteTopicsFromDb(ids: string[]): Promise<void> {
       await athenaDb.checklistHistory.where('topicId').anyOf(ids).delete();
       await athenaDb.llmOperationUsages.where('topicId').anyOf(ids).delete();
       await athenaDb.operationLeases.where('topicId').anyOf(ids).delete();
+
+      // Curator courses for these topics, and the parts of those courses.
+      const cycleIds = await athenaDb.learningCycles.where('topicId').anyOf(ids).primaryKeys();
+      if (cycleIds.length > 0) {
+        await athenaDb.learningDays.where('cycleId').anyOf(cycleIds).delete();
+      }
+      await athenaDb.learningCycles.where('topicId').anyOf(ids).delete();
     },
   );
 }
@@ -520,6 +554,7 @@ export const useTopicStore = create<TopicState>((set, get) => ({
 
   deleteTopic: async (id): Promise<void> => {
     try {
+      announceTopicsDeleted([id]);
       await deleteTopicsFromDb([id]);
       set((state) => ({
         topics: state.topics.filter((t) => t.id !== id),
@@ -534,6 +569,7 @@ export const useTopicStore = create<TopicState>((set, get) => ({
 
   deleteTopics: async (ids: string[]): Promise<void> => {
     try {
+      announceTopicsDeleted(ids);
       await deleteTopicsFromDb(ids);
       const idSet = new Set(ids);
       set((state) => ({

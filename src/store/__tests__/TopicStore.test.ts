@@ -32,6 +32,9 @@ const mockChecklistHistoryAnyOfDelete = jest.fn<Promise<number>, [string[]]>();
 const mockLlmOperationUsagesAnyOfDelete = jest.fn<Promise<number>, [string[]]>();
 const mockLlmOperationUsagesAdd = jest.fn<Promise<void>, [unknown]>();
 const mockOperationLeasesAnyOfDelete = jest.fn<Promise<number>, [string[]]>();
+const mockLearningCyclesPrimaryKeys = jest.fn<Promise<string[]>, [string[]]>().mockResolvedValue([]);
+const mockLearningCyclesAnyOfDelete = jest.fn<Promise<number>, [string[]]>().mockResolvedValue(0);
+const mockLearningDaysAnyOfDelete = jest.fn<Promise<number>, [string[]]>().mockResolvedValue(0);
 const mockMessagesGet = jest.fn<Promise<Message | undefined>, [string]>();
 const mockMessagesUpdate = jest.fn<Promise<number>, [string, Partial<Message>]>();
 const mockRequestLazySummary = jest.fn<undefined, [string, string]>();
@@ -195,11 +198,28 @@ jest.mock('../../database/AthenaDb', () => ({
         }),
       }),
     },
+    learningCycles: {
+      where: (): {
+        anyOf: (ids: string[]) => { primaryKeys: () => Promise<string[]>; delete: () => Promise<number> };
+      } => ({
+        anyOf: (ids: string[]): { primaryKeys: () => Promise<string[]>; delete: () => Promise<number> } => ({
+          primaryKeys: (): Promise<string[]> => mockLearningCyclesPrimaryKeys(ids),
+          delete: (): Promise<number> => mockLearningCyclesAnyOfDelete(ids),
+        }),
+      }),
+    },
+    learningDays: {
+      where: (): { anyOf: (ids: string[]) => { delete: () => Promise<number> } } => ({
+        anyOf: (ids: string[]): { delete: () => Promise<number> } => ({
+          delete: (): Promise<number> => mockLearningDaysAnyOfDelete(ids),
+        }),
+      }),
+    },
     transaction: (...args: [string, unknown[], () => Promise<void>]): Promise<void> => mockDbTransaction(...args),
   },
 }));
 
-import { useTopicStore } from '../../store/TopicStore';
+import { onTopicsDeleted, useTopicStore } from '../../store/TopicStore';
 
 const mockEncode = encode as jest.MockedFunction<typeof encode>;
 const mockAskLlm = askLlm as jest.MockedFunction<typeof askLlm>;
@@ -261,6 +281,9 @@ describe('TopicStore.getTopicContext', () => {
     mockLlmOperationUsagesAnyOfDelete.mockResolvedValue(0);
     mockLlmOperationUsagesAdd.mockResolvedValue(undefined);
     mockOperationLeasesAnyOfDelete.mockResolvedValue(0);
+    mockLearningCyclesPrimaryKeys.mockReset().mockResolvedValue([]);
+    mockLearningCyclesAnyOfDelete.mockReset().mockResolvedValue(0);
+    mockLearningDaysAnyOfDelete.mockReset().mockResolvedValue(0);
     mockMessagesGet.mockImplementation((id: string): Promise<Message | undefined> => {
       return Promise.resolve(mockDbMessages.find((m) => m.id === id));
     });
@@ -1223,6 +1246,9 @@ describe('TopicStore actions', () => {
     mockChecklistGroupsAnyOfDelete.mockResolvedValue(0);
     mockChecklistItemsAnyOfDelete.mockResolvedValue(0);
     mockChecklistHistoryAnyOfDelete.mockResolvedValue(0);
+    mockLearningCyclesPrimaryKeys.mockReset().mockResolvedValue([]);
+    mockLearningCyclesAnyOfDelete.mockReset().mockResolvedValue(0);
+    mockLearningDaysAnyOfDelete.mockReset().mockResolvedValue(0);
 
     useTopicStore.setState({
       topics: [createTopic({ id: 'topic-1', name: 'Topic', activeForkId: 'main' })],
@@ -2155,5 +2181,80 @@ describe('TopicStore actions', () => {
     const total = await useTopicStore.getState().getTopicTotalCost('missing-topic');
 
     expect(total).toBe(0);
+  });
+});
+
+describe('TopicStore topic deletion – curator rows and running work', () => {
+  beforeEach(() => {
+    mockAddNotification.mockReset();
+    mockLearningCyclesPrimaryKeys.mockReset().mockResolvedValue([]);
+    mockLearningCyclesAnyOfDelete.mockReset().mockResolvedValue(0);
+    mockLearningDaysAnyOfDelete.mockReset().mockResolvedValue(0);
+    mockTopicsBulkDelete.mockReset().mockResolvedValue();
+    mockMessagesAnyOfDelete.mockReset().mockResolvedValue(0);
+    mockChecklistGroupsPrimaryKeys.mockReset().mockResolvedValue([]);
+    mockChecklistTabsAnyOfDelete.mockReset().mockResolvedValue(0);
+    mockChecklistGroupsAnyOfDelete.mockReset().mockResolvedValue(0);
+    mockChecklistItemsAnyOfDelete.mockReset().mockResolvedValue(0);
+    mockChecklistHistoryAnyOfDelete.mockReset().mockResolvedValue(0);
+    mockLlmOperationUsagesAnyOfDelete.mockReset().mockResolvedValue(0);
+    mockOperationLeasesAnyOfDelete.mockReset().mockResolvedValue(0);
+    mockDbTransaction.mockReset();
+    mockDbTransaction.mockImplementation(
+      async (_mode: string, _tables: unknown[], callback: () => Promise<void>): Promise<void> => {
+        await callback();
+      },
+    );
+    useTopicStore.setState({
+      topics: [
+        createTopic({ id: 't1', name: 'Course', activeForkId: 'main', mode: 'curator' }),
+        createTopic({ id: 't2', name: 'Other', activeForkId: 'main' }),
+      ],
+    });
+  });
+
+  it('deleteTopic deletes the topic’s curator courses and their parts in the same transaction', async () => {
+    mockLearningCyclesPrimaryKeys.mockResolvedValue(['cycle-1', 'cycle-2']);
+
+    await useTopicStore.getState().deleteTopic('t1');
+
+    expect(mockLearningCyclesPrimaryKeys).toHaveBeenCalledWith(['t1']);
+    expect(mockLearningDaysAnyOfDelete).toHaveBeenCalledWith(['cycle-1', 'cycle-2']);
+    expect(mockLearningCyclesAnyOfDelete).toHaveBeenCalledWith(['t1']);
+    const tables = mockDbTransaction.mock.calls[0][1];
+    expect(tables).toHaveLength(10);
+    expect(mockAddNotification).not.toHaveBeenCalled();
+  });
+
+  it('deleteTopics deletes curator rows for every topic', async () => {
+    mockLearningCyclesPrimaryKeys.mockResolvedValue(['cycle-1']);
+
+    await useTopicStore.getState().deleteTopics(['t1', 't2']);
+
+    expect(mockLearningCyclesPrimaryKeys).toHaveBeenCalledWith(['t1', 't2']);
+    expect(mockLearningDaysAnyOfDelete).toHaveBeenCalledWith(['cycle-1']);
+    expect(mockLearningCyclesAnyOfDelete).toHaveBeenCalledWith(['t1', 't2']);
+  });
+
+  it('announces the deletion to listeners before the rows are deleted', async () => {
+    const order: string[] = [];
+    const listener = jest.fn((_ids: string[]): void => {
+      order.push('listener');
+    });
+    mockTopicsBulkDelete.mockImplementation((): Promise<void> => {
+      order.push('db');
+      return Promise.resolve();
+    });
+    const unsubscribe = onTopicsDeleted(listener);
+
+    await useTopicStore.getState().deleteTopic('t1');
+    await useTopicStore.getState().deleteTopics(['t2']);
+
+    expect(listener.mock.calls).toEqual([[['t1']], [['t2']]]);
+    expect(order).toEqual(['listener', 'db', 'listener', 'db']);
+
+    unsubscribe();
+    await useTopicStore.getState().deleteTopic('t1');
+    expect(listener).toHaveBeenCalledTimes(2);
   });
 });
