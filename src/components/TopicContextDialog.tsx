@@ -32,6 +32,7 @@ import {
   LIST_MESSAGES_TOOL,
   WEB_SEARCH_TOOL,
   FETCH_URL_TOOL,
+  computePromptTokenBudget,
 } from '../services/llmService';
 import { hasWebSearchApiKey } from '../services/webSearchService';
 import { useNotificationStore } from '../store/NotificationStore';
@@ -54,15 +55,11 @@ const TopicContextDialog: React.FC<TopicContextDialogProps> = ({ open, topicId, 
   const { addNotification } = useNotificationStore();
   const { maxContextTokens, messageRetrievalEnabled } = useAuthStore();
 
-  const effectiveBudget = useMemo(() => {
-    // Mirror buildPayload: reserve output tokens before fitting conversation
-    // history into the same hard model/user limit.
-    const reservedCompletionTokens = selectedModel.maxTokensOverride ?? 4096;
-    return Math.max(
-      1,
-      Math.min(maxContextTokens, Math.floor(selectedModel.contextWindow * 0.9)) - reservedCompletionTokens,
-    );
-  }, [maxContextTokens, selectedModel]);
+  // The same budget buildPayload trims to.
+  const effectiveBudget = useMemo(
+    () => computePromptTokenBudget(selectedModel, maxContextTokens),
+    [maxContextTokens, selectedModel],
+  );
 
   const reload = (): void => {
     if (!topicId) return;

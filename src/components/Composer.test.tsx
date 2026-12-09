@@ -1,5 +1,6 @@
 import type { JSX } from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { create } from 'zustand';
 import Composer from './Composer';
 import { useAuthStore } from '../store/AuthStore';
 import { useProviderStore } from '../store/ProviderStore';
@@ -1067,6 +1068,57 @@ describe('Composer', () => {
     expect(screen.getByRole('button', { name: 'Medium Effort (Default)' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('button', { name: 'High Effort' })).toHaveAttribute('aria-pressed', 'false');
     expect(screen.getByRole('button', { name: 'No reasoning' })).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  describe('thinking toggle', () => {
+    type ThinkingMode = 'enabled' | 'disabled' | null;
+    type ThinkingChatState = ChatStoreSlice & {
+      thinkingMode: ThinkingMode;
+      setThinkingMode: (mode: ThinkingMode) => void;
+    };
+
+    it('shows the choice as selected after the user clicks Off', () => {
+      const thinkingModel = createUserChatModel({
+        id: 'test-reasoning',
+        label: 'Test Reasoning',
+        supportsThinking: true,
+        thinkingToggle: null,
+        reasoningEffort: null,
+      });
+      providerStore.getAvailableModels = (): UserChatModel[] => [thinkingModel];
+      mockUseProviderStore.mockReturnValue(providerStore);
+      // A real store behind the mocked hook, so the component only re-renders
+      // for state it actually subscribes to — as it does in the app.
+      const store = create<ThinkingChatState>()((set) => ({
+        ...chatStore,
+        selectedModel: thinkingModel,
+        thinkingMode: null,
+        setThinkingMode: (mode): void => {
+          set({ thinkingMode: mode });
+        },
+      }));
+      mockUseChatStore.mockImplementation(((selector: (state: ThinkingChatState) => unknown): unknown =>
+        store(selector)) as unknown as () => ChatStoreSlice);
+      mockUseChatStore.getState.mockImplementation((): ThinkingChatState => store.getState());
+
+      render(
+        <Composer
+          sending={false}
+          onSend={onSend}
+          isMobile={false}
+        />,
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Chat settings' }));
+      const on = screen.getByRole('button', { name: 'Thinking Enabled' });
+      const off = screen.getByRole('button', { name: 'Thinking Disabled' });
+      expect(on).toHaveAttribute('aria-pressed', 'true');
+
+      fireEvent.click(off);
+
+      expect(store.getState().thinkingMode).toBe('disabled');
+      expect(off).toHaveAttribute('aria-pressed', 'true');
+      expect(on).toHaveAttribute('aria-pressed', 'false');
+    });
   });
 
   it('shows TTS voice select when ttsEnabled is true', async () => {

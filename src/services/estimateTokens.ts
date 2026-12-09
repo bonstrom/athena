@@ -16,26 +16,41 @@ export function estimateTokens(
   completionTokens: number;
   totalTokens: number;
 } {
+  // Tool traffic is part of the prompt: a tool loop's calls and results are
+  // often most of what is sent, so they must count towards the context budget.
+  const partToString = (part: unknown): string => {
+    if (typeof part !== 'object' || part === null) return '';
+    const { type, text, content, input } = part as {
+      type?: unknown;
+      text?: unknown;
+      content?: unknown;
+      input?: unknown;
+    };
+    if (type === 'text') return typeof text === 'string' ? text : '';
+    if (type === 'tool_result') return typeof content === 'string' ? content : JSON.stringify(content ?? '');
+    if (type === 'tool_use') return JSON.stringify(input ?? {});
+    return '';
+  };
+
   const contentToString = (content: LlmMessage['content']): string => {
     if (content === null) return '';
     if (typeof content === 'string') return content;
-    const parts = content as { type: string; text?: string }[];
-    return parts
-      .filter((p) => p.type === 'text')
-      .map((p) => p.text ?? '')
+    return (content as unknown[])
+      .map(partToString)
+      .filter((text) => text !== '')
       .join(' ');
   };
 
-  const promptKey = messages
-    .map((m) => `${m.role}:${contentToString(m.content)}:${m.reasoning_content ?? ''}`)
-    .join('|');
+  const messageToString = (m: LlmMessage): string => {
+    const toolCalls = (m.tool_calls ?? []).map((call) => `${call.function.name} ${call.function.arguments}`).join(' ');
+    return [contentToString(m.content), toolCalls].filter((text) => text !== '').join(' ');
+  };
+
+  const promptKey = messages.map((m) => `${m.role}:${messageToString(m)}:${m.reasoning_content ?? ''}`).join('|');
   let promptTokens = promptCache.get(promptKey);
   if (promptTokens === undefined) {
     const prompt = messages
-      .map(
-        (m) =>
-          `${m.role}: ${contentToString(m.content)}${m.reasoning_content ? `\nreasoning: ${m.reasoning_content}` : ''}`,
-      )
+      .map((m) => `${m.role}: ${messageToString(m)}${m.reasoning_content ? `\nreasoning: ${m.reasoning_content}` : ''}`)
       .join('\n');
     promptTokens = encode(prompt).length;
 

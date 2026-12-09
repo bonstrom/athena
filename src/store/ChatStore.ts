@@ -1926,7 +1926,9 @@ Prefer concise descriptions such as "Discusses...", "Compares...", or "Asks abou
           .trim();
 
         if (cleanSummary.length < 2) {
-          useNotificationStore.getState().addNotification('Generated summary was empty or too short.', 'warning');
+          useNotificationStore
+            .getState()
+            .addNotification('Generated summary was empty or too short.', undefined, 'warning');
           return;
         }
 
@@ -1968,7 +1970,9 @@ Prefer concise descriptions such as "Discusses...", "Compares...", or "Asks abou
           };
         });
       } else {
-        useNotificationStore.getState().addNotification('AI returned an empty summary. Try again.', 'warning');
+        useNotificationStore
+          .getState()
+          .addNotification('AI returned an empty summary. Try again.', undefined, 'warning');
         set((state) => ({ failedSummaryMessageIds: new Set(state.failedSummaryMessageIds).add(messageId) }));
       }
     } catch (err) {

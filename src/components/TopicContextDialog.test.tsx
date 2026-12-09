@@ -23,7 +23,7 @@ interface ChatStoreSlice {
     }[]
   >;
   updateMessageContext: (messageId: string, includeInContext: boolean) => Promise<void>;
-  selectedModel: { contextWindow: number; supportsTools: boolean };
+  selectedModel: { contextWindow: number; supportsTools: boolean; maxTokensOverride?: number | null };
 }
 
 jest.mock('../store/ChatStore', () => ({
@@ -120,7 +120,59 @@ describe('TopicContextDialog', () => {
       />,
     );
     await screen.findByText('Entry 1');
-    expect(screen.queryAllByText('will be dropped')).toHaveLength(2);
+    // 6,000 budget, half of it reserved for the reply: 3,000 prompt tokens fit three of the four turns.
+    expect(screen.queryAllByText('will be dropped')).toHaveLength(1);
+  });
+
+  describe('context budget shared with the request builder', () => {
+    const lengthEstimate = (messages: Parameters<typeof estimateTokens>[0]): ReturnType<typeof estimateTokens> => {
+      const promptTokens = messages.reduce(
+        (total, message) => total + (typeof message.content === 'string' ? message.content.length : 0),
+        0,
+      );
+      return { promptTokens, completionTokens: 0, totalTokens: promptTokens };
+    };
+    const renderWithHistory = async (
+      maxContextTokens: number,
+      selectedModel: ChatStoreSlice['selectedModel'],
+    ): Promise<void> => {
+      mockUseAuthStore.mockReturnValue({ maxContextTokens, messageRetrievalEnabled: false });
+      mockEstimateTokens.mockImplementation(lengthEstimate);
+      const entries = Array.from({ length: 4 }, (_, index) => ({
+        message: {
+          role: index % 2 === 0 ? ('user' as const) : ('assistant' as const),
+          content: `Turn ${index + 1} `.padEnd(500, '.'),
+        },
+        sourceLabel: `Entry ${index + 1}`,
+        messageId: `message-${index}`,
+        isConversationMessage: true,
+      }));
+      mockUseChatStore.mockReturnValue({
+        buildFullContext: (): ReturnType<ChatStoreSlice['buildFullContext']> => Promise.resolve(entries),
+        updateMessageContext: (): Promise<void> => Promise.resolve(),
+        selectedModel,
+      });
+      render(
+        <TopicContextDialog
+          open
+          topicId="topic-1"
+          onClose={jest.fn()}
+        />,
+      );
+      await screen.findByText('Entry 1');
+    };
+
+    it('predicts no dropped turns for a 2,000-token history at the 4,000-token setting', async () => {
+      await renderWithHistory(4000, { contextWindow: 128000, supportsTools: false });
+
+      expect(screen.queryAllByText('will be dropped')).toHaveLength(0);
+    });
+
+    it('predicts no dropped turns when the reply reserve is larger than the context setting', async () => {
+      await renderWithHistory(16000, { contextWindow: 262144, supportsTools: false, maxTokensOverride: 32768 });
+
+      expect(screen.queryAllByText('will be dropped')).toHaveLength(0);
+    });
   });
 
   it('uses standard word-break on content preview text, not aggressive anywhere breaking', async () => {

@@ -158,3 +158,57 @@ describe('estimateTokens — LRU cache behaviour', () => {
     expect(mockEncode.mock.calls.length).toBe(2);
   });
 });
+
+describe('estimateTokens — tool content', () => {
+  // With the 1-token-per-character mock, a message costs its role prefix plus its counted content.
+  const tokensOf = (message: LlmMessage): number => estimateTokens([message]).promptTokens;
+  const emptyUser = tokensOf(msg('user', ''));
+  const emptyAssistant = tokensOf(msg('assistant', null));
+
+  it('counts the content of an Anthropic tool_result block', () => {
+    const result = 'search result text';
+    const message = msg('user', [{ type: 'tool_result', tool_use_id: 'call-1', content: result }]);
+
+    expect(tokensOf(message) - emptyUser).toBeGreaterThanOrEqual(result.length);
+  });
+
+  it('counts the input of an Anthropic tool_use block', () => {
+    const input = { query: 'a fairly long search query' };
+    const message = msg('assistant', [{ type: 'tool_use', id: 'call-1', name: 'web_search', input }]);
+
+    expect(tokensOf(message) - emptyAssistant).toBeGreaterThanOrEqual(JSON.stringify(input).length);
+  });
+
+  it('counts the arguments of OpenAI tool_calls', () => {
+    const args = '{"query":"a fairly long search query"}';
+    const message: LlmMessage = {
+      role: 'assistant',
+      content: null,
+      tool_calls: [{ id: 'call-1', type: 'function', function: { name: 'web_search', arguments: args } }],
+    };
+
+    expect(tokensOf(message) - emptyAssistant).toBeGreaterThanOrEqual(args.length);
+  });
+
+  it('does not reuse a cached count for messages that differ only in tool content', () => {
+    const withCall = (args: string): LlmMessage => ({
+      role: 'assistant',
+      content: null,
+      tool_calls: [{ id: 'call-1', type: 'function', function: { name: 'web_search', arguments: args } }],
+    });
+
+    const short = tokensOf(withCall('{}'));
+    const long = tokensOf(withCall('{"query":"a fairly long search query"}'));
+
+    expect(long).toBeGreaterThan(short);
+  });
+
+  it('still counts plain text parts and ignores image parts', () => {
+    const message = msg('user', [
+      { type: 'text', text: 'hello' },
+      { type: 'image_url', image_url: { url: 'data:image/png;base64,AAAA' } },
+    ]);
+
+    expect(tokensOf(message) - emptyUser).toBe('hello'.length);
+  });
+});

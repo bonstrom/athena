@@ -2480,7 +2480,7 @@ describe('ChatStore', () => {
 
     await useChatStore.getState()._runSummarize('msg-empty', 'Some content.');
 
-    expect(mockAddNotification).toHaveBeenCalledWith('AI returned an empty summary. Try again.', 'warning');
+    expect(mockAddNotification).toHaveBeenCalledWith('AI returned an empty summary. Try again.', undefined, 'warning');
     expect(mockDbUpdate).not.toHaveBeenCalled();
     warnSpy.mockRestore();
   });
@@ -2509,7 +2509,7 @@ describe('ChatStore', () => {
 
     await useChatStore.getState()._runSummarize('msg-short', 'Some content for summarization.');
 
-    expect(mockAddNotification).toHaveBeenCalledWith('Generated summary was empty or too short.', 'warning');
+    expect(mockAddNotification).toHaveBeenCalledWith('Generated summary was empty or too short.', undefined, 'warning');
   });
 
   it('_runSummarize handles errors gracefully and sets failure state', async () => {

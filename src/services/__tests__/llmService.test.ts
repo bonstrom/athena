@@ -18,15 +18,18 @@ jest.mock('../estimateTokens', () => ({ estimateTokens: jest.fn() }));
 import {
   askLlm,
   askLlmStream,
+  computePromptTokenBudget,
   filterMessagesForModel,
   findOldestRemovableUnit,
   LlmMessage,
   orchestrateLlmLoop,
+  ThinkTagStreamSplitter,
 } from '../llmService';
 import { calculateCostUSD } from '../../components/ModelSelector';
 import { estimateTokens } from '../estimateTokens';
-import { LlmProvider, UserChatModel } from '../../types/provider';
-import { createUserChatModel, requestBodyText } from '../../testUtils';
+import { DEFAULT_MODELS, DEFAULT_PROVIDERS, LlmProvider, UserChatModel } from '../../types/provider';
+import { useChatStore } from '../../store/ChatStore';
+import { createLlmProvider, createUserChatModel, requestBodyText } from '../../testUtils';
 
 const mockEstimateTokens = estimateTokens as jest.MockedFunction<typeof estimateTokens>;
 const mockCalculateCostUSD = calculateCostUSD as jest.MockedFunction<typeof calculateCostUSD>;
@@ -2974,4 +2977,435 @@ describe('findOldestRemovableUnit', () => {
 
     expect(findOldestRemovableUnit(messages, 10, 0)).toBeNull();
   });
+});
+
+// ── Audit bug fixes, phase 3: LLM requests ─────────────────────────────────────
+
+/** Counts one token per character of string content so tests can size a history exactly. */
+const charCountEstimate = (messages: LlmMessage[]): ReturnType<typeof estimateTokens> => {
+  const promptTokens = messages.reduce(
+    (total, message) => total + (typeof message.content === 'string' ? message.content.length : 0),
+    0,
+  );
+  return { promptTokens, completionTokens: 0, totalTokens: promptTokens };
+};
+
+const OVER_ANY_BUDGET = { promptTokens: 10_000_000, completionTokens: 0, totalTokens: 10_000_000 };
+
+interface SentBody {
+  messages: { role: string; content: unknown; tool_calls?: unknown[] }[];
+  thinking?: unknown;
+  reasoning_effort?: unknown;
+  output_config?: unknown;
+}
+
+/** Sends one non-streaming request and returns the JSON body that reached `fetch`. */
+async function sendAndCaptureBody(
+  model: UserChatModel,
+  provider: LlmProvider,
+  messages: LlmMessage[],
+  maxContextTokens = 16000,
+): Promise<SentBody> {
+  const requestModel = { ...model, streaming: false };
+  mockAuthGetState.mockReturnValue({ customInstructions: '', maxContextTokens });
+  mockProviderGetState.mockReturnValue({
+    models: [requestModel],
+    getAvailableModels: (): UserChatModel[] => [requestModel],
+    getProviderForModel: (): LlmProvider => provider,
+  });
+  // One reply that each adapter (Chat Completions, Anthropic Messages, Responses) can parse.
+  const reply: unknown = {
+    choices: [{ message: { content: 'ok' }, finish_reason: 'stop' }],
+    content: [{ type: 'text', text: 'ok' }],
+    status: 'completed',
+    output: [{ type: 'message', content: [{ type: 'output_text', text: 'ok' }] }],
+    usage: { prompt_tokens: 1, completion_tokens: 1, input_tokens: 1, output_tokens: 1 },
+  };
+  const originalFetch = globalThis.fetch;
+  const mockFetch = jest
+    .fn<ReturnType<typeof fetch>, Parameters<typeof fetch>>()
+    .mockResolvedValue({ ok: true, json: (): Promise<unknown> => Promise.resolve(reply) } as Response);
+  globalThis.fetch = mockFetch;
+  try {
+    await askLlm(requestModel, 0.7, messages);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+  return JSON.parse(requestBodyText(mockFetch.mock.calls[0][1])) as SentBody;
+}
+
+describe('context budget', () => {
+  const provider = createLlmProvider();
+  const turns = (count: number, tokensEach: number): LlmMessage[] =>
+    Array.from({ length: count }, (_, index) => {
+      const content = `turn-${index} `.padEnd(tokensEach, '.');
+      return index % 2 === 0 ? user(content) : asst(content);
+    });
+
+  beforeEach(() => {
+    mockEstimateTokens.mockImplementation(charCountEstimate);
+  });
+
+  it('keeps as much of a 3,000-token history as a 4,000-token budget allows', async () => {
+    // Budget is 4,000 with at most half of it reserved for the reply: 2,000 prompt tokens.
+    const history = [...turns(5, 500), user('question '.padEnd(500, '.'))];
+
+    const body = await sendAndCaptureBody(createUserChatModel(), provider, history, 4000);
+
+    expect(body.messages.map((message) => message.content)).toEqual(history.slice(2).map((m) => m.content));
+  });
+
+  it('keeps more than two messages when the reply reserve is larger than the budget', async () => {
+    const model = createUserChatModel({ maxTokensOverride: 32768 });
+    const history = [...turns(9, 500), user('question '.padEnd(500, '.'))];
+
+    const body = await sendAndCaptureBody(model, provider, history, 16000);
+
+    expect(body.messages).toHaveLength(10);
+  });
+
+  it('caps the reply reserve at half of the usable context', () => {
+    expect(computePromptTokenBudget({ contextWindow: 128000, maxTokensOverride: null }, 16000)).toBe(16000 - 4096);
+    expect(computePromptTokenBudget({ contextWindow: 128000, maxTokensOverride: null }, 4000)).toBe(2000);
+    expect(computePromptTokenBudget({ contextWindow: 128000, maxTokensOverride: 32768 }, 16000)).toBe(8000);
+    expect(computePromptTokenBudget({ contextWindow: 8000, maxTokensOverride: null }, 64000)).toBe(3600);
+  });
+
+  // The context-size options offered in Settings ("Context Size" select).
+  const settingsContextSizes = [4000, 8000, 16000, 32000, 64000];
+  it.each(DEFAULT_MODELS.map((model): [string, UserChatModel] => [model.label, model]))(
+    'leaves %s a prompt budget of at least 1,000 tokens at every context size',
+    (_label, model) => {
+      for (const contextSize of settingsContextSizes) {
+        expect(computePromptTokenBudget(model, contextSize)).toBeGreaterThanOrEqual(1000);
+      }
+    },
+  );
+});
+
+describe('context trimming keeps the current question', () => {
+  const toolCall = (id: string): NonNullable<LlmMessage['tool_calls']>[number] => ({
+    id,
+    type: 'function',
+    function: { name: 'web_search', arguments: '{"query":"x"}' },
+  });
+  const formats: {
+    format: 'openai' | 'anthropic';
+    assistantToolCall: (id: string) => LlmMessage;
+    toolResult: (id: string) => LlmMessage;
+  }[] = [
+    {
+      format: 'openai',
+      assistantToolCall: (id): LlmMessage => ({ role: 'assistant', content: null, tool_calls: [toolCall(id)] }),
+      toolResult: (id): LlmMessage => ({ role: 'tool', tool_call_id: id, name: 'web_search', content: `result ${id}` }),
+    },
+    {
+      format: 'anthropic',
+      assistantToolCall: (id): LlmMessage => ({
+        role: 'assistant',
+        content: [{ type: 'tool_use', id, name: 'web_search', input: { query: 'x' } }],
+      }),
+      toolResult: (id): LlmMessage => ({
+        role: 'user',
+        content: [{ type: 'tool_result', tool_use_id: id, content: `result ${id}` }],
+      }),
+    },
+  ];
+
+  /** Reduces each sent message to a short label so the surviving sequence is readable. */
+  const shape = (body: SentBody): string[] =>
+    body.messages.map((message) => {
+      const blocks = Array.isArray(message.content) ? (message.content as { type?: string }[]) : [];
+      if (message.role === 'tool' || blocks.some((block) => block.type === 'tool_result')) return 'tool-result';
+      if (message.tool_calls || blocks.some((block) => block.type === 'tool_use')) return 'tool-call';
+      return `${message.role}:${typeof message.content === 'string' ? message.content : ''}`;
+    });
+
+  beforeEach(() => {
+    mockEstimateTokens.mockReturnValue(OVER_ANY_BUDGET);
+  });
+
+  describe.each(formats)('$format format', ({ format, assistantToolCall, toolResult }) => {
+    const provider = createLlmProvider({ messageFormat: format });
+    const model = createUserChatModel();
+    // The Anthropic body carries the system prompt outside `messages`.
+    const systemShape = format === 'openai' ? ['system:rules'] : [];
+
+    it('keeps the user message when an over-budget request is in a tool loop', async () => {
+      const body = await sendAndCaptureBody(model, provider, [
+        system('rules'),
+        asst('earlier answer'),
+        user('current question'),
+        assistantToolCall('call-1'),
+        toolResult('call-1'),
+      ]);
+
+      expect(shape(body)).toEqual([...systemShape, 'user:current question', 'tool-call', 'tool-result']);
+    });
+
+    it('drops whole earlier tool rounds after the question but never the last one', async () => {
+      const body = await sendAndCaptureBody(model, provider, [
+        system('rules'),
+        user('current question'),
+        assistantToolCall('call-1'),
+        toolResult('call-1'),
+        assistantToolCall('call-2'),
+        toolResult('call-2'),
+      ]);
+
+      expect(shape(body)).toEqual([...systemShape, 'user:current question', 'tool-call', 'tool-result']);
+      expect(JSON.stringify(body.messages)).toContain('call-2');
+      expect(JSON.stringify(body.messages)).not.toContain('call-1');
+    });
+
+    it('does not offer the current question or the only tool round for removal', () => {
+      const messages = [system('rules'), user('current question'), assistantToolCall('call-1'), toolResult('call-1')];
+
+      expect(findOldestRemovableUnit(messages, 10, 0)).toBeNull();
+    });
+
+    it('offers the oldest whole tool round after the question when a later round exists', () => {
+      const messages = [
+        system('rules'),
+        user('current question'),
+        assistantToolCall('call-1'),
+        toolResult('call-1'),
+        toolResult('call-1'),
+        assistantToolCall('call-2'),
+        toolResult('call-2'),
+      ];
+
+      expect(findOldestRemovableUnit(messages, 10, 0)).toEqual({ start: 2, count: 3 });
+    });
+  });
+});
+
+describe('ThinkTagStreamSplitter', () => {
+  const run = (chunks: string[], open = '<think>', close = '</think>'): { content: string; reasoning: string } => {
+    let content = '';
+    let reasoning = '';
+    const splitter = new ThinkTagStreamSplitter(
+      open,
+      close,
+      (token: string): void => {
+        content += token;
+      },
+      (token: string): void => {
+        reasoning += token;
+      },
+    );
+    for (const chunk of chunks) splitter.handleToken(chunk);
+    splitter.flush();
+    expect(splitter.contentAccumulated).toBe(content);
+    expect(splitter.reasoningAccumulated).toBe(reasoning);
+    return { content, reasoning };
+  };
+
+  it('keeps a "<" that ends a chunk but does not start a tag', () => {
+    expect(run(['if (a <', ' b) {'])).toEqual({ content: 'if (a < b) {', reasoning: '' });
+  });
+
+  it('switches to the closing tag within a single chunk', () => {
+    expect(run(['<think>abc</think>hello'])).toEqual({ content: 'hello', reasoning: 'abc' });
+  });
+
+  it('recognises a closing tag split across chunks', () => {
+    expect(run(['<think>a', 'bc</th', 'ink>hello'])).toEqual({ content: 'hello', reasoning: 'abc' });
+  });
+
+  it('recognises tags delivered one character per chunk', () => {
+    expect(run([...'pre<think>abc</think>hello'])).toEqual({ content: 'prehello', reasoning: 'abc' });
+  });
+
+  it('flushes a trailing "<" at the very end of the stream', () => {
+    expect(run(['a <'])).toEqual({ content: 'a <', reasoning: '' });
+    expect(run(['<think>x <'])).toEqual({ content: '', reasoning: 'x <' });
+  });
+
+  it('matches tags regardless of case', () => {
+    expect(run(['<THINK>abc</Think>hello'])).toEqual({ content: 'hello', reasoning: 'abc' });
+    expect(run(['<TH', 'INK>abc</THI', 'NK>hello'])).toEqual({ content: 'hello', reasoning: 'abc' });
+  });
+
+  it('handles several thinking sections in one stream', () => {
+    expect(run(['a<think>1</think>b<think>2</think>c'])).toEqual({ content: 'abc', reasoning: '12' });
+  });
+});
+
+describe('non-streaming replies with tool calls', () => {
+  const model = createUserChatModel({ streaming: false, supportsTools: true });
+  const provider = createLlmProvider();
+  const tool = { type: 'function' as const, function: { name: 'lookup', parameters: { type: 'object' } } };
+  const originalFetch = globalThis.fetch;
+  let mockFetch: jest.MockedFunction<typeof fetch>;
+  const jsonReply = (data: unknown): Response =>
+    ({ ok: true, json: (): Promise<unknown> => Promise.resolve(data) }) as Response;
+
+  beforeEach(() => {
+    mockEstimateTokens.mockReturnValue({ promptTokens: 0, completionTokens: 0, totalTokens: 0 });
+    mockAuthGetState.mockReturnValue({ customInstructions: '', maxContextTokens: 16000 });
+    mockProviderGetState.mockReturnValue({
+      models: [model],
+      getAvailableModels: (): UserChatModel[] => [model],
+      getProviderForModel: (): LlmProvider => provider,
+    });
+    mockFetch = jest.fn<ReturnType<typeof fetch>, Parameters<typeof fetch>>();
+    globalThis.fetch = mockFetch;
+  });
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+  });
+
+  const toolCallReply = {
+    choices: [
+      {
+        finish_reason: 'tool_calls',
+        message: {
+          content: null,
+          tool_calls: [{ id: 'call-1', type: 'function', function: { name: 'lookup', arguments: '{"q":"x"}' } }],
+        },
+      },
+    ],
+    usage: { prompt_tokens: 7, completion_tokens: 3 },
+  };
+
+  it('parses a reply with null content and a tool call to empty content plus the call', async () => {
+    mockFetch.mockResolvedValueOnce(jsonReply(toolCallReply));
+
+    const result = await askLlm(model, 0.7, [user('Hi')], [tool]);
+
+    expect(result.content).toBe('');
+    expect(result.rawContent).toBe('');
+    expect(result.toolCalls).toEqual([
+      { id: 'call-1', type: 'function', function: { name: 'lookup', arguments: '{"q":"x"}' } },
+    ]);
+    expect(result.promptTokens).toBe(7);
+  });
+
+  it('parses a reply without usage with zero token counts', async () => {
+    mockFetch.mockResolvedValueOnce(jsonReply({ choices: [{ message: { content: 'Hello' }, finish_reason: 'stop' }] }));
+
+    const result = await askLlm(model, 0.7, [user('Hi')]);
+
+    expect(result.content).toBe('Hello');
+    expect(result.promptTokens).toBe(0);
+    expect(result.completionTokens).toBe(0);
+  });
+
+  it('still rejects a reply that has neither content nor tool calls', async () => {
+    mockFetch.mockResolvedValueOnce(
+      jsonReply({ choices: [{ message: { content: null } }], usage: { prompt_tokens: 1, completion_tokens: 1 } }),
+    );
+
+    await expect(askLlm(model, 0.7, [user('Hi')])).rejects.toThrow('unexpected message format');
+  });
+
+  it('runs the tool loop from a null-content tool call to the final answer', async () => {
+    mockFetch.mockResolvedValueOnce(jsonReply(toolCallReply)).mockResolvedValueOnce(
+      jsonReply({
+        choices: [{ message: { content: 'Done' }, finish_reason: 'stop' }],
+        usage: { prompt_tokens: 9, completion_tokens: 2 },
+      }),
+    );
+    const execute = jest.fn((): Promise<string> => Promise.resolve('found it'));
+
+    const result = await orchestrateLlmLoop(
+      model,
+      0.7,
+      [user('Hi')],
+      undefined,
+      undefined,
+      undefined,
+      execute,
+      undefined,
+      [tool],
+    );
+
+    expect(execute).toHaveBeenCalledWith('lookup', '{"q":"x"}', 1);
+    expect(result.finalContent).toBe('Done');
+    expect(result.toolLoopTrace[0].llmResponse.content).toBe('');
+    expect(result.totalPromptTokens).toBe(16);
+    const second = JSON.parse(requestBodyText(mockFetch.mock.calls[1][1])) as SentBody;
+    expect(second.messages.map((message) => message.role)).toEqual(['user', 'assistant', 'tool']);
+    expect(second.messages[2].content).toBe('found it');
+  });
+});
+
+describe('thinking and effort fields follow the model', () => {
+  const openAiProvider = createLlmProvider();
+  const anthropicProvider = createLlmProvider({ messageFormat: 'anthropic' });
+
+  beforeEach(() => {
+    mockEstimateTokens.mockReturnValue({ promptTokens: 1, completionTokens: 1, totalTokens: 2 });
+    // What the composer leaves behind after the user picked "Off" / "High" on a thinking model.
+    useChatStore.setState({ thinkingMode: 'disabled', reasoningEffort: 'high' });
+  });
+
+  afterEach(() => {
+    useChatStore.setState({ thinkingMode: null, reasoningEffort: null });
+  });
+
+  it('sends neither field to an OpenAI-format model that does not support thinking', async () => {
+    const body = await sendAndCaptureBody(createUserChatModel({ supportsThinking: false }), openAiProvider, [
+      user('Hi'),
+    ]);
+
+    expect(body).not.toHaveProperty('thinking');
+    expect(body).not.toHaveProperty('reasoning_effort');
+  });
+
+  it('sends neither field to an Anthropic-format model that does not support thinking', async () => {
+    const body = await sendAndCaptureBody(createUserChatModel({ supportsThinking: false }), anthropicProvider, [
+      user('Hi'),
+    ]);
+
+    expect(body).not.toHaveProperty('thinking');
+    expect(body).not.toHaveProperty('output_config');
+  });
+
+  it('still sends the composer choices to a model that supports thinking', async () => {
+    const body = await sendAndCaptureBody(createUserChatModel({ supportsThinking: true }), openAiProvider, [
+      user('Hi'),
+    ]);
+
+    expect(body.thinking).toEqual({ type: 'disabled' });
+    expect(body.reasoning_effort).toBe('high');
+  });
+
+  it("still sends a model's own thinking toggle and effort when it does not support thinking", async () => {
+    const model = createUserChatModel({ supportsThinking: false, thinkingToggle: 'enabled', reasoningEffort: 'low' });
+
+    const body = await sendAndCaptureBody(model, openAiProvider, [user('Hi')]);
+
+    expect(body.thinking).toEqual({ type: 'enabled' });
+    expect(body.reasoning_effort).toBe('low');
+  });
+
+  /** The thinking and effort fields of a request body, wherever the wire format puts them. */
+  const thinkingFields = (body: SentBody): Record<string, unknown> => {
+    const raw = body as unknown as Record<string, unknown>;
+    return {
+      thinking: raw.thinking,
+      reasoning_effort: raw.reasoning_effort,
+      output_config: raw.output_config,
+      reasoning: raw.reasoning,
+    };
+  };
+
+  it.each(DEFAULT_MODELS.map((model): [string, UserChatModel] => [model.label, model]))(
+    'built-in %s receives the composer choices only if it supports thinking',
+    async (_label, model) => {
+      const providerDefinition = DEFAULT_PROVIDERS.find((candidate) => candidate.id === model.providerId);
+      if (!providerDefinition) throw new Error(`No built-in provider for ${model.id}`);
+      const provider: LlmProvider = { ...providerDefinition, apiKeyEncrypted: '' };
+
+      const withChoices = thinkingFields(await sendAndCaptureBody(model, provider, [user('Hi')]));
+      useChatStore.setState({ thinkingMode: null, reasoningEffort: null });
+      const withoutChoices = thinkingFields(await sendAndCaptureBody(model, provider, [user('Hi')]));
+
+      // A model without thinking support must send exactly what it sends when the composer was never touched.
+      expect(model.supportsThinking || JSON.stringify(withChoices) === JSON.stringify(withoutChoices)).toBe(true);
+    },
+  );
 });

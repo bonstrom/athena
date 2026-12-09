@@ -474,8 +474,8 @@ const OpenAiAdapter: IMessageAdapter = {
       system_fingerprint?: string;
       choices: {
         finish_reason?: string;
-        message: {
-          content: string;
+        message?: {
+          content?: string | null;
           reasoning_content?: string;
           reasoning?: string;
           tool_calls?: {
@@ -485,9 +485,9 @@ const OpenAiAdapter: IMessageAdapter = {
           }[];
         };
       }[];
-      usage: {
-        prompt_tokens: number;
-        completion_tokens: number;
+      usage?: {
+        prompt_tokens?: number;
+        completion_tokens?: number;
         prompt_tokens_details?: { cached_tokens?: number };
         prompt_cache_hit_tokens?: number;
         completion_tokens_details?: { reasoning_tokens?: number };
@@ -497,27 +497,32 @@ const OpenAiAdapter: IMessageAdapter = {
       throw new Error('OpenAI adapter: API response is missing choices array');
     }
     const message = d.choices[0].message;
-    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
-    if (!message || message.content === null) {
-      throw new Error('OpenAI adapter: API response has unexpected message format');
-    }
     const finishReason = d.choices[0].finish_reason;
-    const toolCalls = message.tool_calls?.map((tc, i) => ({
+    const toolCalls = message?.tool_calls?.map((tc, i) => ({
       id: tc.id ?? `call_${i}`,
       type: tc.type ?? 'function',
       function: tc.function,
     }));
-    const content = toolCalls && toolCalls.length > 0 ? message.content : message.content.trim();
+    const hasToolCalls = toolCalls !== undefined && toolCalls.length > 0;
+    // A reply that only calls tools carries `content: null`; that is valid. Only a
+    // reply with neither text nor tool calls is malformed.
+    if (!message || (typeof message.content !== 'string' && !hasToolCalls)) {
+      throw new Error('OpenAI adapter: API response has unexpected message format');
+    }
+    const rawContent = typeof message.content === 'string' ? message.content : '';
+    const content = hasToolCalls ? rawContent : rawContent.trim();
     const reasoning = (message.reasoning_content ?? message.reasoning ?? '').trim();
+    // Some OpenAI-compatible servers omit `usage` on non-streaming replies.
+    const usage = d.usage ?? {};
     return {
       content,
       reasoning,
-      promptTokens: d.usage.prompt_tokens,
-      completionTokens: d.usage.completion_tokens,
+      promptTokens: usage.prompt_tokens ?? 0,
+      completionTokens: usage.completion_tokens ?? 0,
       promptTokensDetails:
-        d.usage.prompt_tokens_details ??
-        (d.usage.prompt_cache_hit_tokens != null ? { cached_tokens: d.usage.prompt_cache_hit_tokens } : undefined),
-      completionTokensDetails: d.usage.completion_tokens_details,
+        usage.prompt_tokens_details ??
+        (usage.prompt_cache_hit_tokens != null ? { cached_tokens: usage.prompt_cache_hit_tokens } : undefined),
+      completionTokensDetails: usage.completion_tokens_details,
       toolCalls,
       finishReason,
       responseId: d.id,
@@ -955,30 +960,82 @@ function isAnthropicToolResultMessage(message: LlmMessage): boolean {
   return blocks.length > 0 && blocks.every((block): boolean => contentBlockType(block) === 'tool_result');
 }
 
+function isToolResultMessage(message: LlmMessage | undefined): boolean {
+  return message !== undefined && (message.role === 'tool' || isAnthropicToolResultMessage(message));
+}
+
+/** Index of the most recent message the user wrote (tool results in Anthropic format are `user` too). */
+function findCurrentQuestionIndex(messages: LlmMessage[]): number {
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    if (messages[index].role === 'user' && !isAnthropicToolResultMessage(messages[index])) return index;
+  }
+  return -1;
+}
+
+/**
+ * The current question (the most recent user message) is never offered. Once
+ * everything older is gone, the only thing left to drop is a whole earlier
+ * tool round of the running tool loop, and never the last round: the model
+ * needs the results it has just been given, and a request must not start with
+ * a tool call that answers nothing.
+ */
 export function findOldestRemovableUnit(
   messages: LlmMessage[],
   maxRemovable: number,
   removedSoFar: number,
 ): { start: number; count: number } | null {
-  const start = messages.findIndex((message) => message.role !== 'system');
-  if (start === -1) return null;
+  const oldest = messages.findIndex((message) => message.role !== 'system');
+  if (oldest === -1) return null;
+
+  const questionIndex = findCurrentQuestionIndex(messages);
+  const afterQuestion = oldest === questionIndex;
+  let start = oldest;
+  if (afterQuestion) {
+    start = messages.findIndex((message, index) => index > questionIndex && message.role !== 'system');
+    if (start === -1) return null;
+  }
 
   const first = messages[start];
   let end = start;
   if (first.role === 'assistant' && ((first.tool_calls?.length ?? 0) > 0 || isAnthropicToolUseMessage(first))) {
-    while (
-      messages[end + 1]?.role === 'tool' ||
-      (messages[end + 1] && isAnthropicToolResultMessage(messages[end + 1]))
-    ) {
+    while (isToolResultMessage(messages[end + 1])) {
       end += 1;
     }
+  } else if (afterQuestion && isToolResultMessage(first)) {
+    // A tool result with no call before it cannot be dropped as a unit.
+    return null;
   }
+
+  // After the question, the last round stays.
+  if (afterQuestion && !messages.slice(end + 1).some((message) => message.role !== 'system')) return null;
 
   const removable = messages.slice(start, end + 1).filter((message) => message.role !== 'system').length;
   if (removable === 0) return null;
   if (removedSoFar + removable > maxRemovable) return null;
 
   return { start, count: end - start + 1 };
+}
+
+/** Completion tokens reserved when the model does not set `maxTokensOverride`. */
+const DEFAULT_RESERVED_COMPLETION_TOKENS = 4096;
+
+/**
+ * Prompt tokens a request may carry: the user's context-size setting, capped by
+ * the model's context window, minus room for the reply. The reply reserve is
+ * capped at half of that limit, so a small context setting or a large
+ * `maxTokensOverride` can never shrink the prompt budget to nothing.
+ */
+export function computePromptTokenBudget(
+  model: Pick<ChatModel, 'contextWindow' | 'maxTokensOverride'>,
+  userTokenBudget: number,
+): number {
+  const limit = Math.min(userTokenBudget, Math.floor(model.contextWindow * 0.9));
+  const reservedCompletionTokens = Math.min(
+    model.maxTokensOverride ?? DEFAULT_RESERVED_COMPLETION_TOKENS,
+    Math.floor(limit / 2),
+  );
+  // Floor at 1 so a single message always fits, whatever the inputs.
+  return Math.max(1, limit - reservedCompletionTokens);
 }
 
 function buildPayload(
@@ -1009,14 +1066,10 @@ function buildPayload(
 
   // Safety cap: drop oldest non-system messages until tokens fit within the user's max context budget
   // Also respects the hard model context window (whichever is smaller)
-  const userTokenBudget = useAuthStore.getState().maxContextTokens;
-  const reservedCompletionTokens = resolvedModel.maxTokensOverride ?? 4096;
-  const effectiveBudget =
-    Math.min(userTokenBudget, Math.floor(resolvedModel.contextWindow * 0.9)) - reservedCompletionTokens;
-  // Floor at a sane minimum so a single message always fits
-  const tokenBudget = Math.max(1, effectiveBudget);
+  const tokenBudget = computePromptTokenBudget(resolvedModel, useAuthStore.getState().maxContextTokens);
   // Always keep at least 2 non-system messages (current user query + one prior turn)
-  // so the model has conversation context even when the budget is tight
+  // so the model has conversation context even when the budget is tight.
+  // findOldestRemovableUnit additionally never offers the current question.
   const totalNonSystem = finalMessages.filter((m) => m.role !== 'system').length;
   const maxRemovable = Math.max(0, totalNonSystem - 2);
   let removedNonSystem = 0;
@@ -1041,9 +1094,13 @@ function buildPayload(
 
   const finalTools = [...(tools ?? [])];
 
-  const chatStoreReasoningEffort = useChatStore.getState().reasoningEffort;
+  // The composer's Thinking and Effort choices are global and outlive a model
+  // switch. They apply only to models that support thinking; a model without it
+  // gets just what its own definition sets (`thinkingToggle`, `reasoningEffort`).
+  const chatState = useChatStore.getState();
+  const chatStoreReasoningEffort = resolvedModel.supportsThinking ? chatState.reasoningEffort : null;
   const effectiveReasoningEffort = resolveReasoningEffort(resolvedModel, chatStoreReasoningEffort);
-  const chatStoreThinkingMode = useChatStore.getState().thinkingMode;
+  const chatStoreThinkingMode = resolvedModel.supportsThinking ? chatState.thinkingMode : null;
   const defaultThinkingMode =
     resolvedModel.thinkingToggle != null ? resolvedModel.thinkingToggle : chatStoreThinkingMode;
   // Forcing a tool call (checklist edits) is incompatible with native-thinking
@@ -1267,7 +1324,7 @@ export async function generateMinimaxSpeech(
  *   // After stream ends, call splitter.flush() to drain any buffered content.
  *   // Then read splitter.contentAccumulated and splitter.reasoningAccumulated for the final split.
  */
-class ThinkTagStreamSplitter {
+export class ThinkTagStreamSplitter {
   private readonly openTag: string;
   private readonly closeTag: string;
   private readonly onContent: (t: string) => void;
@@ -1289,8 +1346,10 @@ class ThinkTagStreamSplitter {
 
   /** Feed raw incoming text tokens from the adapter. */
   handleToken(token: string): void {
-    this.processChunk(this.buffer + token);
+    // Take the buffer first: processChunk refills it with any new partial tag.
+    const text = this.buffer + token;
     this.buffer = '';
+    this.processChunk(text);
   }
 
   /** Call once after the stream ends to flush any remaining buffered characters. */
@@ -1315,10 +1374,11 @@ class ThinkTagStreamSplitter {
   }
 
   private processChunk(text: string): void {
-    const tag = this.inThinking ? this.closeTag : this.openTag;
     let pos = 0;
 
     while (pos < text.length) {
+      // The active tag changes each time one is matched, so resolve it per pass.
+      const tag = this.inThinking ? this.closeTag : this.openTag;
       const remaining = text.slice(pos);
       const lowerRemaining = remaining.toLowerCase();
 

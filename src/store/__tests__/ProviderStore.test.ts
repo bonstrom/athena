@@ -533,6 +533,20 @@ describe('ProviderStore migrations', () => {
     expect(store.getState().models.some((m) => m.id === 'builtin-kimi-k3')).toBe(false);
   });
 
+  it.each([
+    ['builtin-gpt-5-6-terra', 'builtin-gpt-6-1-terra'],
+    ['builtin-gpt-5-6-sol', 'builtin-gpt-6-1-sol'],
+    ['builtin-gpt-5-6-luna', 'builtin-gpt-6-luna'],
+  ])('migrates the %s selection key to %s', (stored, expected) => {
+    seedProvider('builtin-openai');
+    localStorage.setItem('athena_selected_model', stored);
+
+    const store = loadProviderStore();
+
+    expect(localStorage.getItem('athena_selected_model')).toBe(expected);
+    expect(store.getState().models.some((m) => m.id === expected)).toBe(true);
+  });
+
   it('updates built-in model properties from new defaults', () => {
     // Must include at least one provider so migration path is taken
     localStorage.setItem(

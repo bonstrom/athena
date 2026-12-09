@@ -155,6 +155,7 @@ const Composer: React.FC<ComposerProps> = ({ sending, onSend, isMobile, forksCol
   const selectedModel = useChatStore((s) => s.selectedModel);
   const setSelectedModel = useChatStore((s) => s.setSelectedModel);
   const storedReasoningEffort = useChatStore((s) => s.reasoningEffort);
+  const thinkingMode = useChatStore((s) => s.thinkingMode);
   const effortOptions = REASONING_EFFORT_OPTIONS.filter((o) => {
     const efforts = getReasoningEfforts(selectedModel);
     return !efforts || efforts.includes(o.value);
@@ -812,7 +813,7 @@ const Composer: React.FC<ComposerProps> = ({ sending, onSend, isMobile, forksCol
                   }}>
                   {selectedModel.thinkingToggle == null && (
                     <MuiToggleButtonGroup
-                      value={useChatStore.getState().thinkingMode ?? 'enabled'}
+                      value={thinkingMode ?? 'enabled'}
                       exclusive
                       onChange={(_, value: 'enabled' | 'disabled' | null): void => {
                         if (value !== null) useChatStore.getState().setThinkingMode(value);

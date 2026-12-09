@@ -162,8 +162,10 @@ function initStore(): Pick<ProviderState, 'providers' | 'models'> {
       safeSetItem(STORAGE_KEY_SELECTED_MODEL, 'builtin-deepseek-v4-pro');
     } else if (selected === 'builtin-gemini-3-flash') {
       safeSetItem(STORAGE_KEY_SELECTED_MODEL, 'builtin-gemini-3-7-flash');
-    } else if (selected === 'builtin-gpt-5-6-sol' || selected === 'builtin-gpt-5-6-terra') {
+    } else if (selected === 'builtin-gpt-5-6-sol') {
       safeSetItem(STORAGE_KEY_SELECTED_MODEL, 'builtin-gpt-6-1-sol');
+    } else if (selected === 'builtin-gpt-5-6-terra') {
+      safeSetItem(STORAGE_KEY_SELECTED_MODEL, 'builtin-gpt-6-1-terra');
     } else if (selected === 'builtin-gpt-5-6-luna') {
       safeSetItem(STORAGE_KEY_SELECTED_MODEL, 'builtin-gpt-6-luna');
     } else if (selected === 'builtin-kimi-k3') {
