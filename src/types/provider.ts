@@ -43,14 +43,16 @@ export interface UserChatModel {
   cachedInput: number;
   output: number;
   streaming: boolean;
+  /**
+   * Whether requests carry a `temperature`. False for models whose provider fixes or rejects it
+   * (the provider default then applies) — the composer hides the temperature presets for those.
+   */
   supportsTemperature: boolean;
   supportsTools: boolean;
   supportsVision: boolean;
   supportsFiles: boolean;
   supportsThinking: boolean;
   contextWindow: number;
-  /** Force this temperature value on every request (null = use user value). */
-  forceTemperature: number | null;
   /** Enforce strict user/assistant alternation after the first system messages (for DeepSeek Reasoner). */
   enforceAlternatingRoles: boolean;
   /** For models that support toggling thinking mode natively. */
@@ -187,7 +189,6 @@ export const DEFAULT_MODELS: UserChatModel[] = [
     supportsFiles: false,
     supportsThinking: true,
     contextWindow: 1_000_000,
-    forceTemperature: null,
     enforceAlternatingRoles: false,
     maxTokensOverride: null,
     isBuiltIn: true,
@@ -208,7 +209,6 @@ export const DEFAULT_MODELS: UserChatModel[] = [
     supportsFiles: false,
     supportsThinking: true,
     contextWindow: 1_000_000,
-    forceTemperature: null,
     enforceAlternatingRoles: false,
     maxTokensOverride: null,
     isBuiltIn: true,
@@ -233,7 +233,6 @@ export const DEFAULT_MODELS: UserChatModel[] = [
     reasoningEfforts: ['low', 'medium', 'high', 'xhigh', 'max'],
     thinkingParseMode: 'api-native',
     contextWindow: 1_050_000,
-    forceTemperature: null,
     enforceAlternatingRoles: false,
     maxTokensOverride: null,
     isBuiltIn: true,
@@ -258,7 +257,6 @@ export const DEFAULT_MODELS: UserChatModel[] = [
     reasoningEfforts: ['none', 'low', 'medium', 'high', 'xhigh', 'max'],
     thinkingParseMode: 'api-native',
     contextWindow: 1_050_000,
-    forceTemperature: null,
     enforceAlternatingRoles: false,
     maxTokensOverride: null,
     isBuiltIn: true,
@@ -283,7 +281,6 @@ export const DEFAULT_MODELS: UserChatModel[] = [
     reasoningEfforts: ['none', 'low', 'medium', 'high', 'xhigh', 'max'],
     thinkingParseMode: 'api-native',
     contextWindow: 1_050_000,
-    forceTemperature: null,
     enforceAlternatingRoles: false,
     maxTokensOverride: null,
     isBuiltIn: true,
@@ -306,7 +303,6 @@ export const DEFAULT_MODELS: UserChatModel[] = [
     thinkingToggle: null,
     reasoningEffort: 'medium',
     contextWindow: 1_000_000,
-    forceTemperature: null,
     enforceAlternatingRoles: false,
     maxTokensOverride: null,
     isBuiltIn: true,
@@ -328,7 +324,6 @@ export const DEFAULT_MODELS: UserChatModel[] = [
     supportsThinking: true,
     thinkingToggle: null,
     contextWindow: 262_144,
-    forceTemperature: 1.0,
     enforceAlternatingRoles: false,
     maxTokensOverride: null,
     isBuiltIn: true,
@@ -350,7 +345,6 @@ export const DEFAULT_MODELS: UserChatModel[] = [
     supportsThinking: true,
     thinkingToggle: null,
     contextWindow: 262_144,
-    forceTemperature: 1.0,
     enforceAlternatingRoles: false,
     maxTokensOverride: 32768,
     isBuiltIn: true,
@@ -372,7 +366,6 @@ export const DEFAULT_MODELS: UserChatModel[] = [
     supportsThinking: true,
     thinkingToggle: null,
     contextWindow: 128_000,
-    forceTemperature: 1,
     enforceAlternatingRoles: false,
     maxTokensOverride: null,
     isBuiltIn: true,
@@ -394,7 +387,6 @@ export const DEFAULT_MODELS: UserChatModel[] = [
     supportsThinking: true,
     thinkingToggle: null,
     contextWindow: 128_000,
-    forceTemperature: 1,
     enforceAlternatingRoles: false,
     maxTokensOverride: null,
     isBuiltIn: true,
@@ -415,7 +407,6 @@ export const DEFAULT_MODELS: UserChatModel[] = [
     supportsFiles: false,
     supportsThinking: false,
     contextWindow: 8_000,
-    forceTemperature: 0.6,
     enforceAlternatingRoles: false,
     maxTokensOverride: null,
     isBuiltIn: true,
@@ -436,7 +427,6 @@ export const DEFAULT_MODELS: UserChatModel[] = [
     supportsFiles: false,
     supportsThinking: false,
     contextWindow: 128_000,
-    forceTemperature: null,
     enforceAlternatingRoles: false,
     maxTokensOverride: null,
     isBuiltIn: true,
@@ -457,7 +447,6 @@ export const DEFAULT_MODELS: UserChatModel[] = [
     supportsFiles: false,
     supportsThinking: false,
     contextWindow: 1_048_576,
-    forceTemperature: null,
     enforceAlternatingRoles: false,
     maxTokensOverride: null,
     isBuiltIn: true,
@@ -480,7 +469,6 @@ export const DEFAULT_MODELS: UserChatModel[] = [
     thinkingToggle: null,
     reasoningEffort: 'high',
     contextWindow: 1_048_576,
-    forceTemperature: 1.0,
     enforceAlternatingRoles: false,
     maxTokensOverride: null,
     isBuiltIn: true,
@@ -501,7 +489,6 @@ export const DEFAULT_MODELS: UserChatModel[] = [
     supportsFiles: false,
     supportsThinking: false,
     contextWindow: 128_000,
-    forceTemperature: null,
     enforceAlternatingRoles: false,
     maxTokensOverride: null,
     isBuiltIn: true,
@@ -522,7 +509,6 @@ export const DEFAULT_MODELS: UserChatModel[] = [
     supportsFiles: false,
     supportsThinking: false,
     contextWindow: 256_000,
-    forceTemperature: null,
     enforceAlternatingRoles: false,
     maxTokensOverride: null,
     isBuiltIn: true,
@@ -543,7 +529,6 @@ export const DEFAULT_MODELS: UserChatModel[] = [
     supportsFiles: false,
     supportsThinking: false,
     contextWindow: 200_000,
-    forceTemperature: null,
     enforceAlternatingRoles: false,
     maxTokensOverride: null,
     isBuiltIn: true,

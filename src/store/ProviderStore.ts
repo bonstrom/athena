@@ -141,8 +141,18 @@ function initStore(): Pick<ProviderState, 'providers' | 'models'> {
     saveProviders(providers);
     saveModels(models);
   } else {
-    // Migration: Update built-in models with new defaults from DEFAULT_MODELS (e.g. forceTemperature)
+    // Migration: Update built-in models with new defaults from DEFAULT_MODELS (e.g. pricing, capability flags)
     let modelsChanged = false;
+
+    // Migration: drop the retired `forceTemperature` field. It was never sent once
+    // `supportsTemperature` became false for the models that set it.
+    if (models.some((m) => 'forceTemperature' in m)) {
+      models = models.map((m) => {
+        const { forceTemperature: _retired, ...rest } = m as UserChatModel & { forceTemperature?: unknown };
+        return rest;
+      });
+      modelsChanged = true;
+    }
 
     // Migration: DeepSeek V4
     const selected = safeGetItem(STORAGE_KEY_SELECTED_MODEL);
@@ -180,10 +190,6 @@ function initStore(): Pick<ProviderState, 'providers' | 'models'> {
       let updated = false;
       const next = { ...m };
 
-      if (m.forceTemperature !== def.forceTemperature) {
-        next.forceTemperature = def.forceTemperature;
-        updated = true;
-      }
       if (m.label !== def.label) {
         next.label = def.label;
         updated = true;

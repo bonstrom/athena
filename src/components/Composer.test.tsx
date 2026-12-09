@@ -488,8 +488,8 @@ describe('Composer', () => {
       expect(screen.queryByText('Page 2')).not.toBeInTheDocument();
     });
   });
-  it('hides the temperature selection UI when forceTemperature is set', () => {
-    const forcedModel = createUserChatModel({ forceTemperature: 1.0 });
+  it('hides the temperature selection UI when the model does not accept a temperature', () => {
+    const forcedModel = createUserChatModel({ supportsTemperature: false });
     chatStore.selectedModel = forcedModel;
     providerStore.getAvailableModels = (): UserChatModel[] => [forcedModel];
     selectorize(mockUseChatStore, chatStore);
@@ -510,8 +510,8 @@ describe('Composer', () => {
     expect(screen.queryByText('Temperature Presets')).not.toBeInTheDocument();
   });
 
-  it('shows the temperature selection UI when forceTemperature is NOT set', () => {
-    const normalModel = createUserChatModel({ forceTemperature: null });
+  it('shows the temperature selection UI when the model accepts a temperature', () => {
+    const normalModel = createUserChatModel({ supportsTemperature: true });
     chatStore.selectedModel = normalModel;
     providerStore.getAvailableModels = (): UserChatModel[] => [normalModel];
     selectorize(mockUseChatStore, chatStore);

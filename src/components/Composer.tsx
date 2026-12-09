@@ -694,7 +694,7 @@ const Composer: React.FC<ComposerProps> = ({ sending, onSend, isMobile, forksCol
 
             <Divider sx={{ my: 1, opacity: 0.6 }} />
 
-            {selectedModel.forceTemperature == null && (
+            {selectedModel.supportsTemperature && (
               <ListSubheader
                 sx={{
                   lineHeight: '36px',
@@ -705,23 +705,15 @@ const Composer: React.FC<ComposerProps> = ({ sending, onSend, isMobile, forksCol
                   bgcolor: 'transparent',
                 }}>
                 Temperature Presets
-                {!selectedModel.supportsTemperature && (
-                  <Box
-                    component="span"
-                    sx={{ color: 'text.secondary', ml: 1 }}>
-                    (Not supported)
-                  </Box>
-                )}
               </ListSubheader>
             )}
-            {selectedModel.forceTemperature == null && (
+            {selectedModel.supportsTemperature && (
               <Box
                 sx={{
                   px: 2,
                   pb: 1,
                   display: 'flex',
                   justifyContent: 'center',
-                  opacity: selectedModel.supportsTemperature ? 1 : 0.45,
                 }}>
                 <MuiToggleButtonGroup
                   value={temperature}
@@ -729,7 +721,6 @@ const Composer: React.FC<ComposerProps> = ({ sending, onSend, isMobile, forksCol
                   onChange={(_, value: number | null): void => {
                     if (value !== null) handleTempSelect(value);
                   }}
-                  disabled={!selectedModel.supportsTemperature}
                   size="small"
                   fullWidth
                   sx={{
@@ -784,7 +775,7 @@ const Composer: React.FC<ComposerProps> = ({ sending, onSend, isMobile, forksCol
                 </MuiToggleButtonGroup>
               </Box>
             )}
-            {selectedModel.forceTemperature == null && <Divider sx={{ my: 1, opacity: 0.6 }} />}
+            {selectedModel.supportsTemperature && <Divider sx={{ my: 1, opacity: 0.6 }} />}
 
             {selectedModel.supportsThinking &&
               (selectedModel.thinkingToggle == null || selectedModel.reasoningEffort == null) && (

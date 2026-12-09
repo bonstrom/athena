@@ -57,7 +57,6 @@ export function createUserChatModel(overrides?: Partial<UserChatModel>): UserCha
     supportsFiles: false,
     supportsThinking: false,
     contextWindow: 128000,
-    forceTemperature: null,
     enforceAlternatingRoles: false,
     maxTokensOverride: null,
     isBuiltIn: false,

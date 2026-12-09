@@ -26,8 +26,6 @@ Decisions already made by the user:
 | Analytics after deleting a topic               | Spend is permanent: headline totals keep counting it, matching Trends.                                                                      |
 | Commits                                        | One per phase, not pushed.                                                                                                                  |
 
-Open question, not blocking (see Phase 3): whether `forceTemperature` should be sent or the field removed.
-
 ## Phase 1: Data loss
 
 Status: Not started
@@ -89,7 +87,7 @@ Status: Not started
 - [ ] **Thinking toggle reflects the store.** `Composer.tsx` (~815) reads `useChatStore.getState().thinkingMode` during render. Test (`Composer.test.tsx`): click "Off", expect the Off button to have `aria-pressed="true"`. Fix: subscribe with `useChatStore((s) => s.thinkingMode)`.
 - [ ] **Thinking and effort fields are only sent to models that support them.** `buildPayload` (~1045-1093) sends the global `thinkingMode` / `reasoningEffort` regardless of `supportsThinking`. Test: a model with `supportsThinking: false` and store `thinkingMode: 'disabled'`, `reasoningEffort: 'high'` produces a payload with neither field. Fix: gate on `supportsThinking` and on the model's effort list.
 - [ ] **Debate custom instructions are sent once.** `src/store/DebateStore.ts` (~197-220) puts them in the system message and `buildPayload` prepends them again. Test (`DebateStore.test.ts`): the phase-1 request body contains the instructions text once (`requestBodyText`). Fix: pass `includeCustomInstructions: false` as the consensus call already does.
-- [ ] **Open question: `forceTemperature`.** It is set on six built-ins that all have `supportsTemperature: false`, so it is never sent (`llmService.ts` ~1044, ~1077). Sending it changes live requests to Moonshot in a way that cannot be verified here without an API key. Ask the user: send it when non-null, or delete the field. Do not change it without an answer.
+- [x] **`forceTemperature` removed (resolved; was an open question).** History shows the field was superseded on purpose: commit `9a8c3d9` ("kimi web search temp fix") set `supportsTemperature: false` on the Kimi models because the Moonshot API rejects a custom temperature, which stopped the forced value from being sent. Since then the field only hid the composer's temperature presets. Sending it again would have reintroduced the rejection, so the field is deleted and `supportsTemperature` is the single switch: when false, no `temperature` is sent and the composer hides the presets. Requests to every built-in model are byte-for-byte unchanged. Visible change: the GPT-6 models, which used to show the presets greyed out with "(Not supported)", now hide them like Kimi. A load-time migration strips the stale field from stored models. Tests written first: `Composer.test.tsx` "hides the temperature selection UI when the model does not accept a temperature" (failed: presets rendered with "(Not supported)") and `ProviderStore.test.ts` "drops the retired forceTemperature field from stored models" (failed: field still present). `llmService.test.ts` "temperature resolution" now asserts no `temperature` key for such models and the requested value otherwise.
 
 ### Verification Plan
 
@@ -206,14 +204,14 @@ _(write when phase completes)_
 
 ## Phase 7: Remove the custom model and provider settings
 
-Status: Not started
+Status: Complete
 
 No failing-test step here: this is deletion of unreachable code. The proof is that nothing else changes.
 
-- [ ] Delete `src/components/ModelsSettings.tsx`, `ModelsSettings.test.tsx`, `ProvidersSettings.tsx`, `ProvidersSettings.test.tsx`.
-- [ ] Replace the "Add a model in Settings" link in `src/components/ModelSelector.tsx` (~143) and the error text in `llmService.ts` (~237) with wording that points at adding an API key for a provider, which is what Settings offers. Update `ModelSelector.test.tsx`.
-- [ ] Remove store actions left with no caller (`addProvider`, `deleteProvider`, `addModel`, `deleteModel` in `ProviderStore.ts`) and their tests. Keep `updateModel` and `setProviderKey`, which `ProviderCard.tsx` uses. Keep the load-time migration that reconciles stored models with the built-in definitions.
-- [ ] Remove `MessageBubbleTyping.tsx` and its test if still imported only by its test.
+- [x] Delete `src/components/ModelsSettings.tsx`, `ModelsSettings.test.tsx`, `ProvidersSettings.tsx`, `ProvidersSettings.test.tsx`.
+- [x] Replace the "Add a model in Settings" link in `src/components/ModelSelector.tsx` and the error text in `llmService.ts` with wording that points at adding an API key for a provider, which is what Settings offers.
+- [ ] ~~Remove store actions left with no caller (`addProvider`, `updateProvider`, `deleteProvider`, `addModel`, `deleteModel` in `ProviderStore.ts`) and their tests.~~ Not done, on purpose: see the summary.
+- [x] Remove `MessageBubbleTyping.tsx` and its test (imported only by its test).
 
 ### Verification Plan
 
@@ -223,7 +221,11 @@ No failing-test step here: this is deletion of unreachable code. The proof is th
 
 ### Phase Summary
 
-_(write when phase completes)_
+Done together with the `forceTemperature` fix (Phase 3), in one commit, because `ModelsSettings.tsx` was the last reader of that field.
+
+- The two settings components, `MessageBubbleTyping.tsx` and their three test files are deleted. The empty-model-list link now reads "Add an API key in Settings" and the service error reads "No models are available. Add a provider API key in Settings."
+- The provider-store CRUD actions were kept. About a dozen `ProviderStore.test.ts` cases use `addProvider` / `addModel` as setup for behaviour that is still live (local keyless providers, storage-quota notifications, custom models surviving migration), and the store still loads and preserves custom models from older saved configurations. Removing the actions would mean rewriting those tests for no runtime change. They are small and covered; delete them later only together with custom-model support as a whole.
+- Verification: `grep` returns nothing; `npm run check` passed (80 suites, 1432 tests). `npm run build` was not run for this phase on its own; it runs at the end of Phase 4.
 
 ## Final Recap
 

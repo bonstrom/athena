@@ -107,33 +107,6 @@ describe('DEFAULT_MODELS', () => {
     expect(resolveReasoningEffort(terra, 'max')).toBe('max');
   });
 
-  it('has forceTemperature 1.0 for Kimi 2.6', () => {
-    const kimi26 = DEFAULT_MODELS.find((m) => m.id === 'builtin-kimi-k2-6');
-    expect(kimi26).toBeDefined();
-    if (!kimi26) {
-      throw new Error('Expected kimi26 to be defined');
-    }
-    expect(kimi26.forceTemperature).toBe(1.0);
-  });
-
-  it('has forceTemperature 1.0 for Kimi 2.5', () => {
-    const kimi25 = DEFAULT_MODELS.find((m) => m.id === 'builtin-kimi-k2-5');
-    expect(kimi25).toBeDefined();
-    if (!kimi25) {
-      throw new Error('Expected kimi25 to be defined');
-    }
-    expect(kimi25.forceTemperature).toBe(1.0);
-  });
-
-  it('has forceTemperature 1.0 for Kimi K2 Turbo Preview', () => {
-    const kimiTurbo = DEFAULT_MODELS.find((m) => m.id === 'builtin-kimi-k2-turbo');
-    expect(kimiTurbo).toBeDefined();
-    if (!kimiTurbo) {
-      throw new Error('Expected kimiTurbo to be defined');
-    }
-    expect(kimiTurbo.forceTemperature).toBe(1.0);
-  });
-
   it('has supportsTemperature false for Kimi 2.6 (API rejects custom temperature)', () => {
     const kimi26 = DEFAULT_MODELS.find((m) => m.id === 'builtin-kimi-k2-6');
     expect(kimi26).toBeDefined();
@@ -159,15 +132,6 @@ describe('DEFAULT_MODELS', () => {
       throw new Error('Expected kimiTurbo to be defined');
     }
     expect(kimiTurbo.supportsTemperature).toBe(false);
-  });
-
-  it('has forceTemperature 1.0 for Kimi 2.7 Code', () => {
-    const kimi27Code = DEFAULT_MODELS.find((m) => m.id === 'builtin-kimi-k2-7-code');
-    expect(kimi27Code).toBeDefined();
-    if (!kimi27Code) {
-      throw new Error('Expected kimi27Code to be defined');
-    }
-    expect(kimi27Code.forceTemperature).toBe(1.0);
   });
 
   it('has supportsTemperature false for Kimi 2.7 Code (API rejects custom temperature)', () => {

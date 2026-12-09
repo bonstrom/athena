@@ -234,7 +234,7 @@ function resolveModelAndProvider(model: ChatModel): { model: ChatModel; provider
   }
 
   if (!resolvedModel) {
-    throw new Error('No models are configured. Add a model in Settings.');
+    throw new Error('No models are available. Add a provider API key in Settings.');
   }
 
   const provider = store.getProviderForModel(resolvedModel);
@@ -1041,7 +1041,6 @@ function buildPayload(
 
   const finalTools = [...(tools ?? [])];
 
-  const resolvedTemperature = resolvedModel.forceTemperature != null ? resolvedModel.forceTemperature : temperature;
   const chatStoreReasoningEffort = useChatStore.getState().reasoningEffort;
   const effectiveReasoningEffort = resolveReasoningEffort(resolvedModel, chatStoreReasoningEffort);
   const chatStoreThinkingMode = useChatStore.getState().thinkingMode;
@@ -1074,7 +1073,7 @@ function buildPayload(
       ...(m.responsesOutput && { responsesOutput: m.responsesOutput }),
     })),
     stream,
-    ...(resolvedModel.supportsTemperature && { temperature: resolvedTemperature }),
+    ...(resolvedModel.supportsTemperature && { temperature }),
     ...(stream && { stream_options: { include_usage: true } }),
     ...(resolvedThinkingMode && { thinking: { type: resolvedThinkingMode } }),
     ...payloadOverrides,

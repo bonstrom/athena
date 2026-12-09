@@ -140,7 +140,7 @@ const ModelSelector: React.FC<Props> = ({ selectedModel, onChange, variant = 'ou
           underline="hover"
           color="text.secondary"
           noWrap>
-          Add a model in Settings
+          Add an API key in Settings
         </Link>
       );
     }

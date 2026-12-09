@@ -2359,7 +2359,7 @@ describe('resolveModelAndProvider — fallback and error paths', () => {
     });
 
     const { askLlmStream } = await import('../llmService');
-    await expect(askLlmStream(createUserChatModel(), 0.7, [user('Hi')])).rejects.toThrow('No models are configured');
+    await expect(askLlmStream(createUserChatModel(), 0.7, [user('Hi')])).rejects.toThrow('No models are available');
   });
 
   it('throws when provider is not found for the resolved model', async () => {
@@ -2673,21 +2673,20 @@ describe('getDeepSeekBalance', () => {
 });
 describe('askLlm — temperature resolution', () => {
   const model: UserChatModel = {
-    id: 'kimi-forced',
-    label: 'Kimi Forced',
+    id: 'kimi-fixed',
+    label: 'Kimi Fixed',
     apiModelId: 'kimi-k2.5',
     providerId: 'test-provider',
     input: 0,
     cachedInput: 0,
     output: 0,
     streaming: true,
-    supportsTemperature: true,
+    supportsTemperature: false, // the provider rejects a temperature for this model
     supportsTools: true,
     supportsVision: false,
     supportsFiles: false,
     supportsThinking: false,
     contextWindow: 128000,
-    forceTemperature: 1.0, // FORCED
     enforceAlternatingRoles: false,
     maxTokensOverride: null,
     isBuiltIn: false,
@@ -2716,7 +2715,7 @@ describe('askLlm — temperature resolution', () => {
     mockEstimateTokens.mockReturnValue({ promptTokens: 50, completionTokens: 75, totalTokens: 125 });
   });
 
-  it('uses forced temperature even if a different one is requested in askLlm', async () => {
+  it('sends no temperature when the model does not accept one (askLlm)', async () => {
     const mockFetch = jest.fn<ReturnType<typeof fetch>, Parameters<typeof fetch>>();
     Object.defineProperty(globalThis, 'fetch', { value: mockFetch, writable: true });
 
@@ -2730,15 +2729,15 @@ describe('askLlm — temperature resolution', () => {
     } as unknown as Response);
 
     const { askLlm } = await import('../llmService');
-    // We request 0.7, but the model has forceTemperature: 1.0
+    // We request 0.7, but the model takes no temperature: the provider default applies.
     await askLlm(model, 0.7, [user('Hi')]);
 
     const requestInit = mockFetch.mock.calls[0][1];
-    const body = JSON.parse(requestBodyText(requestInit)) as { temperature: number };
-    expect(body.temperature).toBe(1.0);
+    const body = JSON.parse(requestBodyText(requestInit)) as Record<string, unknown>;
+    expect(body).not.toHaveProperty('temperature');
   });
 
-  it('uses forced temperature in streaming requests (orchestrateLlmLoop)', async () => {
+  it('sends no temperature in streaming requests when the model does not accept one (orchestrateLlmLoop)', async () => {
     const mockFetch = jest.fn<ReturnType<typeof fetch>, Parameters<typeof fetch>>();
     Object.defineProperty(globalThis, 'fetch', { value: mockFetch, writable: true });
 
@@ -2764,8 +2763,34 @@ describe('askLlm — temperature resolution', () => {
     });
 
     const requestInit = mockFetch.mock.calls[0][1];
-    const body = JSON.parse(requestBodyText(requestInit)) as { temperature: number };
-    expect(body.temperature).toBe(1.0);
+    const body = JSON.parse(requestBodyText(requestInit)) as Record<string, unknown>;
+    expect(body).not.toHaveProperty('temperature');
+  });
+
+  it('sends the requested temperature when the model accepts one', async () => {
+    const adjustable: UserChatModel = { ...model, id: 'adjustable', supportsTemperature: true };
+    mockProviderGetState.mockReturnValue({
+      models: [adjustable],
+      getAvailableModels: (): UserChatModel[] => [adjustable],
+      getProviderForModel: (): LlmProvider => provider,
+    });
+    const mockFetch = jest.fn<ReturnType<typeof fetch>, Parameters<typeof fetch>>();
+    Object.defineProperty(globalThis, 'fetch', { value: mockFetch, writable: true });
+
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      json: (): Promise<unknown> =>
+        Promise.resolve({
+          choices: [{ message: { content: 'ok' }, finish_reason: 'stop' }],
+          usage: { prompt_tokens: 10, completion_tokens: 5 },
+        }),
+    } as unknown as Response);
+
+    const { askLlm } = await import('../llmService');
+    await askLlm(adjustable, 0.7, [user('Hi')]);
+
+    const body = JSON.parse(requestBodyText(mockFetch.mock.calls[0][1])) as { temperature?: number };
+    expect(body.temperature).toBe(0.7);
   });
 });
 
