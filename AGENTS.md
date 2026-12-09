@@ -51,7 +51,11 @@ No env vars needed; API keys are entered in the Settings UI and stored obfuscate
 
 - Jest + jsdom, configured in `package.json`; transforms in `babel.config.cjs`; setup and polyfills in `src/setupTests.ts`.
 - ESM-only packages are mapped to manual mocks in `src/__mocks__/` or CJS builds via `moduleNameMapper` in `package.json`. A new ESM dependency may need a mapping.
-- Keep passing tests quiet: fix incomplete mocks or scope suppression to explicitly expected logs. Never globally silence warnings.
+- **A passing test prints nothing.** No `console.error` / `console.warn` / `console.log` output, stack traces, React `act(...)` warnings or unhandled-rejection messages in the output of a green run. When you see noise from a passing test — one you wrote or one that was already there — silence it as part of your task:
+  - First fix the cause: complete the mock, await the pending update, wrap the state change in `act`, or handle the rejection.
+  - If the code under test is _meant_ to log (an error path, a migration failure), spy on that console method inside the test, assert the expected call, and restore it: `const spy = jest.spyOn(console, 'error').mockImplementation(() => undefined); … expect(spy).toHaveBeenCalledWith(…); spy.mockRestore();`
+  - Never silence globally (a file-level `console.error = jest.fn()`, Jest `--silent`), and never swallow a log you have not asserted on; unexpected output must stay visible. `src/setupTests.ts` has an older list of filtered messages: do not add to it, and when you touch a test that depends on an entry, move the suppression into that test and delete the entry.
+  - Check with `npm test -- --ci 2>&1 | grep -B2 -A12 "console\.\(error\|warn\|log\)"`: it should print nothing.
 - Use the typed fixtures and helpers exported from `src/testUtils/index.ts` (`createMessage`, `createTopic`, `createUserChatModel`, `renderWithTheme`, `requestBodyText`, …) instead of partial objects with casts.
 - Mock return types must be explicit (e.g. `jest.fn((): number[] => …)`). `.github/copilot-instructions.md` has more type-safe mock patterns.
 
