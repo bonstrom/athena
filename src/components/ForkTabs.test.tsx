@@ -187,4 +187,41 @@ describe('ForkTabs', () => {
     expect(tabs[1]).toHaveTextContent('Main');
     expect(tabs[2]).toHaveTextContent('A First');
   });
+
+  describe('rename field keyboard', () => {
+    function openRenameDialog(): HTMLElement {
+      const topic = createTopic({
+        activeForkId: 'main',
+        forks: [
+          { id: 'main', name: 'Main', createdOn: '2026-01-01T00:00:00.000Z' },
+          { id: 'branch-2', name: 'Branch 2', createdOn: '2026-01-02T00:00:00.000Z' },
+        ],
+      });
+      mockTopicStoreReturn(topic);
+      mockUseTopicStore.getState.mockReturnValue({ topics: [topic] });
+      render(<ForkTabs topicId="topic-1" />);
+      fireEvent.click(screen.getByLabelText('Rename branch Branch 2'));
+      const input = screen.getByLabelText('Branch name');
+      fireEvent.change(input, { target: { value: 'ブランチ' } });
+      return input;
+    }
+
+    it('does not rename when Enter confirms an IME composition', async () => {
+      const input = openRenameDialog();
+
+      fireEvent.keyDown(input, { key: 'Enter', isComposing: true });
+      await Promise.resolve();
+
+      expect(mockRenameFork).not.toHaveBeenCalled();
+      expect(screen.getByLabelText('Branch name')).toBeInTheDocument();
+    });
+
+    it('renames on Enter once the composition has ended', async () => {
+      const input = openRenameDialog();
+
+      fireEvent.keyDown(input, { key: 'Enter' });
+
+      await waitFor(() => expect(mockRenameFork).toHaveBeenCalledWith('topic-1', 'branch-2', 'ブランチ'));
+    });
+  });
 });

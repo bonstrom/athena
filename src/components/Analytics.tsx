@@ -49,7 +49,7 @@ import {
 } from '../services/analyticsService';
 import { rollupAnalytics, resolveProviderName } from '../services/analyticsRollupService';
 import { useAuthStore } from '../store/AuthStore';
-import { formatCost as formatCostForCurrency } from '../utils/currency';
+import { CURRENCIES, convertFromUsd, formatCost as formatCostForCurrency } from '../utils/currency';
 
 const SIZE_BUCKET_ORDER = ['0-100', '101-500', '501-1000', '1001-2000', '2001-4000', '4000-8000', '8000+'];
 
@@ -592,7 +592,7 @@ export function buildAnalyticsReport(input: AnalyticsReportInput): string {
 }
 
 const Analytics: React.FC = () => {
-  const { userName, dateFormat } = useAuthStore();
+  const { userName, dateFormat, currency: displayCurrency } = useAuthStore();
   const [stats, setStats] = useState<AnalyticsStats | null>(null);
   const [importedSources, setImportedSources] = useState<Record<string, AnalyticsExport>>({});
   const [loading, setLoading] = useState(true);
@@ -1057,156 +1057,173 @@ const Analytics: React.FC = () => {
       )}
 
       {/* ── Trends ── */}
-      {trends.length > 0 && (
-        <Box>
-          <SectionHeader>Trends</SectionHeader>
-          <Box
-            display="flex"
-            gap={1}
-            justifyContent="flex-end"
-            alignItems="center"
-            flexWrap="wrap"
-            sx={{ mb: 2 }}>
+      {/* The range controls stay when the selected range is empty, so the user can pick another one. */}
+      <Box>
+        <SectionHeader>Trends</SectionHeader>
+        <Box
+          display="flex"
+          gap={1}
+          justifyContent="flex-end"
+          alignItems="center"
+          flexWrap="wrap"
+          sx={{ mb: 2 }}>
+          <FormControl
+            size="small"
+            sx={{ minWidth: 130 }}>
+            <InputLabel>Range</InputLabel>
+            <Select
+              value={trendMode}
+              label="Range"
+              onChange={(e): void => {
+                const mode = e.target.value as 'preset' | 'all' | 'custom';
+                setTrendMode(mode);
+                if (mode !== 'custom') {
+                  setCustomFrom('');
+                  setCustomTo('');
+                }
+              }}>
+              <MenuItem value="preset">Preset</MenuItem>
+              <MenuItem value="all">All time</MenuItem>
+              <MenuItem value="custom">Custom range</MenuItem>
+            </Select>
+          </FormControl>
+          {trendMode === 'preset' && (
             <FormControl
               size="small"
-              sx={{ minWidth: 130 }}>
-              <InputLabel>Range</InputLabel>
+              sx={{ minWidth: 100 }}>
+              <InputLabel>Days</InputLabel>
               <Select
-                value={trendMode}
-                label="Range"
+                value={trendDays}
+                label="Days"
                 onChange={(e): void => {
-                  const mode = e.target.value as 'preset' | 'all' | 'custom';
-                  setTrendMode(mode);
-                  if (mode !== 'custom') {
-                    setCustomFrom('');
-                    setCustomTo('');
-                  }
+                  // Changing the value re-creates loadStats, which reloads with it.
+                  setTrendDays(Number(e.target.value));
                 }}>
-                <MenuItem value="preset">Preset</MenuItem>
-                <MenuItem value="all">All time</MenuItem>
-                <MenuItem value="custom">Custom range</MenuItem>
+                <MenuItem value={7}>7 days</MenuItem>
+                <MenuItem value={30}>30 days</MenuItem>
+                <MenuItem value={90}>90 days</MenuItem>
               </Select>
             </FormControl>
-            {trendMode === 'preset' && (
-              <FormControl
+          )}
+          {trendMode === 'custom' && (
+            <>
+              <TextField
                 size="small"
-                sx={{ minWidth: 100 }}>
-                <InputLabel>Days</InputLabel>
-                <Select
-                  value={trendDays}
-                  label="Days"
-                  onChange={(e): void => {
-                    setTrendDays(Number(e.target.value));
-                    void loadStats();
-                  }}>
-                  <MenuItem value={7}>7 days</MenuItem>
-                  <MenuItem value={30}>30 days</MenuItem>
-                  <MenuItem value={90}>90 days</MenuItem>
-                </Select>
-              </FormControl>
-            )}
-            {trendMode === 'custom' && (
-              <>
-                <TextField
-                  size="small"
-                  type="date"
-                  label="From"
-                  value={customFrom}
-                  onChange={(e): void => setCustomFrom(e.target.value)}
-                  InputLabelProps={{ shrink: true }}
-                  sx={{ minWidth: 150 }}
-                />
-                <TextField
-                  size="small"
-                  type="date"
-                  label="To"
-                  value={customTo}
-                  onChange={(e): void => setCustomTo(e.target.value)}
-                  InputLabelProps={{ shrink: true }}
-                  sx={{ minWidth: 150 }}
-                />
-              </>
-            )}
-            {(trendMode === 'all' || trendMode === 'custom') && (
-              <Button
+                type="date"
+                label="From"
+                value={customFrom}
+                onChange={(e): void => setCustomFrom(e.target.value)}
+                InputLabelProps={{ shrink: true }}
+                sx={{ minWidth: 150 }}
+              />
+              <TextField
                 size="small"
-                variant="outlined"
-                onClick={(): void => {
-                  void loadStats();
-                }}>
-                Apply
-              </Button>
-            )}
-          </Box>
-          <Box sx={{ mb: 2 }}>
-            <LineChart
-              xAxis={[{ data: trends.map((t) => dateLabel(t.date)), scaleType: 'band' }]}
-              series={[{ data: trends.map((t) => t.messageCount), label: 'Usage events', color: '#1976d2' }]}
-              height={200}
-            />
-          </Box>
-          <Box sx={{ mb: 2 }}>
-            <LineChart
-              xAxis={[{ data: trends.map((t) => dateLabel(t.date)), scaleType: 'band' }]}
-              series={[{ data: trends.map((t) => t.cost), label: 'Cost', color: '#dc004e' }]}
-              height={200}
-            />
-          </Box>
-          <Box sx={{ mb: 2 }}>
-            <LineChart
-              xAxis={[{ data: trends.map((t) => dateLabel(t.date)), scaleType: 'band' }]}
-              series={[
-                { data: trends.map((t) => t.failPercent), label: 'Fail %', color: '#ff9800' },
-                { data: trends.map((t) => t.p50Latency ?? 0), label: 'p50 (ms)', color: '#4caf50' },
-                { data: trends.map((t) => t.p95Latency ?? 0), label: 'p95 (ms)', color: '#9c27b0' },
-              ]}
-              height={200}
-            />
-          </Box>
-          <Typography
-            variant="caption"
-            color="text.secondary"
-            component="p"
-            sx={{ mb: 2 }}>
-            This device only, from local snapshot data. Preset ranges cover the last N calendar days in UTC and include
-            inactive dates as zero rows; custom and all-time ranges show recorded dates only. Usage events include
-            background operations. Latency percentiles use local snapshot samples only.
-          </Typography>
-          <TableContainer
-            component={Paper}
-            variant="outlined"
-            sx={{ maxHeight: 400 }}>
-            <Table
+                type="date"
+                label="To"
+                value={customTo}
+                onChange={(e): void => setCustomTo(e.target.value)}
+                InputLabelProps={{ shrink: true }}
+                sx={{ minWidth: 150 }}
+              />
+            </>
+          )}
+          {(trendMode === 'all' || trendMode === 'custom') && (
+            <Button
               size="small"
-              stickyHeader>
-              <TableHead>
-                <TableRow>
-                  <TableCell>Date (UTC)</TableCell>
-                  <TableCell align="right">Usage events</TableCell>
-                  <TableCell align="right">Cost</TableCell>
-                  <TableCell align="right">Tokens</TableCell>
-                  <TableCell align="right">Fail %</TableCell>
-                  <TableCell align="right">p50</TableCell>
-                  <TableCell align="right">p95</TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {trends.map((t) => (
-                  <TableRow key={t.date}>
-                    <TableCell>{t.date}</TableCell>
-                    <TableCell align="right">{t.messageCount}</TableCell>
-                    <TableCell align="right">{formatCost(t.cost)}</TableCell>
-                    <TableCell align="right">{formatTokens(t.tokens)}</TableCell>
-                    <TableCell align="right">{t.failPercent.toFixed(2)}%</TableCell>
-                    <TableCell align="right">{t.p50Latency != null ? formatLatency(t.p50Latency) : 'N/A'}</TableCell>
-                    <TableCell align="right">{t.p95Latency != null ? formatLatency(t.p95Latency) : 'N/A'}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </TableContainer>
+              variant="outlined"
+              onClick={(): void => {
+                void loadStats();
+              }}>
+              Apply
+            </Button>
+          )}
         </Box>
-      )}
+        {trends.length === 0 && (
+          <Typography
+            variant="body2"
+            color="text.secondary">
+            No usage recorded in this range.
+          </Typography>
+        )}
+        {trends.length > 0 && (
+          <>
+            <Box sx={{ mb: 2 }}>
+              <LineChart
+                xAxis={[{ data: trends.map((t) => dateLabel(t.date)), scaleType: 'band' }]}
+                series={[{ data: trends.map((t) => t.messageCount), label: 'Usage events', color: '#1976d2' }]}
+                height={200}
+              />
+            </Box>
+            <Box sx={{ mb: 2 }}>
+              <LineChart
+                xAxis={[{ data: trends.map((t) => dateLabel(t.date)), scaleType: 'band' }]}
+                series={[
+                  {
+                    // Same conversion as the table's formatCost, so chart and table agree.
+                    data: trends.map((t) => convertFromUsd(t.cost, displayCurrency)),
+                    label: `Cost (${CURRENCIES[displayCurrency].symbol})`,
+                    color: '#dc004e',
+                  },
+                ]}
+                height={200}
+              />
+            </Box>
+            <Box sx={{ mb: 2 }}>
+              <LineChart
+                xAxis={[{ data: trends.map((t) => dateLabel(t.date)), scaleType: 'band' }]}
+                series={[
+                  { data: trends.map((t) => t.failPercent), label: 'Fail %', color: '#ff9800' },
+                  { data: trends.map((t) => t.p50Latency ?? 0), label: 'p50 (ms)', color: '#4caf50' },
+                  { data: trends.map((t) => t.p95Latency ?? 0), label: 'p95 (ms)', color: '#9c27b0' },
+                ]}
+                height={200}
+              />
+            </Box>
+            <Typography
+              variant="caption"
+              color="text.secondary"
+              component="p"
+              sx={{ mb: 2 }}>
+              This device only, from local snapshot data. Preset ranges cover the last N calendar days in UTC and
+              include inactive dates as zero rows; custom and all-time ranges show recorded dates only. Usage events
+              include background operations. Latency percentiles use local snapshot samples only.
+            </Typography>
+            <TableContainer
+              component={Paper}
+              variant="outlined"
+              sx={{ maxHeight: 400 }}>
+              <Table
+                size="small"
+                stickyHeader>
+                <TableHead>
+                  <TableRow>
+                    <TableCell>Date (UTC)</TableCell>
+                    <TableCell align="right">Usage events</TableCell>
+                    <TableCell align="right">Cost</TableCell>
+                    <TableCell align="right">Tokens</TableCell>
+                    <TableCell align="right">Fail %</TableCell>
+                    <TableCell align="right">p50</TableCell>
+                    <TableCell align="right">p95</TableCell>
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  {trends.map((t) => (
+                    <TableRow key={t.date}>
+                      <TableCell>{t.date}</TableCell>
+                      <TableCell align="right">{t.messageCount}</TableCell>
+                      <TableCell align="right">{formatCost(t.cost)}</TableCell>
+                      <TableCell align="right">{formatTokens(t.tokens)}</TableCell>
+                      <TableCell align="right">{t.failPercent.toFixed(2)}%</TableCell>
+                      <TableCell align="right">{t.p50Latency != null ? formatLatency(t.p50Latency) : 'N/A'}</TableCell>
+                      <TableCell align="right">{t.p95Latency != null ? formatLatency(t.p95Latency) : 'N/A'}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </TableContainer>
+          </>
+        )}
+      </Box>
 
       {/* ── By Provider ── */}
       {providerRows.length > 0 && (
@@ -1290,12 +1307,12 @@ const Analytics: React.FC = () => {
               xAxis={[{ data: toolUsage.map((t) => t.tool), scaleType: 'band' }]}
               series={[
                 {
-                  data: toolUsage.map((t) => t.calls - Math.round((t.calls * t.successRate) / 100)),
+                  data: toolUsage.map((t) => t.failureCount),
                   label: 'Failed',
                   color: '#dc004e',
                 },
                 {
-                  data: toolUsage.map((t) => Math.round((t.calls * t.successRate) / 100)),
+                  data: toolUsage.map((t) => t.calls - t.failureCount),
                   label: 'Successful',
                   color: '#4caf50',
                 },

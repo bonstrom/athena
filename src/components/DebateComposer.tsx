@@ -25,7 +25,8 @@ const DebateComposer = ({ sending, canContinue, onSend, onStop, onContinue }: De
   };
 
   const handleKeyDown = (e: KeyboardEvent<HTMLDivElement>): void => {
-    if (e.key === 'Enter' && !e.shiftKey) {
+    // Enter that confirms an IME composition must not send the message.
+    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
       handleSend();
     }

@@ -4,6 +4,8 @@ import { useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../store/AuthStore';
 import { useProviderStore } from '../store/ProviderStore';
 import { useTopicStore } from '../store/TopicStore';
+import { usePixelStore } from '../store/PixelStore';
+import { withoutSpriteChats } from '../utils/spriteChats';
 import ModeBadge from './ModeBadge';
 
 const RECENT_TOPIC_COUNT = 4;
@@ -19,7 +21,12 @@ const ChatWelcome: React.FC<ChatWelcomeProps> = ({ showRecentTopics = false }) =
   const userName = useAuthStore((s) => s.userName);
   const hasApiKey = useProviderStore((s) => s.hasAnyApiKey());
   const topics = useTopicStore((s) => s.topics);
-  const recentTopics = showRecentTopics ? topics.filter((t) => !t.isDeleted).slice(0, RECENT_TOPIC_COUNT) : [];
+  const pixelDocuments = usePixelStore((s) => s.documents);
+  const recentTopics = showRecentTopics
+    ? withoutSpriteChats(topics, pixelDocuments)
+        .filter((t) => !t.isDeleted)
+        .slice(0, RECENT_TOPIC_COUNT)
+    : [];
 
   return (
     <Box

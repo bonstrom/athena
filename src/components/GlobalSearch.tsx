@@ -107,8 +107,18 @@ export const GlobalSearch = (): JSX.Element => {
   const messageCacheByMode = useRef<Map<string, { fuse: Fuse<Message>; lookup: Map<string, Topic> }>>(new Map());
   const courseFuseRef = useRef<Fuse<CourseSearchEntry> | null>(null);
 
+  // The indexes are snapshots of the database. Drop them whenever a new search
+  // session starts (the box gains focus or the query is cleared) so topics and
+  // messages added or deleted since the last search are picked up.
+  const clearSearchIndexes = (): void => {
+    topicFuseByMode.current.clear();
+    messageCacheByMode.current.clear();
+    courseFuseRef.current = null;
+  };
+
   useEffect(() => {
     if (!query.trim()) {
+      clearSearchIndexes();
       setResults([]);
       setIsSearching(false);
       return;
@@ -422,7 +432,17 @@ export const GlobalSearch = (): JSX.Element => {
             searchChecklists(searchQuery),
           ]);
 
-          const merged = [...topicRes, ...messageRes, ...courseRes, ...debateRes, ...checklistRes];
+          // The debate search covers the same debate topics and messages as
+          // the general topic and message searches; keep only its version.
+          const debateIds = new Set(debateRes.map((r) => r.id));
+          const debateTopicIds = new Set(debateRes.filter((r) => !r.messageId).map((r) => r.topicId));
+          const merged = [
+            ...topicRes.filter((r) => !debateTopicIds.has(r.topicId)),
+            ...messageRes.filter((r) => !debateIds.has(r.id)),
+            ...courseRes,
+            ...debateRes,
+            ...checklistRes,
+          ];
           merged.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
 
           const seen = new Set<string>();
@@ -473,18 +493,11 @@ export const GlobalSearch = (): JSX.Element => {
     setIsOpen(false);
     setQuery('');
     if (result.messageId) {
-      useChatStore.getState().setHighlightedMessageId(result.messageId);
+      useChatStore.getState().setHighlightedMessage({ topicId: result.topicId, messageId: result.messageId });
     }
     void navigate(`/chat/${result.topicId}`);
     if (isMobile) {
       closeDrawer();
-    }
-  };
-
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>): void => {
-    if (e.key === 'Tab') {
-      e.preventDefault();
-      cycleMode();
     }
   };
 
@@ -521,8 +534,8 @@ export const GlobalSearch = (): JSX.Element => {
           placeholder="Search..."
           value={query}
           onChange={(e): void => setQuery(e.target.value)}
-          onKeyDown={handleKeyDown}
           onFocus={(): void => {
+            clearSearchIndexes();
             if (query.trim().length >= MIN_SEARCH_LENGTH) setIsOpen(true);
           }}
           InputProps={{

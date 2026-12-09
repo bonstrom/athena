@@ -255,8 +255,9 @@ interface ChatStore {
   ) => Promise<void>;
   summarizingMessageIds: Set<string>;
   failedSummaryMessageIds: Set<string>;
-  highlightedMessageId: string | null;
-  setHighlightedMessageId: (id: string | null) => void;
+  /** Search hit to scroll to; carries its topic so only that topic's message list consumes it. */
+  highlightedMessage: { topicId: string; messageId: string } | null;
+  setHighlightedMessage: (target: { topicId: string; messageId: string } | null) => void;
   initDefaults: () => void;
 }
 
@@ -355,9 +356,10 @@ export const useChatStore = create<ChatStore>((set, get) => ({
   summarizingMessageIds: new Set<string>(),
   failedSummaryMessageIds: new Set<string>(),
   isSuggestionsLoading: false,
-  highlightedMessageId: null,
+  highlightedMessage: null,
 
-  setHighlightedMessageId: (id: string | null): void => set({ highlightedMessageId: id }),
+  setHighlightedMessage: (target: { topicId: string; messageId: string } | null): void =>
+    set({ highlightedMessage: target }),
 
   initDefaults: (): void => {
     set({ selectedModel: getDefaultModel() });

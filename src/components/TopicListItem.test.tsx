@@ -210,4 +210,41 @@ describe('TopicListItem', () => {
     fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
     await waitFor(() => expect(trigger).toHaveFocus());
   });
+
+  describe('rename field', () => {
+    async function openRename(): Promise<HTMLElement> {
+      fireEvent.click(screen.getByLabelText('Topic options'));
+      fireEvent.click(screen.getByRole('menuitem', { name: /rename/i }));
+      return screen.findByLabelText('Topic name');
+    }
+
+    it('starts from the current name after the topic was renamed elsewhere', async () => {
+      const { rerender } = render(<TopicListItem topic={testTopic} />);
+      rerender(<TopicListItem topic={{ ...testTopic, name: 'Auto-generated title' }} />);
+
+      expect(await openRename()).toHaveValue('Auto-generated title');
+    });
+
+    it('discards an abandoned edit the next time rename is opened', async () => {
+      render(<TopicListItem topic={testTopic} />);
+      fireEvent.change(await openRename(), { target: { value: 'Abandoned' } });
+      fireEvent.click(screen.getByLabelText('Cancel editing'));
+
+      expect(await openRename()).toHaveValue('Alpha Topic');
+    });
+
+    it('trims the name and rejects an empty one', async () => {
+      render(<TopicListItem topic={testTopic} />);
+      const input = await openRename();
+
+      fireEvent.change(input, { target: { value: '   ' } });
+      fireEvent.click(screen.getByLabelText('Save topic name'));
+      await waitFor(() => expect(screen.getByLabelText('Topic name')).toBeInTheDocument());
+      expect(mockRenameTopic).not.toHaveBeenCalled();
+
+      fireEvent.change(input, { target: { value: '  Tidy name  ' } });
+      fireEvent.click(screen.getByLabelText('Save topic name'));
+      await waitFor(() => expect(mockRenameTopic).toHaveBeenCalledWith('topic-1', 'Tidy name'));
+    });
+  });
 });

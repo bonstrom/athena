@@ -55,7 +55,7 @@ const useUiStoreMock = useUiStore as unknown as jest.Mock<{
 }>;
 const useChatStoreMock = useChatStore as unknown as MockStoreHookWithGetState<
   jest.Mock<Record<string, unknown>>,
-  { highlightedMessageId?: string | null; setHighlightedMessageId: jest.Mock }
+  { highlightedMessage?: { topicId: string; messageId: string } | null; setHighlightedMessage: jest.Mock }
 >;
 const athenaDbMock = athenaDb as unknown as {
   topics: {
@@ -79,10 +79,10 @@ describe('GlobalSearch', () => {
     jest.useFakeTimers();
     jest.clearAllMocks();
 
-    const setHighlightedMessageId = jest.fn();
+    const setHighlightedMessage = jest.fn();
     (useChatStoreMock.getState as jest.Mock).mockReturnValue({
-      highlightedMessageId: null,
-      setHighlightedMessageId,
+      highlightedMessage: null,
+      setHighlightedMessage,
     });
   });
 
@@ -216,7 +216,7 @@ describe('GlobalSearch', () => {
     });
   });
 
-  it('sets highlightedMessageId when clicking a message search result', async () => {
+  it('sets highlightedMessage when clicking a message search result', async () => {
     const navigate = jest.fn();
     const closeDrawer = jest.fn();
     useNavigateMock.mockReturnValue(navigate);
@@ -269,13 +269,13 @@ describe('GlobalSearch', () => {
       expect(screen.getByText('Aider install')).toBeInTheDocument();
     });
 
-    // Get the setHighlightedMessageId mock from beforeEach setup
-    const state = (useChatStoreMock.getState as jest.Mock<{ setHighlightedMessageId: jest.Mock }>)();
-    const mockSetHighlighted = state.setHighlightedMessageId;
+    // Get the setHighlightedMessage mock from beforeEach setup
+    const state = (useChatStoreMock.getState as jest.Mock<{ setHighlightedMessage: jest.Mock }>)();
+    const mockSetHighlighted = state.setHighlightedMessage;
 
     fireEvent.click(screen.getByText('Aider install'));
 
-    expect(mockSetHighlighted).toHaveBeenCalledWith('m1');
+    expect(mockSetHighlighted).toHaveBeenCalledWith({ topicId: 't1', messageId: 'm1' });
     expect(navigate).toHaveBeenCalledWith('/chat/t1');
   });
 

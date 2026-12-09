@@ -159,6 +159,8 @@ export interface ToolUsageRow {
   tool: string;
   calls: number;
   successRate: number;
+  /** Exact number of failed calls; `successRate` is rounded and cannot give it back. */
+  failureCount: number;
   errors: string[];
 }
 
@@ -701,6 +703,7 @@ export async function computeToolUsageBreakdown(): Promise<ToolUsageRow[]> {
       tool,
       calls: stats.calls,
       successRate: stats.calls > 0 ? Math.round((stats.successCount / stats.calls) * 100) : 0,
+      failureCount: stats.calls - stats.successCount,
       errors: stats.errors,
     }))
     .sort((a, b) => b.calls - a.calls);
@@ -756,6 +759,7 @@ async function computeToolUsageFromMessages(): Promise<ToolUsageRow[]> {
       tool,
       calls: stats.calls,
       successRate: stats.calls > 0 ? Math.round((stats.successCount / stats.calls) * 100) : 0,
+      failureCount: stats.calls - stats.successCount,
       errors: stats.errors,
     }))
     .sort((a, b) => b.calls - a.calls);

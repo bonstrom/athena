@@ -255,3 +255,27 @@ describe('DebateComposer – width selector', () => {
     expect(mockSetChatWidth).toHaveBeenCalledWith('lg');
   });
 });
+
+describe('DebateComposer – IME composition', () => {
+  it('does not send when Enter confirms an IME composition', () => {
+    render(<DebateComposer {...defaultProps} />);
+    const input = screen.getByRole('textbox', { name: 'Debate question' });
+    fireEvent.change(input, { target: { value: 'にほんご' } });
+
+    const notPrevented = fireEvent.keyDown(input, { key: 'Enter', isComposing: true });
+
+    expect(defaultProps.onSend).not.toHaveBeenCalled();
+    expect(notPrevented).toBe(true);
+    expect(input).toHaveValue('にほんご');
+  });
+
+  it('sends on Enter once the composition has ended', () => {
+    render(<DebateComposer {...defaultProps} />);
+    const input = screen.getByRole('textbox', { name: 'Debate question' });
+    fireEvent.change(input, { target: { value: 'にほんご' } });
+
+    fireEvent.keyDown(input, { key: 'Enter', isComposing: false });
+
+    expect(defaultProps.onSend).toHaveBeenCalledWith('にほんご');
+  });
+});

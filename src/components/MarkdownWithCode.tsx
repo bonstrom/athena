@@ -217,7 +217,7 @@ const MermaidDiagram: React.FC<MermaidProps> = ({ children }) => {
         try {
           const { svg } = await mermaid.render(id, children.trim());
           if (cancelled) return;
-          container.innerHTML = sanitizeSvg(svg);
+          container.innerHTML = sanitizeSvg(svg, id);
           setError(null);
         } finally {
           // Mermaid may leave its body-level `d<id>` staging container behind
@@ -456,15 +456,213 @@ function removeExternalResources(html: string): string {
     const style = element.getAttribute('style');
     if (style !== null) {
       const normalized = stripCharacters(normalizeResourceText(style), true);
-      if (/url\(['"]?(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(normalized)) element.removeAttribute('style');
+      if (/url\(['"]?(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(normalized)) {
+        element.removeAttribute('style');
+      } else {
+        const safeStyle = sanitizeInlineStyle(style);
+        if (safeStyle) element.setAttribute('style', safeStyle);
+        else element.removeAttribute('style');
+      }
     }
   }
 
   return doc.body.innerHTML;
 }
 
-function sanitizeSvg(svg: string): string {
-  return removeExternalResources(svgSanitizer.sanitize(svg, SVG_SANITIZE_CONFIG));
+// Declarations that let generated content leave its box and cover the app.
+const OVERLAY_PROPERTY = /^(?:position|z-index|top|right|bottom|left|inset(?:-[a-z-]+)?)$/;
+// CSS functions that can fetch a resource (some accept a bare string as the URL).
+const CSS_RESOURCE_FUNCTION = /(?:url|image|image-set|src|cross-fade|element)\s*\(/i;
+const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
+
+/** Removes CSS comments. Returns null when a comment is left unterminated. */
+function stripCssComments(css: string): string | null {
+  const stripped = css.replace(/\/\*[\s\S]*?\*\//g, ' ');
+  return stripped.includes('/*') ? null : stripped;
+}
+
+/**
+ * Keeps the declarations of a comment-free block except positioning ones.
+ *
+ * The block is split on every `;`, including ones a browser would read as part
+ * of a string or bracket: a browser's declarations can only start where one of
+ * these pieces starts, so dropping each piece that names a positioning
+ * property removes every such declaration however the rest is tokenized.
+ * Escapes could spell a property name differently, so they reject the block.
+ */
+function filterCssDeclarations(block: string): string[] | null {
+  if (block.includes('\\')) return null;
+  const kept: string[] = [];
+  for (const piece of block.split(';')) {
+    const property = /^\s*([\w-]+)\s*:/.exec(piece)?.[1];
+    if (!property || OVERLAY_PROPERTY.test(property.toLowerCase())) continue;
+    kept.push(piece.trim());
+  }
+  return kept;
+}
+
+function sanitizeInlineStyle(style: string): string | null {
+  const withoutComments = stripCssComments(style);
+  const declarations = withoutComments === null ? null : filterCssDeclarations(withoutComments);
+  return declarations && declarations.length > 0 ? declarations.join('; ') : null;
+}
+
+/** True when strings close on their own line and brackets pair up, as a browser's CSS tokenizer needs. */
+function isBalancedCssText(text: string): boolean {
+  const closers: string[] = [];
+  let quote: string | null = null;
+  for (const char of text) {
+    if (quote) {
+      if (char === '\n' || char === '\r' || char === '\f') return false;
+      if (char === quote) quote = null;
+    } else if (char === '"' || char === "'") {
+      quote = char;
+    } else if (char === '(') {
+      closers.push(')');
+    } else if (char === '[') {
+      closers.push(']');
+    } else if (char === ')' || char === ']') {
+      if (closers.pop() !== char) return false;
+    }
+  }
+  return quote === null && closers.length === 0;
+}
+
+interface CssBlock {
+  prelude: string;
+  body: string;
+}
+
+/** Splits comment-free CSS into `prelude { body }` blocks by brace depth. Stray text is skipped. */
+function splitCssBlocks(css: string): CssBlock[] {
+  const blocks: CssBlock[] = [];
+  let depth = 0;
+  let start = 0;
+  let open = -1;
+  for (let i = 0; i < css.length; i++) {
+    if (css[i] === '{') {
+      if (depth === 0) open = i;
+      depth++;
+    } else if (css[i] === '}') {
+      if (depth === 0) {
+        start = i + 1;
+        continue;
+      }
+      depth--;
+      if (depth === 0) {
+        blocks.push({ prelude: css.slice(start, open).trim(), body: css.slice(open + 1, i) });
+        start = i + 1;
+      }
+    }
+  }
+  return blocks;
+}
+
+/** Declarations of one rule body, or null when the body nests rules, loads a resource, or is malformed. */
+function sanitizeCssDeclarationBlock(body: string): string[] | null {
+  if (/[{}<@]/.test(body) || CSS_RESOURCE_FUNCTION.test(body)) return null;
+  const declarations = filterCssDeclarations(body);
+  if (!declarations || declarations.length === 0) return null;
+  return isBalancedCssText(declarations.join(';')) ? declarations : null;
+}
+
+// Type, class, id, attribute and pseudo-class selectors joined by descendant
+// or child combinators. Sibling combinators are left out: they select
+// elements next to the diagram rather than inside it.
+const SCOPED_SELECTOR_BODY = /^(?:[\w\s.#>*:()-]|\[[\w-]+(?:[~|^$*]?=(?:"[\w\s-]*"|[\w-]+))?\])*$/;
+const KEYFRAMES_PRELUDE = /^@keyframes\s+([a-z_][\w-]*)$/i;
+const KEYFRAME_SELECTOR = /^(?:from|to|\d+(?:\.\d+)?%)(?:\s*,\s*(?:from|to|\d+(?:\.\d+)?%))*$/i;
+
+function isSelectorScopedTo(selector: string, scope: string): boolean {
+  if (!selector.startsWith(scope)) return false;
+  const rest = selector.slice(scope.length);
+  return !/^[\w-]/.test(rest) && SCOPED_SELECTOR_BODY.test(rest) && isBalancedCssText(rest);
+}
+
+/**
+ * Reduces a diagram's stylesheet to what cannot affect anything outside the
+ * element with the given id:
+ *
+ * - style rules whose every selector starts with `#id`, without nested rules;
+ * - `@keyframes`, renamed to `id-name` (keyframe names are document-wide) with
+ *   the kept rules' `animation` references renamed to match.
+ *
+ * Other at-rules (`@import`, `@font-face`, `@media`, …), resource-loading
+ * functions, escapes and positioning declarations are dropped. The result is
+ * rebuilt from the validated pieces, never copied from the input.
+ */
+function sanitizeScopedCss(css: string, id: string): string {
+  const withoutComments = stripCssComments(css);
+  if (withoutComments === null) return '';
+  const scope = `#${id}`;
+  const blocks = splitCssBlocks(withoutComments);
+  const keyframeNames = new Set<string>();
+  const keyframes: string[] = [];
+  const rules: string[] = [];
+
+  for (const block of blocks) {
+    const name = KEYFRAMES_PRELUDE.exec(block.prelude)?.[1];
+    if (!name) continue;
+    const frames: string[] = [];
+    let valid = true;
+    for (const frame of splitCssBlocks(block.body)) {
+      const declarations = KEYFRAME_SELECTOR.test(frame.prelude) ? sanitizeCssDeclarationBlock(frame.body) : null;
+      if (!declarations) {
+        valid = false;
+        break;
+      }
+      frames.push(`${frame.prelude}{${declarations.join(';')}}`);
+    }
+    if (!valid || frames.length === 0) continue;
+    keyframeNames.add(name);
+    keyframes.push(`@keyframes ${id}-${name}{${frames.join('')}}`);
+  }
+
+  const renameAnimation = (declaration: string): string => {
+    const match = /^(animation(?:-name)?\s*:)([\s\S]*)$/i.exec(declaration);
+    if (!match) return declaration;
+    const value = match[2].replace(/(?<![\w-])[a-z_][\w-]*/gi, (word: string): string =>
+      keyframeNames.has(word) ? `${id}-${word}` : word,
+    );
+    return `${match[1]}${value}`;
+  };
+
+  for (const block of blocks) {
+    if (block.prelude.startsWith('@')) continue;
+    const selectors = block.prelude.split(',').map((selector) => selector.trim());
+    if (!selectors.every((selector) => isSelectorScopedTo(selector, scope))) continue;
+    const declarations = sanitizeCssDeclarationBlock(block.body);
+    if (!declarations) continue;
+    rules.push(`${selectors.join(',')}{${declarations.map(renameAnimation).join(';')}}`);
+  }
+
+  return [...keyframes, ...rules].join('\n');
+}
+
+/**
+ * Sanitizes generated SVG. Every <style> is removed: its selectors apply to
+ * the whole document, not just the SVG.
+ *
+ * Mermaid draws its diagrams with a stylesheet whose rules are all prefixed
+ * with the diagram's id, so for Mermaid output only (`scopedStyleId`), that
+ * stylesheet is put back after being reduced to the rules scoped to the id.
+ */
+function sanitizeSvg(svg: string, scopedStyleId?: string): string {
+  const clean = removeExternalResources(svgSanitizer.sanitize(svg, SVG_SANITIZE_CONFIG));
+  if (!scopedStyleId || !/^[\w-]+$/.test(scopedStyleId)) return clean;
+
+  const source = new DOMParser().parseFromString(`<body>${svg}</body>`, 'text/html');
+  const sourceCss = Array.from(source.body.querySelectorAll('svg style'), (style) => style.textContent).join('\n');
+  const css = sanitizeScopedCss(sourceCss, scopedStyleId);
+  if (!css) return clean;
+
+  const doc = new DOMParser().parseFromString(`<body>${clean}</body>`, 'text/html');
+  const root = doc.body.querySelector('svg');
+  if (root?.id !== scopedStyleId) return clean;
+  const style = doc.createElementNS(SVG_NAMESPACE, 'style');
+  style.textContent = css;
+  root.insertBefore(style, root.firstChild);
+  return doc.body.innerHTML;
 }
 
 type SvgBackground = 'light' | 'dark' | 'transparent';
@@ -604,7 +802,16 @@ function escapeCurrencyInProse(text: string): string {
 
   let span: RegExpExecArray | null;
   while ((span = spanPattern.exec(text)) !== null) {
-    for (let i = span.index; i < span.index + span[0].length; i++) {
+    const end = span.index + span[0].length;
+    // `$5-$10`: a span that opens on `$<digit>` and whose closing `$` is also
+    // followed by a digit is two prices, not maths. Leave both unprotected and
+    // let the closing `$` open the next candidate span.
+    const isInlineMath = span[0].startsWith('$') && !span[0].startsWith('$$');
+    if (isInlineMath && /\d/.test(text[span.index + 1] ?? '') && /\d/.test(text[end] ?? '')) {
+      spanPattern.lastIndex = end - 1;
+      continue;
+    }
+    for (let i = span.index; i < end; i++) {
       protectedIndexes.add(i);
     }
   }
@@ -636,9 +843,25 @@ function normalizeLatexDelimiters(text: string): string {
       _dollars: string | undefined,
       inline: string | undefined,
       display: string | undefined,
+      offset: number,
     ): string => {
       if (inline?.trim()) return `$${inline.trim()}$`;
-      if (display?.trim()) return `\n$$\n${display.trim()}\n$$\n`;
+      if (display?.trim()) {
+        const end = offset + match.length;
+        const lineEnd = text.indexOf('\n', end);
+        const before = text.slice(text.lastIndexOf('\n', offset - 1) + 1, offset);
+        const after = text.slice(end, lineEnd === -1 ? text.length : lineEnd);
+        const expression = display.trim();
+        // On its own line(s) `\[…\]` is unambiguous display maths.
+        if (before.trim() === '' && after.trim() === '') return `\n$$\n${expression}\n$$\n`;
+        // Mid-line it is usually a Markdown-escaped bracket (`array\[0\]`,
+        // `\[1\]`); only treat it as maths when it follows a non-word
+        // character and contains LaTeX syntax.
+        if (/\w$/.test(before) || !/[\\^={}]/.test(expression)) return match;
+        // A table row cannot hold a multi-line block, so keep it inline there.
+        if (/^\s*\|/.test(before)) return `$${expression.replace(/\s*\n\s*/g, ' ')}$`;
+        return `\n$$\n${expression}\n$$\n`;
+      }
       return match;
     },
   );

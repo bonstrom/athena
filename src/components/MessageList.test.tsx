@@ -80,8 +80,8 @@ const mockUseSticky = useSticky as unknown as jest.Mock<[boolean]>;
 const mockUseChatStore = useChatStore as unknown as jest.Mock<{
   visibleMessageCount: number;
   increaseVisibleMessageCount: () => void;
-  highlightedMessageId?: string;
-  setHighlightedMessageId?: (id: string | null) => void;
+  highlightedMessage?: { topicId: string; messageId: string };
+  setHighlightedMessage?: (target: { topicId: string; messageId: string } | null) => void;
   currentRequestMessageIds?: { userMessageId: string; assistantMessageId: string } | null;
   isInitialLoad?: boolean;
 }>;
@@ -498,13 +498,13 @@ describe('MessageList', () => {
     expect(screen.getByText('Generating suggestions...')).toBeInTheDocument();
   });
 
-  it('scrolls to highlighted message when highlightedMessageId is set', () => {
-    const setHighlightedMessageId = jest.fn();
+  it('scrolls to highlighted message when highlightedMessage is set', () => {
+    const setHighlightedMessage = jest.fn();
     selectorize(mockUseChatStore, {
       visibleMessageCount: 50,
       increaseVisibleMessageCount: jest.fn(),
-      highlightedMessageId: 'highlighted-msg',
-      setHighlightedMessageId,
+      highlightedMessage: { topicId: 'topic-1', messageId: 'highlighted-msg' },
+      setHighlightedMessage,
     });
 
     const messages: Message[] = [
@@ -524,7 +524,43 @@ describe('MessageList', () => {
       />,
     );
 
-    expect(setHighlightedMessageId).toHaveBeenCalledWith(null);
+    expect(setHighlightedMessage).toHaveBeenCalledWith(null);
+  });
+
+  describe('search hit in another chat', () => {
+    it('keeps the highlight target until its own chat is listed, then scrolls to it and clears it', () => {
+      const setHighlightedMessage = jest.fn();
+      const scrollIntoView = jest.fn();
+      Element.prototype.scrollIntoView = scrollIntoView;
+      selectorize(mockUseChatStore, {
+        visibleMessageCount: 50,
+        increaseVisibleMessageCount: jest.fn(),
+        highlightedMessage: { topicId: 'topic-2', messageId: 'target' },
+        setHighlightedMessage,
+      });
+
+      // The previous chat is still mounted when the search result is clicked.
+      const { rerender } = render(
+        <MessageList
+          messages={[createMessage({ id: 'other', topicId: 'topic-1', content: 'Previous chat' })]}
+          maxContextMessages={10}
+        />,
+      );
+
+      expect(setHighlightedMessage).not.toHaveBeenCalled();
+      expect(scrollIntoView).not.toHaveBeenCalled();
+
+      mockUseParams.mockReturnValue({ topicId: 'topic-2' });
+      rerender(
+        <MessageList
+          messages={[createMessage({ id: 'target', topicId: 'topic-2', content: 'Search hit' })]}
+          maxContextMessages={10}
+        />,
+      );
+
+      expect(scrollIntoView).toHaveBeenCalledTimes(1);
+      expect(setHighlightedMessage).toHaveBeenCalledWith(null);
+    });
   });
 
   it('groups user messages with their assistant versions', () => {

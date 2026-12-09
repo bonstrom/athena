@@ -21,6 +21,7 @@ import { useCuratorStore } from '../store/CuratorStore';
 import { TopicListItem } from './TopicListItem';
 import React, { JSX, useEffect, useRef, useState } from 'react';
 import { groupTopicsByDate } from '../utils/groupTopicsByDate';
+import { withoutSpriteChats } from '../utils/spriteChats';
 import { useNavigate, useParams } from 'react-router-dom';
 import DeleteIcon from '@mui/icons-material/Delete';
 import { TransitionGroup } from 'react-transition-group';
@@ -120,12 +121,7 @@ export const TopicList = (): JSX.Element => {
   }, [topTopicUpdatedOn, topTopicId, reducedMotion]);
 
   const filteredTopics = React.useMemo(() => {
-    // Sprite chats live in the Pixel Art view; listing them as ordinary topics
-    // would show a conversation with no canvas next to it.
-    const spriteChatIds = new Set(
-      pixelDocuments.map((document) => document.chatTopicId).filter((id): id is string => Boolean(id)),
-    );
-    const visible = topics.filter((topic) => !spriteChatIds.has(topic.id));
+    const visible = withoutSpriteChats(topics, pixelDocuments);
 
     if (sidebarFilter === 'courses') return visible.filter((t) => t.mode === 'curator');
     if (sidebarFilter === 'debates') return visible.filter((t) => t.mode === 'debate');

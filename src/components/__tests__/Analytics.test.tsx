@@ -1,5 +1,7 @@
 import { renderWithTheme } from '../../testUtils';
+import React from 'react';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import type { BarChartProps, LineChartProps } from '@mui/x-charts';
 import type {
   AnalyticsExport,
   AnalyticsStats,
@@ -15,6 +17,59 @@ const mockGetImportedSources = jest.fn<Record<string, AnalyticsExport>, []>();
 const mockComputeProviderBreakdown = jest.fn<Promise<ProviderBreakdown[]>, []>();
 const mockResolveProviderName = jest.fn<string | null, [string | undefined]>();
 const mockHasAnalyticsSnapshots = jest.fn<Promise<boolean>, []>();
+const mockComputeTrends = jest.fn<Promise<TrendRow[]>, [number]>();
+const mockComputeTrendsRange = jest.fn<Promise<TrendRow[]>, [string | undefined, string | undefined]>();
+const mockComputeToolUsageBreakdown = jest.fn<Promise<ToolUsageRow[]>, []>();
+const mockLineChartProps = jest.fn<undefined, [LineChartProps]>();
+const mockBarChartProps = jest.fn<undefined, [BarChartProps]>();
+let mockCurrency = 'USD';
+
+const DEFAULT_TRENDS: TrendRow[] = [
+  {
+    date: '2026-01-01',
+    messageCount: 10,
+    cost: 0.5,
+    tokens: 1500,
+    failPercent: 10,
+    p50Latency: 500,
+    p95Latency: 900,
+  },
+  {
+    date: '2026-01-02',
+    messageCount: 15,
+    cost: 0.75,
+    tokens: 2000,
+    failPercent: 6,
+    p50Latency: 450,
+    p95Latency: 850,
+  },
+];
+
+// Keep the project's chart stand-ins (src/__mocks__/@mui/x-charts.tsx), recording the props they were given.
+jest.mock('@mui/x-charts', () => {
+  const standIns = jest.requireActual<typeof import('@mui/x-charts')>('../../__mocks__/@mui/x-charts');
+  return {
+    ...standIns,
+    LineChart: (props: LineChartProps): React.ReactElement => {
+      mockLineChartProps(props);
+      return <standIns.LineChart {...props} />;
+    },
+    BarChart: (props: BarChartProps): React.ReactElement => {
+      mockBarChartProps(props);
+      return <standIns.BarChart {...props} />;
+    },
+  };
+});
+
+beforeEach(() => {
+  mockCurrency = 'USD';
+  mockComputeTrends.mockResolvedValue(DEFAULT_TRENDS);
+  mockComputeTrendsRange.mockResolvedValue(DEFAULT_TRENDS);
+  mockComputeToolUsageBreakdown.mockResolvedValue([
+    { tool: 'update_scratchpad', calls: 20, successRate: 90, failureCount: 2, errors: [] },
+    { tool: 'read_messages', calls: 5, successRate: 60, failureCount: 2, errors: [] },
+  ]);
+});
 
 jest.mock('../../services/analyticsService', () => ({
   computeLocalStats: (): Promise<AnalyticsStats> => mockComputeLocalStats(),
@@ -33,56 +88,12 @@ jest.mock('../../services/analyticsService', () => ({
     const denominator = totals.promptTokens + totals.cachedTokens + totals.cacheCreationTokens;
     return denominator > 0 ? totals.cachedTokens / denominator : null;
   },
-  computeTrends: (): Promise<unknown[]> =>
-    Promise.resolve([
-      {
-        date: '2026-01-01',
-        messageCount: 10,
-        cost: 0.5,
-        tokens: 1500,
-        failPercent: 10,
-        p50Latency: 500,
-        p95Latency: 900,
-      },
-      {
-        date: '2026-01-02',
-        messageCount: 15,
-        cost: 0.75,
-        tokens: 2000,
-        failPercent: 6,
-        p50Latency: 450,
-        p95Latency: 850,
-      },
-    ]),
-  computeTrendsRange: (): Promise<unknown[]> =>
-    Promise.resolve([
-      {
-        date: '2026-01-01',
-        messageCount: 10,
-        cost: 0.5,
-        tokens: 1500,
-        failPercent: 10,
-        p50Latency: 500,
-        p95Latency: 900,
-      },
-      {
-        date: '2026-01-02',
-        messageCount: 15,
-        cost: 0.75,
-        tokens: 2000,
-        failPercent: 6,
-        p50Latency: 450,
-        p95Latency: 850,
-      },
-    ]),
+  computeTrends: (days: number): Promise<TrendRow[]> => mockComputeTrends(days),
+  computeTrendsRange: (from?: string, to?: string): Promise<TrendRow[]> => mockComputeTrendsRange(from, to),
   computeLatencyPercentiles: (): Promise<object> => Promise.resolve({ p50: 500, p95: 900 }),
   hasAnalyticsSnapshots: (): Promise<boolean> => mockHasAnalyticsSnapshots(),
   computeProviderBreakdown: (): Promise<ProviderBreakdown[]> => mockComputeProviderBreakdown(),
-  computeToolUsageBreakdown: (): Promise<unknown[]> =>
-    Promise.resolve([
-      { tool: 'update_scratchpad', calls: 20, successRate: 90, errors: [] },
-      { tool: 'read_messages', calls: 5, successRate: 60, errors: [] },
-    ]),
+  computeToolUsageBreakdown: (): Promise<ToolUsageRow[]> => mockComputeToolUsageBreakdown(),
 }));
 
 jest.mock('../../services/analyticsRollupService', () => ({
@@ -94,9 +105,9 @@ jest.mock('../../store/AuthStore', () => {
   const useAuthStore = (): { userName: string; dateFormat: string; currency: string } => ({
     userName: 'TestUser',
     dateFormat: 'en-US',
-    currency: 'USD',
+    currency: mockCurrency,
   });
-  useAuthStore.getState = (): { currency: string } => ({ currency: 'USD' });
+  useAuthStore.getState = (): { currency: string } => ({ currency: mockCurrency });
   return { useAuthStore };
 });
 
@@ -445,6 +456,88 @@ describe('Analytics', () => {
   });
 });
 
+describe('Analytics trends and tool usage', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    mockComputeLocalStats.mockResolvedValue(createStats());
+    mockGetImportedSources.mockReturnValue({});
+    mockHasAnalyticsSnapshots.mockResolvedValue(true);
+    mockComputeProviderBreakdown.mockResolvedValue([{ provider: 'OpenAI', messages: 21, cost: 1.5, tokens: 15000 }]);
+    mockResolveProviderName.mockImplementation((model?: string): string | null =>
+      model === 'gpt-4' ? 'OpenAI' : null,
+    );
+  });
+
+  function getCombobox(labelText: string): HTMLElement {
+    const label = screen.getByText((content, element) => element?.tagName === 'LABEL' && content === labelText);
+    const combobox = label.closest('.MuiFormControl-root')?.querySelector<HTMLElement>('[role="combobox"]');
+    if (!combobox) throw new Error(`No combobox labelled ${labelText}`);
+    return combobox;
+  }
+
+  function lastCostChart(): LineChartProps {
+    const calls = mockLineChartProps.mock.calls.filter(([props]) => String(props.series[0]?.label).startsWith('Cost'));
+    return calls[calls.length - 1][0];
+  }
+
+  it('keeps the range controls and explains when the selected range has no data', async () => {
+    mockComputeTrendsRange.mockResolvedValue([]);
+    renderWithTheme(<Analytics />);
+    await screen.findByText('Trends');
+
+    fireEvent.mouseDown(getCombobox('Range'));
+    fireEvent.click(await screen.findByRole('option', { name: 'All time' }));
+
+    await waitFor(() => expect(mockComputeTrendsRange).toHaveBeenCalled());
+    expect(await screen.findByText('No usage recorded in this range.')).toBeInTheDocument();
+    expect(screen.getByText('Trends')).toBeInTheDocument();
+    expect(getCombobox('Range')).toHaveTextContent('All time');
+    expect(screen.queryByText('Date (UTC)')).not.toBeInTheDocument();
+
+    // The controls are still there, so the user can get back to a range with data.
+    fireEvent.mouseDown(getCombobox('Range'));
+    fireEvent.click(await screen.findByRole('option', { name: 'Preset' }));
+    expect(await screen.findByText('Date (UTC)')).toBeInTheDocument();
+  });
+
+  it('loads trends once, with the new value, when the number of days changes', async () => {
+    renderWithTheme(<Analytics />);
+    await screen.findByText('Trends');
+    expect(mockComputeTrends.mock.calls).toEqual([[7]]);
+
+    fireEvent.mouseDown(getCombobox('Days'));
+    fireEvent.click(await screen.findByRole('option', { name: '30 days' }));
+
+    await waitFor(() => expect(mockComputeTrends).toHaveBeenCalledWith(30));
+    await waitFor(() => expect(getCombobox('Days')).toHaveTextContent('30 days'));
+    expect(mockComputeTrends.mock.calls).toEqual([[7], [30]]);
+  });
+
+  it('plots trend cost in the display currency, like the table', async () => {
+    mockCurrency = 'SEK';
+    renderWithTheme(<Analytics />);
+    await screen.findByText('Trends');
+
+    // The table shows 0.50 USD as 5.00 kr; the chart must plot the same numbers.
+    expect(screen.getByRole('cell', { name: '5.00 kr' })).toBeInTheDocument();
+    expect(lastCostChart().series[0].data).toEqual([5, 7.5]);
+    expect(lastCostChart().series[0].label).toBe('Cost (kr)');
+  });
+
+  it('plots the recorded number of failed tool calls, not one rebuilt from the rounded rate', async () => {
+    mockComputeToolUsageBreakdown.mockResolvedValue([
+      { tool: 'update_scratchpad', calls: 1000, successRate: 100, failureCount: 3, errors: ['Error: full'] },
+    ]);
+    renderWithTheme(<Analytics />);
+    await screen.findByText('Tool Usage');
+
+    const calls = mockBarChartProps.mock.calls.filter(([props]) => props.series[0]?.label === 'Failed');
+    const chart = calls[calls.length - 1][0];
+    expect(chart.series[0].data).toEqual([3]);
+    expect(chart.series[1].data).toEqual([997]);
+  });
+});
+
 describe('buildAnalyticsReport', () => {
   const trends: TrendRow[] = [
     {
@@ -457,7 +550,9 @@ describe('buildAnalyticsReport', () => {
       p95Latency: 900,
     },
   ];
-  const toolUsage: ToolUsageRow[] = [{ tool: 'update_scratchpad', calls: 20, successRate: 90, errors: [] }];
+  const toolUsage: ToolUsageRow[] = [
+    { tool: 'update_scratchpad', calls: 20, successRate: 90, failureCount: 2, errors: [] },
+  ];
   const latencyPerc: LatencyPercentiles = { p50: 500, p95: 900 };
 
   function build(

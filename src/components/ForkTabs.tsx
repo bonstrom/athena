@@ -342,7 +342,7 @@ const ForkTabs: React.FC<ForkTabsProps> = ({ topicId, collapsed = false }) => {
             value={renameValue}
             onChange={(e): void => setRenameValue(e.target.value)}
             onKeyDown={(e): void => {
-              if (e.key === 'Enter') handleConfirmRename();
+              if (e.key === 'Enter' && !e.nativeEvent.isComposing) handleConfirmRename();
             }}
             sx={{ mt: 1, minWidth: 280 }}
           />

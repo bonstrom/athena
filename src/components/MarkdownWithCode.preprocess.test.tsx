@@ -331,4 +331,55 @@ describe('MarkdownWithCode — preprocessing', () => {
       expect(out).toContain('code $5');
     });
   });
+
+  describe('price ranges and escaped brackets are not maths', () => {
+    it('escapes every $ in a price range', () => {
+      expect(preprocess('It costs $5-$10 per month.')).toBe(String.raw`It costs \$5-\$10 per month.`);
+    });
+
+    it('escapes every $ when several prices share a sentence', () => {
+      expect(preprocess('from $3M to $5M ($2M increase)')).toBe(String.raw`from \$3M to \$5M (\$2M increase)`);
+    });
+
+    it.each(['$5/$10', '"$5"/"$10"', 'Plans: $100k–$150k.', '($5)-($10)'])('escapes both prices in %s', (input) => {
+      expect(preprocess(input)).toBe(input.replace(/\$/g, String.raw`\$`));
+    });
+
+    it('still finds real maths after a price range', () => {
+      expect(preprocess('It costs $5-$10, so $x$ is 5.')).toBe(String.raw`It costs \$5-\$10, so $x$ is 5.`);
+    });
+
+    it.each(['$x$', '$5x + 3$', '$a_1$', '$5x + 3$ and $2y$', '$2x + 3y = 5$, then $7z$.', '$10^{58}$ and $3\\pi$'])(
+      'keeps inline maths %s',
+      (input) => {
+        expect(preprocess(input)).toBe(input);
+      },
+    );
+
+    it('leaves Markdown-escaped brackets as text', () => {
+      const input = String.raw`array\[0\] and \[1\]`;
+      expect(preprocess(input)).toBe(input);
+    });
+
+    it.each([String.raw`See \[citation needed\] here.`, String.raw`- \[ \] todo`, String.raw`dict\[key\] = value`])(
+      'leaves %s as text',
+      (input) => {
+        expect(preprocess(input)).toBe(input);
+      },
+    );
+
+    it('does not split a table row on an escaped bracket in a cell', () => {
+      const input = ['| name | value |', '| --- | --- |', String.raw`| a | \[x\] |`].join('\n');
+      expect(preprocess(input)).toBe(input);
+    });
+
+    it('keeps explicit display maths in a table cell on its row, as inline maths', () => {
+      const input = ['| name | value |', '| --- | --- |', String.raw`| a | \[x^2 + 1\] |`].join('\n');
+      expect(preprocess(input)).toBe(input.replace(String.raw`\[x^2 + 1\]`, '$x^2 + 1$'));
+    });
+
+    it('still converts a display delimiter that stands on its own line', () => {
+      expect(preprocess(['Then:', String.raw`\[x\]`, 'done.'].join('\n'))).toBe('Then:\n\n$$\nx\n$$\n\ndone.');
+    });
+  });
 });

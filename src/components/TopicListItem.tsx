@@ -85,8 +85,17 @@ export const TopicListItem = memo(function TopicListItem({ topic }: { topic: Top
     };
   }, [topicName]);
 
+  const startEditing = (): void => {
+    // The name may have changed since mount (auto-naming, an earlier rename)
+    // and an abandoned edit must not come back.
+    setEditedName(topic.name);
+    setIsEditing(true);
+  };
+
   const save = async (): Promise<void> => {
-    await renameTopic(topic.id, editedName);
+    const name = editedName.trim();
+    if (!name) return;
+    await renameTopic(topic.id, name);
     setIsEditing(false);
   };
 
@@ -304,7 +313,7 @@ export const TopicListItem = memo(function TopicListItem({ topic }: { topic: Top
 
               <MenuItem
                 onClick={(): void => {
-                  handleMenuClose(() => setIsEditing(true));
+                  handleMenuClose(startEditing);
                 }}>
                 <ListItemIcon sx={{ minWidth: 28 }}>
                   <EditIcon fontSize="small" />

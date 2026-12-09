@@ -225,8 +225,8 @@ const MessageList: React.FC<Props> = ({
   const scrollKey = topicIdProp ?? routeTopicId;
   const visibleMessageCount = useChatStore((s) => s.visibleMessageCount);
   const increaseVisibleMessageCount = useChatStore((s) => s.increaseVisibleMessageCount);
-  const highlightedMessageId = useChatStore((s) => s.highlightedMessageId);
-  const setHighlightedMessageId = useChatStore((s) => s.setHighlightedMessageId);
+  const highlightedMessage = useChatStore((s) => s.highlightedMessage);
+  const setHighlightedMessage = useChatStore((s) => s.setHighlightedMessage);
   const showAllMessages = useUiStore((s) => s.showAllMessages);
   const request = useChatStore((s) => s.currentRequestMessageIds);
   const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
@@ -333,12 +333,17 @@ const MessageList: React.FC<Props> = ({
 
   // Scroll to highlighted message from search
   useEffect(() => {
-    if (!highlightedMessageId) return;
+    if (!highlightedMessage) return;
+    // A search hit in another chat is set while this list still shows the
+    // previous chat (or nothing yet). Leave the target for the list that
+    // renders its topic's messages instead of clearing it here.
+    if (messages[0]?.topicId !== highlightedMessage.topicId) return;
+    const highlightedMessageId = highlightedMessage.messageId;
 
     const el = document.getElementById(`msg-${highlightedMessageId}`);
     if (el) {
       el.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'center' });
-      setHighlightedMessageId(null);
+      setHighlightedMessage(null);
       return;
     }
 
@@ -347,7 +352,7 @@ const MessageList: React.FC<Props> = ({
       (g) => g.msg.id === highlightedMessageId || g.versions?.some((v) => v.id === highlightedMessageId),
     );
     if (targetIndex === -1) {
-      setHighlightedMessageId(null);
+      setHighlightedMessage(null);
       return;
     }
 
@@ -359,7 +364,7 @@ const MessageList: React.FC<Props> = ({
         store.increaseVisibleMessageCount();
       }
     }
-  }, [highlightedMessageId, processedGroups, visibleMessageCount, setHighlightedMessageId, reducedMotion]);
+  }, [highlightedMessage, messages, processedGroups, visibleMessageCount, setHighlightedMessage, reducedMotion]);
 
   if (processedGroups.length === 0) {
     return (

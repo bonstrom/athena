@@ -1,5 +1,7 @@
 import React from 'react';
 import { act, render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { readFileSync } from 'fs';
+import { join } from 'path';
 
 const mockMermaidRender = jest
   .fn<Promise<{ svg: string }>, [string, string]>()
@@ -604,5 +606,191 @@ Some text after.`;
 
       expect(container.querySelector('a')).not.toHaveAttribute('node');
     });
+  });
+});
+
+/**
+ * A real flowchart rendered by the installed `mermaid` package under jsdom
+ * (only the text-measurement APIs were stubbed), so its <style> block is what
+ * Mermaid actually emits: every rule prefixed by the diagram's id, plus
+ * @keyframes.
+ */
+const MERMAID_FIXTURE_ID = 'mermaid-3f2c1a9e-7b4d-4e8a-9c1f-2a6b5d4e3f10';
+const MERMAID_FIXTURE = readFileSync(join(__dirname, '../testUtils/mermaidFlowchart.svg'), 'utf8');
+
+interface CssRule {
+  prelude: string;
+  body: string;
+}
+
+/** Splits a stylesheet into its top-level rules by brace depth. */
+function topLevelRules(css: string): CssRule[] {
+  const rules: CssRule[] = [];
+  let depth = 0;
+  let start = 0;
+  let open = -1;
+  for (let i = 0; i < css.length; i++) {
+    if (css[i] === '{') {
+      if (depth === 0) open = i;
+      depth++;
+    } else if (css[i] === '}') {
+      depth--;
+      if (depth === 0) {
+        rules.push({ prelude: css.slice(start, open).trim(), body: css.slice(open + 1, i) });
+        start = i + 1;
+      }
+    }
+  }
+  return rules;
+}
+
+describe('MarkdownWithCode — mermaid styling', () => {
+  beforeEach(() => {
+    jest
+      .requireMock<{ useAuthStore: jest.Mock }>('../store/AuthStore')
+      .useAuthStore.mockImplementation((selector?: (state: { themeMode: string }) => string) => {
+        const state = { themeMode: 'light' as const };
+        return selector ? selector(state) : state;
+      });
+  });
+
+  async function renderDiagram(extraCss = ''): Promise<{ container: HTMLElement; id: string; css: string }> {
+    mockMermaidRender.mockImplementation(
+      (id: string): Promise<{ svg: string }> =>
+        Promise.resolve({
+          svg: MERMAID_FIXTURE.replace('</style>', `${extraCss}</style>`).split(MERMAID_FIXTURE_ID).join(id),
+        }),
+    );
+    const { container } = render(<MarkdownWithCode>{'```mermaid\nflowchart TD\n A --> B\n```'}</MarkdownWithCode>);
+    await waitFor(() => expect(container.querySelector('svg.flowchart')).toBeInTheDocument());
+    const id = container.querySelector('svg.flowchart')?.id ?? '';
+    return { container, id, css: container.querySelector('svg.flowchart style')?.textContent ?? '' };
+  }
+
+  it('keeps the diagram stylesheet Mermaid emits, scoped to the diagram id', async (): Promise<void> => {
+    expect(MERMAID_FIXTURE).toContain(`<style>#${MERMAID_FIXTURE_ID}{`);
+
+    const { container, id, css } = await renderDiagram();
+
+    expect(id).toMatch(/^mermaid-/);
+    expect(id).not.toBe(MERMAID_FIXTURE_ID);
+    expect(container.querySelectorAll('svg.flowchart style')).toHaveLength(1);
+    // The rules that draw node boxes and edges survive.
+    expect(css).toContain(`#${id} .node rect`);
+    expect(css).toContain('fill:#ECECFF');
+    expect(css).toContain(`#${id} .flowchart-link{stroke:#333333;fill:none}`);
+
+    const rules = topLevelRules(css);
+    expect(rules.length).toBeGreaterThan(40);
+    for (const rule of rules) {
+      if (rule.prelude.startsWith('@')) {
+        // Keyframe names are global, so they are namespaced by the diagram id.
+        expect(rule.prelude).toMatch(new RegExp(`^@keyframes ${id}-[\\w-]+$`));
+        continue;
+      }
+      for (const selector of rule.prelude.split(',')) {
+        expect(selector.trim().startsWith(`#${id}`)).toBe(true);
+      }
+    }
+    expect(css).toContain(`animation:${id}-dash 50s linear infinite`);
+    expect(css).not.toMatch(/@import|url\(/i);
+    expect(container.innerHTML).not.toContain(MERMAID_FIXTURE_ID);
+  });
+
+  it('drops Mermaid CSS that could reach outside the diagram or load a resource', async (): Promise<void> => {
+    const hostile = [
+      'body{display:none}',
+      '@import url("https://render-review.invalid/a.css");',
+      '#ID .node{background:url(https://render-review.invalid/b.png)}',
+      '#ID .node,body{color:red}',
+      '#ID-other .node{color:red}',
+      '@font-face{font-family:x;src:url(https://render-review.invalid/f.woff)}',
+      '@media screen{body{display:none}}',
+      '#ID{position:fixed;z-index:99999;inset:0;top:0;stroke:#123456}',
+      '#ID .a{&:has(~ body){display:none}}',
+      '#ID .b{background:image-set("https://render-review.invalid/c.png" 1x)}',
+      '#ID .c{background:\\75rl(https://render-review.invalid/d.png)}',
+      '#ID .d{color:red;/* } body{display:none} */}',
+      '@keyframes spin{to{transform:rotate(360deg)}}',
+      '@keyframes x{to{background:url(https://render-review.invalid/e.png)}}',
+      '#ID .e{font-family:"}body{display:none}"}',
+      '</style><style>html{display:none}',
+    ]
+      .join('')
+      .split('#ID')
+      .join(`#${MERMAID_FIXTURE_ID}`);
+
+    const { container, id, css } = await renderDiagram(hostile);
+
+    expect(container.querySelectorAll('style')).toHaveLength(1);
+    expect(container.innerHTML).not.toContain('render-review.invalid');
+    expect(css).not.toMatch(/@import|@font-face|@media|url\(|image-set|display:none|\\/i);
+    expect(css).not.toMatch(/position|z-index|inset|top:/);
+    // The harmless declaration next to the overlay ones is kept.
+    expect(css).toContain(`#${id}{stroke:#123456}`);
+    expect(css).toContain(`@keyframes ${id}-spin{to{transform:rotate(360deg)}}`);
+    for (const rule of topLevelRules(css)) {
+      if (rule.prelude.startsWith('@keyframes ')) continue;
+      for (const selector of rule.prelude.split(',')) {
+        expect(selector.trim()).toMatch(new RegExp(`^#${id}(?![\\w-])`));
+      }
+    }
+  });
+
+  it('REN-01 still removes an id-scoped <style> from a plain svg fence', (): void => {
+    const { container } = render(
+      <MarkdownWithCode>
+        {`\`\`\`svg\n<svg id="${MERMAID_FIXTURE_ID}"><style>#${MERMAID_FIXTURE_ID} rect{fill:red}</style><rect width="10" height="10"/></svg>\n\`\`\``}
+      </MarkdownWithCode>,
+    );
+
+    expect(container.querySelector('svg rect')).toBeInTheDocument();
+    expect(container.querySelector('svg style')).toBeNull();
+  });
+});
+
+describe('MarkdownWithCode — inline style cannot overlay the app', () => {
+  it.each([
+    ['plain', 'position:fixed;z-index:99999;inset:0;top:0;left:0;right:0;bottom:0;opacity:0.5'],
+    ['spaced and upper-case', 'POSITION : fixed ; Z-INDEX : 99999; opacity:0.5'],
+    ['comment-split', 'position/**/:fixed;/**/z-index:99999;opacity:0.5'],
+    ['logical insets', 'position:fixed;inset-block-start:0;inset-inline:0;opacity:0.5'],
+  ])('drops positioning declarations from a %s svg style attribute', (_kind: string, style: string): void => {
+    const { container } = render(
+      <MarkdownWithCode>
+        {`\`\`\`svg\n<svg data-testid="overlay-svg" style="${style}"><rect style="position:absolute;top:0;fill:red" width="10" height="10"/></svg>\n\`\`\``}
+      </MarkdownWithCode>,
+    );
+
+    const svg = screen.getByTestId('overlay-svg');
+    const svgStyle = svg.getAttribute('style') ?? '';
+    const rectStyle = container.querySelector('svg rect')?.getAttribute('style') ?? '';
+    expect(`${svgStyle};${rectStyle}`).not.toMatch(/position|z-index|inset|top|left|right|bottom/i);
+    expect(svgStyle).toMatch(/opacity:\s*0\.5/);
+    expect(rectStyle).toMatch(/fill:\s*red/);
+  });
+
+  it('drops an inline style that hides a positioning declaration behind a CSS escape', (): void => {
+    render(
+      <MarkdownWithCode>
+        {
+          '```svg\n<svg data-testid="overlay-svg" style="pos\\69tion:fixed;z-index:99999"><rect width="10" height="10"/></svg>\n```'
+        }
+      </MarkdownWithCode>,
+    );
+
+    expect(screen.getByTestId('overlay-svg').getAttribute('style') ?? '').not.toMatch(/fixed|z-index|\\/);
+  });
+
+  it('applies the same rule to Mermaid output', async (): Promise<void> => {
+    mockMermaidRender.mockResolvedValue({
+      svg: '<svg data-testid="overlay-mermaid" style="max-width: 120px; position: fixed; z-index: 99999;"></svg>',
+    });
+
+    render(<MarkdownWithCode>{'```mermaid\nflowchart TD\n A --> B\n```'}</MarkdownWithCode>);
+
+    const svg = await screen.findByTestId('overlay-mermaid');
+    expect(svg.getAttribute('style')).toMatch(/max-width:\s*120px/);
+    expect(svg.getAttribute('style')).not.toMatch(/position|z-index/);
   });
 });

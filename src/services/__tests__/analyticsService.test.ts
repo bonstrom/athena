@@ -197,7 +197,7 @@ describe('operation usage accounting', () => {
   it('ACC-05 includes operation tool calls in the no-snapshot tool fallback', async (): Promise<void> => {
     const tools = await computeToolUsageBreakdown();
 
-    expect(tools).toEqual([{ tool: 'update_scratchpad', calls: 1, successRate: 100, errors: [] }]);
+    expect(tools).toEqual([{ tool: 'update_scratchpad', calls: 1, successRate: 100, failureCount: 0, errors: [] }]);
   });
 
   it('builds per-model and per-operation breakdowns without inflating message counts', async (): Promise<void> => {
@@ -778,6 +778,47 @@ describe('computeToolUsageBreakdown', () => {
 
     const result = await computeToolUsageBreakdown();
     expect(result).toEqual([]);
+  });
+
+  describe('failureCount', () => {
+    it('reports the exact number of failures even when the success rate rounds to 100%', async () => {
+      mockSnapshots = [
+        makeSnapshot({
+          date: '2026-01-01',
+          toolStats: { update_scratchpad: { calls: 600, successCount: 598, errors: ['Error: full'] } },
+        }),
+        makeSnapshot({
+          date: '2026-01-02',
+          toolStats: { update_scratchpad: { calls: 400, successCount: 399, errors: [] } },
+        }),
+      ];
+
+      const result = await computeToolUsageBreakdown();
+
+      expect(result[0].calls).toBe(1000);
+      expect(result[0].successRate).toBe(100);
+      expect(result[0].failureCount).toBe(3);
+    });
+
+    it('reports failures from the message-scan fallback', async () => {
+      mockSnapshots = [];
+      const rawResponse = JSON.stringify({
+        toolLoopTrace: [
+          {
+            iteration: 1,
+            toolResults: [
+              { toolCallId: 't1', toolName: 'update_scratchpad', result: 'Saved' },
+              { toolCallId: 't2', toolName: 'update_scratchpad', result: 'Error: full' },
+            ],
+          },
+        ],
+      });
+      mockMessagesToArray.mockResolvedValue([makeMsg({ rawResponse })]);
+
+      const result = await computeToolUsageBreakdown();
+
+      expect(result[0].failureCount).toBe(1);
+    });
   });
 });
 

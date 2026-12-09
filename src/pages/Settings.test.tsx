@@ -1237,4 +1237,79 @@ describe('Settings page', () => {
       Object.defineProperty(navigator, 'storage', storageDesc);
     }
   });
+
+  describe('drafts survive saving another field', () => {
+    it('keeps unsaved instruction drafts when the user name is saved on blur', () => {
+      const authState = buildAuthState();
+      mockUseAuthStore.mockReturnValue(authState);
+      const { rerender } = render(<Settings />);
+
+      fireEvent.click(screen.getByRole('tab', { name: /data/i }));
+      fireEvent.change(screen.getByLabelText('Custom Instructions (System Prompt)'), {
+        target: { value: 'Draft instructions' },
+      });
+      fireEvent.change(screen.getByLabelText(/Scratchpad Rules/i), { target: { value: 'Draft rules' } });
+
+      fireEvent.click(screen.getByRole('tab', { name: /general/i }));
+      const nameInput = screen.getByLabelText('User Name');
+      fireEvent.change(nameInput, { target: { value: 'Sam' } });
+      fireEvent.blur(nameInput);
+      expect(authState.setUserName).toHaveBeenCalledWith('Sam');
+
+      // The store now holds the new name and the page re-renders with it.
+      mockUseAuthStore.mockReturnValue({ ...authState, userName: 'Sam' });
+      rerender(<Settings />);
+
+      fireEvent.click(screen.getByRole('tab', { name: /data/i }));
+      expect(screen.getByLabelText('Custom Instructions (System Prompt)')).toHaveValue('Draft instructions');
+      expect(screen.getByLabelText(/Scratchpad Rules/i)).toHaveValue('Draft rules');
+      fireEvent.click(screen.getByRole('tab', { name: /general/i }));
+      expect(screen.getByLabelText('User Name')).toHaveValue('Sam');
+    });
+
+    it('still shows a stored value that changes elsewhere', () => {
+      const authState = buildAuthState();
+      mockUseAuthStore.mockReturnValue(authState);
+      const { rerender } = render(<Settings />);
+      fireEvent.click(screen.getByRole('tab', { name: /data/i }));
+
+      mockUseAuthStore.mockReturnValue({ ...authState, customInstructions: 'Changed elsewhere' });
+      rerender(<Settings />);
+
+      expect(screen.getByLabelText('Custom Instructions (System Prompt)')).toHaveValue('Changed elsewhere');
+    });
+  });
+
+  describe('turning internal backup off', () => {
+    it('leaves backups off even when an external file handle is still stored', async () => {
+      mockBackupService.getAutoBackupHandle.mockResolvedValue({ name: 'athena-backup.json' });
+      backupStoreState.backupMode = 'internal';
+      mockUseBackupStore.mockReturnValue(backupStoreState);
+      const { rerender } = render(<Settings />);
+      await waitFor(() => expect(mockBackupService.getAutoBackupHandle).toHaveBeenCalled());
+
+      fireEvent.click(screen.getByRole('tab', { name: /data/i }));
+      fireEvent.click(screen.getByTestId('backup-internal-toggle'));
+      const dialog = await screen.findByRole('dialog');
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Disable' }));
+      expect(backupStoreState.setBackupMode).toHaveBeenCalledWith('none');
+
+      // The store now reports no backup mode and the page re-renders with it.
+      mockUseBackupStore.mockReturnValue({ ...backupStoreState, backupMode: 'none' });
+      rerender(<Settings />);
+      await waitFor(() => expect(screen.getByTestId('backup-internal-toggle')).not.toBeChecked());
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(backupStoreState.setBackupMode).not.toHaveBeenCalledWith('external');
+      expect(mockBackupService.clearAutoBackupHandle).toHaveBeenCalled();
+    });
+
+    it('still adopts a stored external handle when the page opens with backups off', async () => {
+      mockBackupService.getAutoBackupHandle.mockResolvedValue({ name: 'athena-backup.json' });
+
+      render(<Settings />);
+
+      await waitFor(() => expect(backupStoreState.setBackupMode).toHaveBeenCalledWith('external'));
+    });
+  });
 });

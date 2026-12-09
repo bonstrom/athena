@@ -1736,12 +1736,12 @@ describe('ChatStore', () => {
     expect(useChatStore.getState().sending).toBe(false);
   });
 
-  it('setHighlightedMessageId sets and clears highlighted message id', () => {
-    useChatStore.setState({ highlightedMessageId: null });
-    useChatStore.getState().setHighlightedMessageId('msg-highlight');
-    expect(useChatStore.getState().highlightedMessageId).toBe('msg-highlight');
-    useChatStore.getState().setHighlightedMessageId(null);
-    expect(useChatStore.getState().highlightedMessageId).toBeNull();
+  it('setHighlightedMessage sets and clears the highlighted message target', () => {
+    useChatStore.setState({ highlightedMessage: null });
+    useChatStore.getState().setHighlightedMessage({ topicId: 'topic-1', messageId: 'msg-highlight' });
+    expect(useChatStore.getState().highlightedMessage).toEqual({ topicId: 'topic-1', messageId: 'msg-highlight' });
+    useChatStore.getState().setHighlightedMessage(null);
+    expect(useChatStore.getState().highlightedMessage).toBeNull();
   });
 
   it('initDefaults sets selectedModel to the default model', () => {

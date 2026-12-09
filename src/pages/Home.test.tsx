@@ -5,6 +5,8 @@ import { useAuthStore } from '../store/AuthStore';
 import { useTopicStore } from '../store/TopicStore';
 import { useChatStore } from '../store/ChatStore';
 import { useProviderStore } from '../store/ProviderStore';
+import { usePixelStore } from '../store/PixelStore';
+import { createDocument } from '../pixel/ops';
 import { createTopic as createTopicFixture, renderWithTheme, selectorize } from '../testUtils';
 
 jest.mock('react-router-dom', () => ({
@@ -16,6 +18,7 @@ jest.mock('../store/AuthStore', () => ({ useAuthStore: jest.fn() }));
 jest.mock('../store/TopicStore', () => ({ useTopicStore: jest.fn() }));
 jest.mock('../store/ChatStore', () => ({ useChatStore: jest.fn() }));
 jest.mock('../store/ProviderStore', () => ({ useProviderStore: jest.fn() }));
+jest.mock('../store/PixelStore', () => ({ usePixelStore: jest.fn() }));
 
 jest.mock('../components/Composer', () => ({
   __esModule: true,
@@ -29,6 +32,7 @@ const mockUseAuthStore = useAuthStore as unknown as jest.Mock;
 const mockUseTopicStore = useTopicStore as unknown as jest.Mock;
 const mockUseChatStore = useChatStore as unknown as jest.Mock;
 const mockUseProviderStore = useProviderStore as unknown as jest.Mock;
+const mockUsePixelStore = usePixelStore as unknown as jest.Mock;
 
 describe('Home page', () => {
   let navigate: jest.MockedFunction<(path: string) => void>;
@@ -44,6 +48,7 @@ describe('Home page', () => {
     selectorize(mockUseAuthStore, { userName: 'Alex' });
     selectorize(mockUseTopicStore, { createTopic, topics: [] });
     selectorize(mockUseChatStore, { sending: false, sendMessageStream });
+    selectorize(mockUsePixelStore, { documents: [] });
   });
 
   it('renders the greeting and empty composer', () => {
@@ -105,6 +110,32 @@ describe('Home page', () => {
     await waitFor(() => {
       expect(navigate).toHaveBeenCalledWith('/chat/topic-123');
       expect(sendMessageStream).toHaveBeenCalledWith('Hello draft', 'topic-123', undefined, []);
+    });
+  });
+
+  describe('recent topics', () => {
+    it('leaves out sprite chats, like the sidebar does', () => {
+      selectorize(mockUseProviderStore, { hasAnyApiKey: (): boolean => true });
+      selectorize(mockUseTopicStore, {
+        createTopic,
+        topics: [
+          createTopicFixture({ id: 't1', name: 'First' }),
+          createTopicFixture({ id: 'sprite-chat', name: 'Sprite chat' }),
+          createTopicFixture({ id: 't3', name: 'Third' }),
+          createTopicFixture({ id: 't4', name: 'Fourth' }),
+          createTopicFixture({ id: 't5', name: 'Fifth' }),
+        ],
+      });
+      selectorize(mockUsePixelStore, {
+        documents: [{ ...createDocument({ name: 'Sprite', width: 8, height: 8 }), chatTopicId: 'sprite-chat' }],
+      });
+
+      render(<Home />);
+
+      const recent = screen.getByRole('navigation', { name: 'Recent topics' });
+      expect(recent).not.toHaveTextContent('Sprite chat');
+      // The slot goes to the next ordinary topic instead.
+      expect(recent).toHaveTextContent('Fifth');
     });
   });
 });

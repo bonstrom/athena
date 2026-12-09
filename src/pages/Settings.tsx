@@ -174,11 +174,19 @@ const Settings: React.FC = () => {
   const isFsSupported = 'showSaveFilePicker' in window;
   const isOpfsSupported = 'storage' in navigator && 'getDirectory' in navigator.storage;
 
+  // One effect per field: saving one stored value must not reset the unsaved
+  // drafts of the others.
   useEffect(() => {
     setUserNameInput(userName);
+  }, [userName]);
+
+  useEffect(() => {
     setCustomInstructionsInput(customInstructions);
+  }, [customInstructions]);
+
+  useEffect(() => {
     setScratchpadRulesInput(scratchpadRules);
-  }, [userName, customInstructions, scratchpadRules]);
+  }, [scratchpadRules]);
 
   // Balance display for built-in providers
   useEffect(() => {
@@ -209,7 +217,13 @@ const Settings: React.FC = () => {
     }
   }, [providers]);
 
+  // Adopt a stored external backup file once, when the page opens with backups
+  // off. Re-checking on every mode change would switch external backups on the
+  // moment the user turns internal backups off.
+  const handleAdoptionChecked = useRef(false);
   useEffect(() => {
+    if (handleAdoptionChecked.current) return;
+    handleAdoptionChecked.current = true;
     void BackupService.getAutoBackupHandle().then((handle) => {
       if (handle && backupMode === 'none') {
         setBackupMode('external');
@@ -358,6 +372,9 @@ const Settings: React.FC = () => {
           setBackupMode('none');
           setAutoBackupEnabled(false);
           setBackupStatus('idle');
+          // A file handle left over from external mode would otherwise be
+          // adopted as external backup the next time Settings opens.
+          void BackupService.clearAutoBackupHandle();
         },
       });
     }
