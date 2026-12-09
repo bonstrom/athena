@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { athenaDb } from '../database/AthenaDb';
 import { useNotificationStore } from './NotificationStore';
+import { useTopicStore } from './TopicStore';
 import {
   MAX_ACTIVE_COLORS,
   DEFAULT_PALETTE_COLUMNS,
@@ -162,11 +163,10 @@ export const usePixelStore = create<PixelStoreState>((set, get) => ({
   },
 
   deleteDocument: async (id): Promise<void> => {
-    try {
-      await athenaDb.pixelDocuments.delete(id);
-    } catch (error) {
-      console.error('[pixel] failed to delete document', error);
-    }
+    const chatTopicId = get().documents.find((document) => document.id === id)?.chatTopicId;
+    // Drop the sprite from state before the first await. Every save reads the
+    // document from state, so an edit landing while the row delete is pending
+    // finds nothing to persist and cannot put the sprite back.
     set((state) => {
       const documents = state.documents.filter((document) => document.id !== id);
       return {
@@ -176,6 +176,14 @@ export const usePixelStore = create<PixelStoreState>((set, get) => ({
         redoStacks: withoutKey(state.redoStacks, id),
       };
     });
+    try {
+      await athenaDb.pixelDocuments.delete(id);
+    } catch (error) {
+      console.error('[pixel] failed to delete document', error);
+    }
+    // The sprite's chat is only reachable through the sprite, so it goes too
+    // (the topic store deletes the topic's messages in the same transaction).
+    if (chatTopicId) await useTopicStore.getState().deleteTopic(chatTopicId);
   },
 
   setActiveDocument: (id): void => {
@@ -418,6 +426,8 @@ export const usePixelStore = create<PixelStoreState>((set, get) => ({
 
     const result = applyOpsToDocument(current, ops, { clip: options?.clip });
     if (!result.ok) return result.errors;
+    // A batch that changed nothing is not an undo step and needs no save.
+    if (result.document === current) return [];
 
     const recordUndo = options?.recordUndo !== false;
     const undoStack = [...getStack(undoStacks, documentId), cloneDocument(current)].slice(-UNDO_LIMIT);

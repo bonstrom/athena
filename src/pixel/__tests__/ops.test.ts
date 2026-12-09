@@ -436,3 +436,27 @@ describe('palette grid width', () => {
     expect(normalizeSavedPalette(legacy).columns).toBe(DEFAULT_PALETTE_COLUMNS);
   });
 });
+
+describe('applyOps no-op batches', () => {
+  it('returns the same document, revision included, when a fill targets a pixel already that colour', () => {
+    const base = applyOps(makeDoc(), [{ type: 'flood_fill', x: 0, y: 0, color: 1 }]).document;
+
+    const result = applyOps(base, [{ type: 'flood_fill', x: 2, y: 2, color: 1 }]);
+
+    expect(result.ok).toBe(true);
+    expect(result.document.revision).toBe(base.revision);
+    expect(result.document.updatedOn).toBe(base.updatedOn);
+    expect(result.document).toBe(base);
+  });
+
+  it('still bumps the revision when a batch changes at least one pixel', () => {
+    const base = applyOps(makeDoc(), [{ type: 'flood_fill', x: 0, y: 0, color: 1 }]).document;
+
+    const result = applyOps(base, [
+      { type: 'flood_fill', x: 2, y: 2, color: 1 },
+      { type: 'set_pixels', points: [[1, 1]], color: 2 },
+    ]);
+
+    expect(result.document.revision).toBe(base.revision + 1);
+  });
+});

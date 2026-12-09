@@ -26,6 +26,8 @@ interface ChecklistComposerProps {
   lastEditSummary: string;
   toolLog: string;
   lastToolLog: string;
+  /** Set by the store when a tool call of the current or last edit failed. */
+  toolCallFailed: boolean;
   canEdit: boolean;
   onSend: (content: string) => void;
   onStop: () => void;
@@ -37,6 +39,7 @@ const ChecklistComposer = ({
   lastEditSummary,
   toolLog,
   lastToolLog,
+  toolCallFailed,
   canEdit,
   onSend,
   onStop,
@@ -46,7 +49,10 @@ const ChecklistComposer = ({
   const [toolLogOpen, setToolLogOpen] = useState(false);
 
   const displayToolLog = editing ? toolLog : lastToolLog;
-  const hasToolIssue = editing ? toolLog.includes('Error:') : !lastToolLog || lastToolLog.includes('Error:');
+  // The log is model- and user-authored text (a task can be titled "Handle
+  // Error: timeout"), so failure comes from the store, never from its wording.
+  // A finished edit with no tool calls at all changed nothing, which also warrants the warning.
+  const hasToolIssue = toolCallFailed || (!editing && !lastToolLog);
 
   useEffect(() => {
     if (streamingContent || lastEditSummary) setSummaryCollapsed(false);

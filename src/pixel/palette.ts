@@ -230,8 +230,12 @@ export function clampPaletteColumns(value: number): number {
 }
 
 /** Serialise a palette as a `.gpl` file Krita can import directly. */
-export function serializeGpl(name: string, colors: PixelPaletteColor[]): string {
-  const header = ['GIMP Palette', `Name: ${name}`, 'Columns: 8', '#'];
+export function serializeGpl(
+  name: string,
+  colors: PixelPaletteColor[],
+  columns: number = DEFAULT_PALETTE_COLUMNS,
+): string {
+  const header = ['GIMP Palette', `Name: ${name}`, `Columns: ${clampPaletteColumns(columns)}`, '#'];
   const rows = colors.map((color) => {
     const rgb = hexToRgb(color.hex);
     if (!rgb) return `0 0 0 ${color.id}`;

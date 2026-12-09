@@ -18,7 +18,10 @@ export interface PixelCanvasProps {
   zoom: number;
   tool: PixelTool;
   colorIndex: number;
-  /** When false, painting is ignored (e.g. no active colour). Selection still works. */
+  /**
+   * When false, the tools that put a colour down (pencil, fill) are ignored,
+   * e.g. with no active colour. Selection, eraser and eyedropper still work.
+   */
   canPaint?: boolean;
   selection: PixelRect | null;
   onSelectionChange: (rect: PixelRect | null) => void;
@@ -194,7 +197,8 @@ export const PixelCanvas = ({
       return;
     }
 
-    if (!canPaint) return;
+    // Only the tools that put a colour down need one; erasing and picking do not.
+    if (!canPaint && (tool === 'pencil' || tool === 'fill')) return;
     event.currentTarget.setPointerCapture(event.pointerId);
 
     if (tool === 'eyedropper') {
@@ -281,7 +285,11 @@ export const PixelCanvas = ({
           display: 'block',
           touchAction: 'none',
           cursor:
-            tool === 'select' ? 'crosshair' : !canPaint ? 'default' : tool === 'eyedropper' ? 'copy' : 'crosshair',
+            tool === 'eyedropper'
+              ? 'copy'
+              : tool === 'select' || tool === 'eraser' || canPaint
+                ? 'crosshair'
+                : 'default',
         }}
       />
     </Box>

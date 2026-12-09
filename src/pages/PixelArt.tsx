@@ -43,6 +43,7 @@ import { stackDepth, usePixelStore } from '../store/PixelStore';
 import { useNotificationStore } from '../store/NotificationStore';
 import { PixelCanvas, PixelTool } from '../components/PixelCanvas';
 import SpriteChat from '../components/SpriteChat';
+import ConfirmDialog from '../components/ConfirmDialog';
 import {
   PixelOp,
   DEFAULT_PALETTE_COLUMNS,
@@ -131,6 +132,7 @@ const PixelArt: React.FC = () => {
 
   const [createOpen, setCreateOpen] = useState(false);
   const [clearOpen, setClearOpen] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<{ id: string; name: string } | null>(null);
   const [newName, setNewName] = useState('Sprite');
   const [newWidth, setNewWidth] = useState('32');
   const [newHeight, setNewHeight] = useState('32');
@@ -338,7 +340,7 @@ const PixelArt: React.FC = () => {
 
   const handleExportGpl = (): void => {
     if (!activeDocument) return;
-    const text = serializeGpl(activeDocument.name, activeDocument.palette);
+    const text = serializeGpl(activeDocument.name, activeDocument.palette, activeDocument.paletteColumns);
     download(new Blob([text], { type: 'text/plain' }), `${slugify(activeDocument.name)}.gpl`);
   };
 
@@ -1113,7 +1115,7 @@ const PixelArt: React.FC = () => {
             disabled={!activeDocument}
             startIcon={<DeleteIcon fontSize="small" />}
             onClick={(): void => {
-              if (activeDocument) void deleteDocument(activeDocument.id);
+              if (activeDocument) setDeleteTarget({ id: activeDocument.id, name: activeDocument.name });
             }}>
             Delete sprite
           </Button>
@@ -1141,6 +1143,18 @@ const PixelArt: React.FC = () => {
           />
         </Box>
       )}
+
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        title="Delete sprite?"
+        message={`"${deleteTarget?.name ?? 'This sprite'}" will be deleted together with its chat. This cannot be undone.`}
+        destructive
+        onCancel={(): void => setDeleteTarget(null)}
+        onConfirm={(): void => {
+          if (deleteTarget) void deleteDocument(deleteTarget.id);
+          setDeleteTarget(null);
+        }}
+      />
 
       {/* Clear canvas dialog */}
       <Dialog

@@ -54,8 +54,15 @@ function nextSortOrder(records: { sortOrder: number }[]): number {
   return records.length > 0 ? Math.max(...records.map((record) => record.sortOrder)) + 1 : 0;
 }
 
-function formatToolErrors(errors: Map<string, string>): string {
-  const messages = [...errors].map(([toolName, message]) => `${toolName}: ${message}`);
+interface ToolFailure {
+  toolName: string;
+  message: string;
+  /** Tool round the call belonged to; undefined when the caller did not say. */
+  iteration: number | undefined;
+}
+
+function formatToolErrors(failures: ToolFailure[]): string {
+  const messages = failures.map(({ toolName, message }) => `${toolName}: ${message}`);
   const uniqueMessages = [...new Set(messages)];
   const visibleMessages = uniqueMessages.slice(0, MAX_REPORTED_TOOL_ERRORS);
   const remainingCount = uniqueMessages.length - visibleMessages.length;
@@ -66,9 +73,16 @@ function shortId(id: string): string {
   return id.slice(0, SHORTENED_ID_LENGTH);
 }
 
+/**
+ * Resolves a full id, or a prefix at least as long as the shortened ids the
+ * model is shown. Anything shorter (including an empty string, which is a
+ * prefix of every id) must not match, or a sloppy tool call could hit the
+ * only record in the list.
+ */
 function resolveById<T extends { id: string }>(records: T[], idOrPrefix: string): T | undefined {
   const exact = records.find((r) => r.id === idOrPrefix);
   if (exact) return exact;
+  if (idOrPrefix.length < SHORTENED_ID_LENGTH) return undefined;
   const matches = records.filter((r) => r.id.startsWith(idOrPrefix));
   return matches.length === 1 ? matches[0] : undefined;
 }
@@ -139,12 +153,19 @@ interface ChecklistState {
   activeTopicId: string | null;
   loading: boolean;
   loadError: string | null;
+  /** True while any topic is generating; see generatingTopicIds for which. */
   generating: boolean;
+  /** Topics with a generation in flight. A generation keeps running after the user leaves its topic. */
+  generatingTopicIds: string[];
   editing: boolean;
+  /** Topic that owns the running edit and its stream, tool log and summary. */
+  editingTopicId: string | null;
   streamingContent: string;
   lastEditSummary: string;
   toolLog: string;
   lastToolLog: string;
+  /** True when a tool call of the current (or last) edit failed. */
+  toolCallFailed: boolean;
   history: ChecklistHistoryEntry[];
 
   loadChecklist: (topicId: string) => Promise<void>;
@@ -176,7 +197,6 @@ interface ChecklistState {
 
 let editAbortController: AbortController | null = null;
 let activeEditOperationId: number | null = null;
-const stoppedEditOperationIds = new Set<number>();
 let nextEditOperationId = 0;
 let checklistLoadRequestId = 0;
 const itemUpdateQueues = new Map<string, Promise<number>>();
@@ -689,7 +709,7 @@ export const useChecklistStore = create<ChecklistState>((set, get) => {
       }
 
       default:
-        return 'Tool not implemented.';
+        return 'Error: tool not implemented.';
     }
   };
 
@@ -734,6 +754,28 @@ export const useChecklistStore = create<ChecklistState>((set, get) => {
     if (get().activeTopicId === topicId && get().activeTabId === tabId) set({ history: committedHistory });
   };
 
+  /** True while the topic has a generation or an AI edit in flight. */
+  const isTopicBusy = (topicId: string | null): boolean => {
+    if (topicId === null) return false;
+    const state = get();
+    return state.generatingTopicIds.includes(topicId) || (state.editing && state.editingTopicId === topicId);
+  };
+
+  /**
+   * Aborts the running edit and releases ownership immediately so a
+   * replacement edit can start. The stopped invocation's finalizer checks the
+   * operation id before clearing shared state, so it cannot clobber that
+   * replacement; its abort handler still records the durable outcome.
+   */
+  const releaseEdit = (): void => {
+    if (editAbortController) {
+      editAbortController.abort();
+      editAbortController = null;
+    }
+    activeEditOperationId = null;
+    set({ editing: false, editingTopicId: null, streamingContent: '', lastEditSummary: '' });
+  };
+
   const buildHistoryMessages = (): LlmMessage[] => {
     return get()
       .history.slice(-HISTORY_LIMIT)
@@ -749,15 +791,27 @@ export const useChecklistStore = create<ChecklistState>((set, get) => {
     loading: false,
     loadError: null,
     generating: false,
+    generatingTopicIds: [],
     editing: false,
+    editingTopicId: null,
     streamingContent: '',
     lastEditSummary: '',
     toolLog: '',
     lastToolLog: '',
+    toolCallFailed: false,
     history: [],
 
     loadChecklist: async (topicId: string): Promise<void> => {
       const requestId = ++checklistLoadRequestId;
+      const previous = get();
+      // An edit works on the in-memory checklist of its own topic, so it cannot
+      // continue once another topic is on screen: stop it now instead of
+      // leaving the new topic blocked until the old request settles.
+      if (previous.editing && previous.editingTopicId !== topicId) releaseEdit();
+      // The summary and tool log describe the previous topic's last edit.
+      if (previous.activeTopicId !== topicId) {
+        set({ lastEditSummary: '', toolLog: '', lastToolLog: '', toolCallFailed: false });
+      }
       set({
         activeTopicId: topicId,
         tabs: [],
@@ -782,7 +836,7 @@ export const useChecklistStore = create<ChecklistState>((set, get) => {
     },
 
     createTab: async (topicId: string, name: string): Promise<ChecklistTab | null> => {
-      if (get().editing || get().generating) return null;
+      if (isTopicBusy(topicId)) return null;
       const trimmed = name.trim();
       if (!trimmed) return null;
       const finishManualMutation = beginManualMutation();
@@ -815,7 +869,7 @@ export const useChecklistStore = create<ChecklistState>((set, get) => {
     },
 
     renameTab: async (tabId: string, name: string): Promise<boolean> => {
-      if (get().editing || get().generating) return false;
+      if (isTopicBusy(get().activeTopicId)) return false;
       const trimmed = name.trim();
       if (!trimmed) return false;
       const finishManualMutation = beginManualMutation();
@@ -838,7 +892,7 @@ export const useChecklistStore = create<ChecklistState>((set, get) => {
     },
 
     deleteTab: async (tabId: string): Promise<boolean> => {
-      if (get().editing || get().generating) return false;
+      if (isTopicBusy(get().activeTopicId)) return false;
       const { tabs, activeTabId, activeTopicId } = get();
       if (tabs.length <= 1 || !activeTopicId) return false;
       const tab = tabs.find((candidate) => candidate.id === tabId);
@@ -889,7 +943,7 @@ export const useChecklistStore = create<ChecklistState>((set, get) => {
     },
 
     switchTab: async (tabId: string): Promise<void> => {
-      if (get().editing || get().generating || get().activeTabId === tabId) return;
+      if (isTopicBusy(get().activeTopicId) || get().activeTabId === tabId) return;
       const tab = get().tabs.find((candidate) => candidate.id === tabId);
       if (!tab) return;
       const finishManualMutation = beginManualMutation();
@@ -1187,9 +1241,13 @@ export const useChecklistStore = create<ChecklistState>((set, get) => {
 
     generateChecklist: async (topicId: string, prompt: string): Promise<void> => {
       const trimmed = prompt.trim();
-      if (!trimmed || get().generating) return;
+      if (!trimmed || get().generatingTopicIds.includes(topicId)) return;
       const model: ChatModel = useChatStore.getState().selectedModel;
-      set({ activeTopicId: topicId, generating: true });
+      set((state) => ({
+        activeTopicId: topicId,
+        generating: true,
+        generatingTopicIds: [...state.generatingTopicIds, topicId],
+      }));
       const generationStartedAt = Date.now();
       try {
         const tabId = await getActiveTabId(topicId);
@@ -1223,7 +1281,9 @@ export const useChecklistStore = create<ChecklistState>((set, get) => {
           Date.now() - generationStartedAt,
         );
 
-        if (get().activeTopicId !== topicId) return;
+        // The user may have opened another topic while the model was working.
+        // The result is paid for, so it is still saved to its own topic and
+        // tab below; only publishing into the visible view is conditional.
         if (result.content.length > MAX_GENERATION_RESPONSE_CHARS) {
           throw new Error('The generated checklist response is too large.');
         }
@@ -1297,15 +1357,18 @@ export const useChecklistStore = create<ChecklistState>((set, get) => {
           },
         );
 
-        set({ groups: sortGroups(groups), items: sortItems(items) });
+        if (get().activeTopicId === topicId && get().activeTabId === tabId) {
+          set({ groups: sortGroups(groups), items: sortItems(items) });
+        }
         await touchTopic(topicId);
 
         // Record the generation prompt and its result in the instruction history.
-        await addHistoryEntry(topicId, 'user', trimmed);
+        await addHistoryEntry(topicId, 'user', trimmed, tabId);
         await addHistoryEntry(
           topicId,
           'assistant',
           `Created a checklist with ${groups.length} section(s) and ${items.length} task(s).`,
+          tabId,
         );
 
         // Name the topic if it still has the default name (e.g. "New Checklist")
@@ -1315,7 +1378,10 @@ export const useChecklistStore = create<ChecklistState>((set, get) => {
           notifyError('Failed to generate checklist', err);
         }
       } finally {
-        set({ generating: false });
+        set((state) => {
+          const generatingTopicIds = state.generatingTopicIds.filter((id) => id !== topicId);
+          return { generatingTopicIds, generating: generatingTopicIds.length > 0 };
+        });
       }
     },
 
@@ -1342,9 +1408,24 @@ export const useChecklistStore = create<ChecklistState>((set, get) => {
         if (editController.signal.aborted) throw new DOMException('Request stopped', 'AbortError');
       };
       editAbortController = editController;
-      set({ editing: true, streamingContent: '', lastEditSummary: '', toolLog: '' });
+      set({
+        editing: true,
+        editingTopicId: topicId,
+        streamingContent: '',
+        lastEditSummary: '',
+        toolLog: '',
+        toolCallFailed: false,
+      });
       let completedToolMutations = 0;
-      const unresolvedToolErrors = new Map<string, string>();
+      // One entry per failed call. A later success of the same tool only clears
+      // failures from earlier rounds: there the model saw the error and retried.
+      // Calls in the same round were issued together, so a success there says
+      // nothing about its failed sibling.
+      let unresolvedToolErrors: ToolFailure[] = [];
+      const recordToolFailure = (toolName: string, message: string, iteration: number | undefined): void => {
+        unresolvedToolErrors.push({ toolName, message, iteration });
+        if (ownsEdit()) set({ toolCallFailed: true });
+      };
       let structuralMutationIteration: number | null = null;
       let editTabId: string | undefined;
       const editStartedAt = Date.now();
@@ -1402,7 +1483,7 @@ export const useChecklistStore = create<ChecklistState>((set, get) => {
                 try {
                   toolResult = await executeChecklistTool(toolName, argsJson, topicId);
                 } catch (err) {
-                  unresolvedToolErrors.set(toolName, err instanceof Error ? err.message : String(err));
+                  recordToolFailure(toolName, err instanceof Error ? err.message : String(err), iteration);
                   throw err;
                 }
                 if (isStructural && iteration !== undefined && !toolResult.startsWith('Error:')) {
@@ -1410,10 +1491,14 @@ export const useChecklistStore = create<ChecklistState>((set, get) => {
                 }
               }
               if (toolResult.startsWith('Error:')) {
-                unresolvedToolErrors.set(toolName, toolResult.slice('Error:'.length).trim());
+                recordToolFailure(toolName, toolResult.slice('Error:'.length).trim(), iteration);
               } else {
                 completedToolMutations++;
-                unresolvedToolErrors.delete(toolName);
+                unresolvedToolErrors = unresolvedToolErrors.filter(
+                  (failure) =>
+                    failure.toolName !== toolName ||
+                    (failure.iteration !== undefined && iteration !== undefined && failure.iteration >= iteration),
+                );
               }
               const currentGroups = get().groups.filter((group) => group.topicId === topicId);
               const currentGroupIds = new Set(currentGroups.map((group) => group.id));
@@ -1432,7 +1517,7 @@ export const useChecklistStore = create<ChecklistState>((set, get) => {
         );
 
         throwIfEditAborted();
-        if (unresolvedToolErrors.size > 0) {
+        if (unresolvedToolErrors.length > 0) {
           useNotificationStore
             .getState()
             .addNotification('Some checklist changes failed', formatToolErrors(unresolvedToolErrors), 'warning');
@@ -1463,17 +1548,21 @@ export const useChecklistStore = create<ChecklistState>((set, get) => {
       } catch (err) {
         if (editController.signal.aborted || (err instanceof Error && err.name === 'AbortError')) {
           // Durable outcome recording is independent of UI ownership: stopEdit
-          // has already released the latter by the time this branch runs.
-          if (stoppedEditOperationIds.has(operationId) && editController.signal.aborted) {
-            stoppedEditOperationIds.delete(operationId);
-            try {
-              await addHistoryEntry(
-                topicId,
-                'assistant',
-                `Edit stopped after ${completedToolMutations} successful tool operation(s).`,
-                editTabId,
-              );
-            } catch (historyError) {
+          // or a topic switch has already released the latter by the time this
+          // branch runs. Every aborted edit gets a terminal entry, whether the
+          // user pressed Stop or navigated away, so the history never ends on
+          // an instruction with no outcome while tool changes were committed.
+          try {
+            await addHistoryEntry(
+              topicId,
+              'assistant',
+              `Edit stopped after ${completedToolMutations} successful tool operation(s).`,
+              editTabId,
+            );
+          } catch (historyError) {
+            // An AbortError here means the topic itself is gone; there is
+            // nothing left to record the outcome against.
+            if (!(historyError instanceof DOMException && historyError.name === 'AbortError')) {
               notifyError('Failed to record checklist edit outcome', historyError);
             }
           }
@@ -1497,27 +1586,21 @@ export const useChecklistStore = create<ChecklistState>((set, get) => {
           }
         }
       } finally {
-        stoppedEditOperationIds.delete(operationId);
         if (ownsEdit()) {
           activeEditOperationId = null;
-          set((state) => ({ editing: false, streamingContent: '', lastToolLog: state.toolLog }));
+          set((state) => ({
+            editing: false,
+            editingTopicId: null,
+            streamingContent: '',
+            lastToolLog: state.toolLog,
+          }));
           if (editAbortController === editController) editAbortController = null;
         }
       }
     },
 
     stopEdit: (): void => {
-      if (editAbortController) {
-        editAbortController.abort();
-        editAbortController = null;
-      }
-      // Release ownership immediately so a replacement edit can start. The
-      // stopped invocation's finalizer checks the operation id before clearing
-      // shared state, so it cannot clobber that replacement. Its abort handler
-      // still records the durable stopped outcome for this operation id.
-      if (activeEditOperationId !== null) stoppedEditOperationIds.add(activeEditOperationId);
-      activeEditOperationId = null;
-      set({ editing: false, streamingContent: '', lastEditSummary: '' });
+      releaseEdit();
     },
   };
 });

@@ -188,3 +188,12 @@ describe('gpl columns', () => {
     expect(clampPaletteColumns(6.7)).toBe(6);
   });
 });
+
+describe('serializeGpl columns', () => {
+  it('writes the real column count so a 16-column palette re-imports as 16 columns', () => {
+    const text = serializeGpl('Wide', DEFAULT_PALETTE, 16);
+
+    expect(text).toContain('Columns: 16');
+    expect(parseGplColumns(text)).toBe(16);
+  });
+});

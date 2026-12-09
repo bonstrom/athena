@@ -492,12 +492,14 @@ const ChecklistView = ({ topic }: ChecklistViewProps): JSX.Element => {
     items,
     loading,
     loadError,
-    generating,
-    editing,
-    streamingContent,
-    lastEditSummary,
-    toolLog,
-    lastToolLog,
+    generatingTopicIds,
+    editing: anyTopicEditing,
+    editingTopicId,
+    streamingContent: storeStreamingContent,
+    lastEditSummary: storeLastEditSummary,
+    toolLog: storeToolLog,
+    lastToolLog: storeLastToolLog,
+    toolCallFailed: storeToolCallFailed,
     loadChecklist,
     createTab,
     renameTab,
@@ -516,6 +518,17 @@ const ChecklistView = ({ topic }: ChecklistViewProps): JSX.Element => {
     applyLlmEdit,
     stopEdit,
   } = useChecklistStore();
+
+  // The store holds one edit and any number of background generations, each
+  // owned by a topic. Only this topic's own work may block or decorate the view.
+  const generating = generatingTopicIds.includes(topic.id);
+  const editing = anyTopicEditing && editingTopicId === topic.id;
+  const foreignEdit = anyTopicEditing && editingTopicId !== topic.id;
+  const streamingContent = foreignEdit ? '' : storeStreamingContent;
+  const lastEditSummary = foreignEdit ? '' : storeLastEditSummary;
+  const toolLog = foreignEdit ? '' : storeToolLog;
+  const lastToolLog = foreignEdit ? '' : storeLastToolLog;
+  const toolCallFailed = foreignEdit ? false : storeToolCallFailed;
 
   const selectedModel = useChatStore((s) => s.selectedModel);
   const canEdit = selectedModel.supportsTools;
@@ -962,6 +975,7 @@ const ChecklistView = ({ topic }: ChecklistViewProps): JSX.Element => {
         lastEditSummary={lastEditSummary}
         toolLog={toolLog}
         lastToolLog={lastToolLog}
+        toolCallFailed={toolCallFailed}
         canEdit={canEdit}
         onSend={(content): void => {
           void applyLlmEdit(topic.id, content);

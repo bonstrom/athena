@@ -26,11 +26,14 @@ interface ChecklistViewStoreSlice {
   loading: boolean;
   loadError: string | null;
   generating: boolean;
+  generatingTopicIds: string[];
   editing: boolean;
+  editingTopicId: string | null;
   streamingContent: string;
   lastEditSummary: string;
   toolLog: string;
   lastToolLog: string;
+  toolCallFailed: boolean;
   loadChecklist: (topicId: string) => Promise<void>;
   createTab: (topicId: string, name: string) => Promise<ChecklistTab | null>;
   renameTab: (tabId: string, name: string) => Promise<boolean>;
@@ -63,11 +66,14 @@ const createStoreState = (overrides?: Partial<ChecklistViewStoreSlice>): Checkli
   loading: false,
   loadError: null,
   generating: false,
+  generatingTopicIds: [],
   editing: false,
+  editingTopicId: null,
   streamingContent: '',
   lastEditSummary: '',
   toolLog: '',
   lastToolLog: '',
+  toolCallFailed: false,
   loadChecklist: mockLoadChecklist,
   createTab: mockCreateTab,
   renameTab: mockRenameTab,
@@ -110,7 +116,24 @@ jest.mock('@mui/material', () => {
 
 jest.mock('../ChecklistComposer', () => ({
   __esModule: true,
-  default: (): JSX.Element => <div data-testid="checklist-composer" />,
+  default: (props: {
+    editing: boolean;
+    streamingContent: string;
+    lastEditSummary: string;
+    toolLog: string;
+    lastToolLog: string;
+    toolCallFailed: boolean;
+  }): JSX.Element => (
+    <div
+      data-testid="checklist-composer"
+      data-editing={String(props.editing)}
+      data-streaming-content={props.streamingContent}
+      data-last-edit-summary={props.lastEditSummary}
+      data-tool-log={props.toolLog}
+      data-last-tool-log={props.lastToolLog}
+      data-tool-call-failed={String(props.toolCallFailed)}
+    />
+  ),
 }));
 
 jest.mock('../MarkdownWithCode', () => ({
@@ -366,5 +389,83 @@ describe('ChecklistView', () => {
     fireEvent.click(screen.getByLabelText('Move task Task 1 down'));
 
     expect(mockReorderItem).toHaveBeenCalledWith('g1', 0, 1);
+  });
+});
+
+describe('ChecklistView per-topic busy state', () => {
+  const group: ChecklistGroup = { id: 'g1', topicId: 't1', title: 'Important', sortOrder: 0 };
+  const item: ChecklistItem = { id: 'i1', groupId: 'g1', content: 'Task 1', checked: false, sortOrder: 0 };
+
+  beforeEach(() => {
+    mockLoadChecklist.mockReset().mockResolvedValue(undefined);
+    mockUseMediaQuery.mockReturnValue(false);
+    selectorize(mockUseChatStore, { selectedModel: { supportsTools: true } });
+    selectorize(mockUseAuthStore, { checklistCelebrations: true });
+  });
+
+  it('stays interactive and hides the stream, tool log and summary of an edit running for another topic', () => {
+    mockUseChecklistStore.mockReturnValue(
+      createStoreState({
+        groups: [group],
+        items: [item],
+        editing: true,
+        editingTopicId: 'other-topic',
+        streamingContent: 'Working on the other topic',
+        toolLog: 'other topic tool log',
+        lastToolLog: 'other topic last tool log',
+        lastEditSummary: 'Other topic summary',
+        toolCallFailed: true,
+      }),
+    );
+    renderWithTheme(<ChecklistView topic={topic} />);
+
+    const composer = screen.getByTestId('checklist-composer');
+    expect(composer).toHaveAttribute('data-editing', 'false');
+    expect(composer).toHaveAttribute('data-streaming-content', '');
+    expect(composer).toHaveAttribute('data-tool-log', '');
+    expect(composer).toHaveAttribute('data-last-tool-log', '');
+    expect(composer).toHaveAttribute('data-last-edit-summary', '');
+    expect(composer).toHaveAttribute('data-tool-call-failed', 'false');
+    expect(screen.getByRole('tab', { name: 'Main' })).not.toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByRole('button', { name: 'Create tab' })).toBeEnabled();
+    expect(screen.getByText('Important').closest('[aria-busy]')).toHaveAttribute('aria-busy', 'false');
+  });
+
+  it('shows the busy state for an edit running for this topic', () => {
+    mockUseChecklistStore.mockReturnValue(
+      createStoreState({
+        groups: [group],
+        items: [item],
+        editing: true,
+        editingTopicId: 't1',
+        streamingContent: 'Working on this topic',
+        toolLog: 'this topic tool log',
+      }),
+    );
+    renderWithTheme(<ChecklistView topic={topic} />);
+
+    const composer = screen.getByTestId('checklist-composer');
+    expect(composer).toHaveAttribute('data-editing', 'true');
+    expect(composer).toHaveAttribute('data-streaming-content', 'Working on this topic');
+    expect(composer).toHaveAttribute('data-tool-log', 'this topic tool log');
+    expect(screen.getByRole('button', { name: 'Create tab' })).toBeDisabled();
+    expect(screen.getByText('Important').closest('[aria-busy]')).toHaveAttribute('aria-busy', 'true');
+  });
+
+  it('does not show the generating spinner for a generation running for another topic', () => {
+    mockUseChecklistStore.mockReturnValue(createStoreState({ generating: true, generatingTopicIds: ['other-topic'] }));
+    renderWithTheme(<ChecklistView topic={topic} />);
+
+    expect(screen.queryByText('Generating your checklist…')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Checklist prompt')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Create tab' })).toBeEnabled();
+  });
+
+  it('shows the generating spinner for a generation running for this topic', () => {
+    mockUseChecklistStore.mockReturnValue(createStoreState({ generating: true, generatingTopicIds: ['t1'] }));
+    renderWithTheme(<ChecklistView topic={topic} />);
+
+    expect(screen.getByText('Generating your checklist…')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Create tab' })).toBeDisabled();
   });
 });

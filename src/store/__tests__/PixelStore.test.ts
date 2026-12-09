@@ -10,11 +10,30 @@ function mockEmptyQuery(): { reverse: () => { toArray: () => Promise<unknown[]> 
   return { reverse: (): { toArray: () => Promise<unknown[]> } => ({ toArray }) };
 }
 
+// Recorders and a swappable delete, kept as plain functions for the same reason.
+let mockPutDocumentIds: string[] = [];
+let mockDeletedTopicIds: string[] = [];
+let mockDeleteDocumentRow = (_id: string): Promise<void> => Promise.resolve();
+
+jest.mock('../TopicStore', () => ({
+  useTopicStore: {
+    getState: (): { deleteTopic: (id: string) => Promise<void> } => ({
+      deleteTopic: (id: string): Promise<void> => {
+        mockDeletedTopicIds.push(id);
+        return Promise.resolve();
+      },
+    }),
+  },
+}));
+
 jest.mock('../../database/AthenaDb', () => ({
   athenaDb: {
     pixelDocuments: {
-      put: (): Promise<void> => Promise.resolve(),
-      delete: (): Promise<void> => Promise.resolve(),
+      put: (document: { id: string }): Promise<void> => {
+        mockPutDocumentIds.push(document.id);
+        return Promise.resolve();
+      },
+      delete: (id: string): Promise<void> => mockDeleteDocumentRow(id),
       orderBy: mockEmptyQuery,
     },
     pixelPalettes: {
@@ -26,6 +45,9 @@ jest.mock('../../database/AthenaDb', () => ({
 }));
 
 function resetStore(): void {
+  mockPutDocumentIds = [];
+  mockDeletedTopicIds = [];
+  mockDeleteDocumentRow = (): Promise<void> => Promise.resolve();
   usePixelStore.setState({
     documents: [],
     activeDocumentId: null,
@@ -328,5 +350,77 @@ describe('PixelStore', () => {
 
     await usePixelStore.getState().applySavedPalette(id, paletteId ?? '');
     expect(usePixelStore.getState().documents[0].paletteColumns).toBe(6);
+  });
+});
+
+describe('PixelStore audit fixes', () => {
+  beforeEach(resetStore);
+
+  it('deletes the sprite chat topic together with the sprite', async () => {
+    const id = await openSprite();
+    await usePixelStore.getState().attachChatTopic(id, 'topic-sprite-chat');
+
+    await usePixelStore.getState().deleteDocument(id);
+
+    expect(mockDeletedTopicIds).toEqual(['topic-sprite-chat']);
+    expect(usePixelStore.getState().documents).toEqual([]);
+  });
+
+  it('does not touch topics when the sprite has no chat', async () => {
+    const id = await openSprite();
+
+    await usePixelStore.getState().deleteDocument(id);
+
+    expect(mockDeletedTopicIds).toEqual([]);
+  });
+
+  it('removes the sprite from state before the database delete so a concurrent save cannot re-add it', async () => {
+    const id = await openSprite();
+    let finishDelete: () => void = (): void => undefined;
+    let deleteStarted = false;
+    mockDeleteDocumentRow = (): Promise<void> => {
+      deleteStarted = true;
+      return new Promise<void>((resolve) => {
+        finishDelete = resolve;
+      });
+    };
+    mockPutDocumentIds = [];
+
+    const deletion = usePixelStore.getState().deleteDocument(id);
+
+    // The row delete is still pending: an edit arriving now must find no sprite to save.
+    expect(usePixelStore.getState().documents).toEqual([]);
+    expect(usePixelStore.getState().activeDocumentId).toBeNull();
+    const errors = usePixelStore.getState().applyOpsTo(id, [{ type: 'set_pixels', points: [[0, 0]], color: 1 }]);
+    expect(errors).toEqual([expect.objectContaining({ opType: 'document' })]);
+    expect(mockPutDocumentIds).toEqual([]);
+
+    await Promise.resolve();
+    expect(deleteStarted).toBe(true);
+    finishDelete();
+    await deletion;
+    expect(mockPutDocumentIds).toEqual([]);
+  });
+
+  it('does not create an undo step or bump the revision for a no-op edit', async () => {
+    await openSprite();
+    usePixelStore.getState().applyOps([{ type: 'flood_fill', x: 0, y: 0, color: 1 }]);
+    usePixelStore.getState().undo();
+    const before = usePixelStore.getState();
+    const id = before.documents[0].id;
+    expect(before.undoStacks[id]).toHaveLength(0);
+    expect(before.redoStacks[id]).toHaveLength(1);
+    mockPutDocumentIds = [];
+
+    // The canvas is transparent again, so erasing it changes nothing: the
+    // edit must not become an undo step, and must not wipe the redo stack.
+    const errors = usePixelStore.getState().applyOps([{ type: 'flood_fill', x: 0, y: 0, color: TRANSPARENT }]);
+
+    const after = usePixelStore.getState();
+    expect(errors).toEqual([]);
+    expect(after.documents[0].revision).toBe(before.documents[0].revision);
+    expect(after.undoStacks[id]).toHaveLength(0);
+    expect(after.redoStacks[id]).toHaveLength(1);
+    expect(mockPutDocumentIds).toEqual([]);
   });
 });

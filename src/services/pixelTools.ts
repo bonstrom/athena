@@ -199,18 +199,20 @@ function parseRegion(value: unknown): PixelRect | string | null {
   }
 }
 
-/** Resolve a sprite by exact id, id prefix, or exact name. */
+/** Resolve a sprite by exact id, then exact name, then id prefix. */
 function resolveDocument(documents: PixelDocument[], reference: unknown, fallbackId?: string): PixelDocument | string {
   if (typeof reference === 'string' && reference.trim().length > 0) {
     const needle = reference.trim();
     const exact = documents.find((document) => document.id === needle);
     if (exact) return exact;
 
-    const byPrefix = documents.filter((document) => document.id.startsWith(needle));
-    if (byPrefix.length === 1) return byPrefix[0];
-
+    // A name is what the model was told to use, so it wins over an id prefix:
+    // a sprite called "a" must not lose to another whose id happens to start with "a".
     const byName = documents.filter((document) => document.name.toLowerCase() === needle.toLowerCase());
     if (byName.length === 1) return byName[0];
+
+    const byPrefix = documents.filter((document) => document.id.startsWith(needle));
+    if (byPrefix.length === 1) return byPrefix[0];
 
     return `No sprite matches "${needle}". Available: ${describeList(documents)}`;
   }

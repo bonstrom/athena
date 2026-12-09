@@ -627,9 +627,17 @@ export function applyOps(document: PixelDocument, ops: PixelOp[], options: Apply
   const next = cloneDocument(document);
   const nextLayer = next.layers.find((candidate) => candidate.id === next.activeLayerId) ?? next.layers[0];
 
+  const layerBefore = document.layers.find((candidate) => candidate.id === nextLayer.id);
   ops.forEach((op, opIndex) => {
     executeOp(op, next, nextLayer.pixels, clip, parsedStamps, opIndex);
   });
+
+  // Ops only ever write the active layer's pixels. A batch that leaves them as
+  // they were (a fill on a pixel already that colour, erasing empty pixels) is
+  // not an edit: hand back the same document so no revision or undo step is spent.
+  if (layerBefore && nextLayer.pixels.every((value, index) => value === layerBefore.pixels[index])) {
+    return { ok: true, errors: [], document };
+  }
 
   next.revision = document.revision + 1;
   next.updatedOn = new Date().toISOString();

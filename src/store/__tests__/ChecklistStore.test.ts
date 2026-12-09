@@ -1450,4 +1450,316 @@ describe('ChecklistStore', () => {
       expect(mockItemsDb.map((item) => item.id)).toEqual([keep.id]);
     });
   });
+
+  describe('audit: per-topic generation and editing', () => {
+    type ExecuteTool = (name: string, argumentsJson: string, iteration?: number) => Promise<string>;
+
+    beforeEach(() => {
+      mockTabsDb.push({ id: 'tab-b', topicId: 't2', name: 'Main', sortOrder: 0 });
+      mockTopicActiveTabIds.set('t2', 'tab-b');
+    });
+
+    it('saves a generation that finishes after switching away into its own topic', async () => {
+      await useChecklistStore.getState().loadChecklist('t1');
+      const generationStarted = createDeferred<null>();
+      const provider = createDeferred<{ content: string }>();
+      mockAskLlm.mockImplementation((): Promise<{ content: string }> => {
+        generationStarted.resolve(null);
+        return provider.promise;
+      });
+
+      const generation = useChecklistStore.getState().generateChecklist('t1', 'Plan topic A');
+      await generationStarted.promise;
+      await useChecklistStore.getState().loadChecklist('t2');
+      provider.resolve({
+        content: JSON.stringify({ groups: [{ title: 'Topic A list', items: [{ content: 'Paid-for task' }] }] }),
+      });
+      await generation;
+
+      expect(mockGroupsDb).toEqual([
+        expect.objectContaining({ topicId: 't1', tabId: 'tab-main', title: 'Topic A list' }),
+      ]);
+      expect(mockItemsDb.map((item) => item.content)).toEqual(['Paid-for task']);
+      expect(mockHistoryDb.map(({ topicId, tabId, role }) => ({ topicId, tabId, role }))).toEqual([
+        { topicId: 't1', tabId: 'tab-main', role: 'user' },
+        { topicId: 't1', tabId: 'tab-main', role: 'assistant' },
+      ]);
+      const state = useChecklistStore.getState();
+      expect(state.activeTopicId).toBe('t2');
+      expect(state.groups).toEqual([]);
+      expect(state.items).toEqual([]);
+      expect(state.history).toEqual([]);
+      expect(state.generatingTopicIds).toEqual([]);
+    });
+
+    it('keeps another topic usable while a generation runs in the background', async () => {
+      await useChecklistStore.getState().loadChecklist('t1');
+      const firstStarted = createDeferred<null>();
+      const firstProvider = createDeferred<{ content: string }>();
+      mockAskLlm.mockImplementationOnce((): Promise<{ content: string }> => {
+        firstStarted.resolve(null);
+        return firstProvider.promise;
+      });
+      mockAskLlm.mockResolvedValueOnce({
+        content: JSON.stringify({ groups: [{ title: 'Topic B list', items: [{ content: 'B task' }] }] }),
+      });
+
+      const generationA = useChecklistStore.getState().generateChecklist('t1', 'Plan topic A');
+      await firstStarted.promise;
+      await useChecklistStore.getState().loadChecklist('t2');
+
+      expect(useChecklistStore.getState().generatingTopicIds).toEqual(['t1']);
+      const extraTab = await useChecklistStore.getState().createTab('t2', 'Extra');
+      expect(extraTab).toEqual(expect.objectContaining({ topicId: 't2', name: 'Extra' }));
+
+      await useChecklistStore.getState().generateChecklist('t2', 'Plan topic B');
+      expect(mockAskLlm).toHaveBeenCalledTimes(2);
+      expect(useChecklistStore.getState().groups.map((group) => group.title)).toEqual(['Topic B list']);
+      expect(useChecklistStore.getState().generatingTopicIds).toEqual(['t1']);
+
+      firstProvider.resolve({ content: JSON.stringify({ groups: [{ title: 'Topic A list', items: [] }] }) });
+      await generationA;
+      expect(mockGroupsDb.map(({ topicId, title }) => ({ topicId, title }))).toEqual([
+        { topicId: 't2', title: 'Topic B list' },
+        { topicId: 't1', title: 'Topic A list' },
+      ]);
+      expect(useChecklistStore.getState().groups.map((group) => group.title)).toEqual(['Topic B list']);
+      expect(useChecklistStore.getState().generatingTopicIds).toEqual([]);
+    });
+
+    it('releases a running edit and its stream when another topic is opened', async () => {
+      await useChecklistStore.getState().loadChecklist('t1');
+      const streaming = createDeferred<null>();
+      const provider = createDeferred<typeof editResult>();
+      let lateToken: ((token: string) => void) | undefined;
+      let lateToolLog: ((log: string) => void) | undefined;
+      mockOrchestrateLlmLoop.mockImplementationOnce((...args: unknown[]): Promise<typeof editResult> => {
+        lateToken = args[3] as (token: string) => void;
+        lateToolLog = args[7] as (log: string) => void;
+        lateToken('Working on A');
+        lateToolLog('tool log of A');
+        streaming.resolve(null);
+        return provider.promise;
+      });
+      mockOrchestrateLlmLoop.mockResolvedValueOnce({ ...editResult, finalContent: 'Edited B' });
+
+      const editA = useChecklistStore.getState().applyLlmEdit('t1', 'Edit topic A');
+      await streaming.promise;
+      expect(useChecklistStore.getState().editingTopicId).toBe('t1');
+      expect(useChecklistStore.getState().streamingContent).toBe('Working on A');
+
+      await useChecklistStore.getState().loadChecklist('t2');
+      lateToken?.(' still streaming');
+      lateToolLog?.(' more log');
+
+      const state = useChecklistStore.getState();
+      expect(state.editing).toBe(false);
+      expect(state.editingTopicId).toBeNull();
+      expect(state.streamingContent).toBe('');
+      expect(state.toolLog).toBe('');
+      expect(state.lastToolLog).toBe('');
+      expect(state.lastEditSummary).toBe('');
+
+      await useChecklistStore.getState().applyLlmEdit('t2', 'Edit topic B');
+      expect(mockOrchestrateLlmLoop).toHaveBeenCalledTimes(2);
+      expect(useChecklistStore.getState().lastEditSummary).toBe('Edited B');
+
+      provider.resolve(editResult);
+      await editA;
+      expect(useChecklistStore.getState().lastEditSummary).toBe('Edited B');
+      expect(useChecklistStore.getState().lastToolLog).toBe('');
+    });
+
+    it('clears the previous topic edit summary and tool log when another topic loads', async () => {
+      await useChecklistStore.getState().loadChecklist('t1');
+      mockOrchestrateLlmLoop.mockImplementation((...args: unknown[]): Promise<typeof editResult> => {
+        (args[7] as (log: string) => void)('tool log of A');
+        return Promise.resolve({ ...editResult, finalContent: 'Edited A' });
+      });
+      await useChecklistStore.getState().applyLlmEdit('t1', 'Edit topic A');
+      expect(useChecklistStore.getState().lastEditSummary).toBe('Edited A');
+      expect(useChecklistStore.getState().lastToolLog).toBe('tool log of A');
+
+      await useChecklistStore.getState().loadChecklist('t2');
+
+      expect(useChecklistStore.getState().lastEditSummary).toBe('');
+      expect(useChecklistStore.getState().toolLog).toBe('');
+      expect(useChecklistStore.getState().lastToolLog).toBe('');
+    });
+
+    it('records a terminal history entry when navigation aborts an edit', async () => {
+      await useChecklistStore.getState().loadChecklist('t1');
+      const toolDone = createDeferred<null>();
+      const navigated = createDeferred<null>();
+      mockOrchestrateLlmLoop.mockImplementation(async (...args: unknown[]): Promise<typeof editResult> => {
+        const execute = args[6] as ExecuteTool;
+        await execute('add_checklist_group', JSON.stringify({ title: 'Committed before leaving' }), 1);
+        toolDone.resolve(null);
+        await navigated.promise;
+        await execute('add_checklist_group', JSON.stringify({ title: 'Too late' }), 2);
+        return editResult;
+      });
+
+      const edit = useChecklistStore.getState().applyLlmEdit('t1', 'Create groups');
+      await toolDone.promise;
+      await useChecklistStore.getState().loadChecklist('t2');
+      navigated.resolve(null);
+      await edit;
+
+      expect(mockGroupsDb.map(({ title }) => title)).toEqual(['Committed before leaving']);
+      const topicHistory = mockHistoryDb.filter(({ topicId }) => topicId === 't1');
+      expect(topicHistory.map(({ role, tabId }) => ({ role, tabId }))).toEqual([
+        { role: 'user', tabId: 'tab-main' },
+        { role: 'assistant', tabId: 'tab-main' },
+      ]);
+      expect(topicHistory[1]?.content).toBe('Edit stopped after 1 successful tool operation(s).');
+      expect(mockAddNotification).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('audit: checklist tool ids and failures', () => {
+    type ExecuteTool = (name: string, argumentsJson: string, iteration?: number) => Promise<string>;
+
+    const runTools = async (run: (execute: ExecuteTool) => Promise<void>): Promise<void> => {
+      mockOrchestrateLlmLoop.mockImplementation(async (...args: unknown[]): Promise<typeof editResult> => {
+        await run(args[6] as ExecuteTool);
+        return editResult;
+      });
+      await useChecklistStore.getState().applyLlmEdit('t1', 'Edit the checklist');
+    };
+
+    const seedSingleItem = async (): Promise<{ group: ChecklistGroup; item: ChecklistItem }> => {
+      await useChecklistStore.getState().loadChecklist('t1');
+      const group = await useChecklistStore.getState().createGroup('t1', 'Tasks');
+      if (!group) throw new Error('expected group to be created');
+      const item = await useChecklistStore.getState().addItem(group.id, 'Only task');
+      if (!item) throw new Error('expected item to be created');
+      mockAddNotification.mockClear();
+      return { group, item };
+    };
+
+    it.each([
+      ['an empty id', (_item: ChecklistItem): string => ''],
+      ['a one-character prefix', (item: ChecklistItem): string => item.id.slice(0, 1)],
+      ['a prefix one character short', (item: ChecklistItem): string => item.id.slice(0, 7)],
+    ])('does not delete the only item for %s', async (_label, makeId) => {
+      const { item } = await seedSingleItem();
+      let result = '';
+
+      await runTools(async (execute) => {
+        result = await execute('delete_checklist_items', JSON.stringify({ itemIds: [makeId(item)] }), 1);
+      });
+
+      expect(result).toMatch(/^Error: item .*not found/);
+      expect(mockItemsDb.map(({ id }) => id)).toEqual([item.id]);
+      expect(useChecklistStore.getState().items.map(({ id }) => id)).toEqual([item.id]);
+    });
+
+    it('does not resolve empty or one-character ids in the other tools', async () => {
+      const { group, item } = await seedSingleItem();
+      const results: string[] = [];
+
+      await runTools(async (execute) => {
+        results.push(await execute('reorder_checklist_groups', JSON.stringify({ groupId: '', toIndex: 0 }), 1));
+        results.push(await execute('reorder_checklist_items', JSON.stringify({ itemId: '', toIndex: 0 }), 2));
+        results.push(
+          await execute('set_checklist_item_order', JSON.stringify({ groupId: group.id, itemIds: [''] }), 3),
+        );
+        results.push(
+          await execute('update_checklist_item', JSON.stringify({ itemId: item.id.slice(0, 1), checked: true }), 4),
+        );
+        results.push(await execute('delete_checklist_group', JSON.stringify({ groupId: group.id.slice(0, 1) }), 5));
+      });
+
+      expect(results.map((result) => result.split('\n')[0])).toEqual([
+        'Error: group not found.',
+        'Error: item not found.',
+        'Error: item  not found in this group.',
+        'Error: item not found.',
+        'Error: group not found.',
+      ]);
+      expect(mockGroupsDb.map(({ id }) => id)).toEqual([group.id]);
+      expect(mockItemsDb).toEqual([expect.objectContaining({ id: item.id, checked: false })]);
+    });
+
+    it('still resolves the shortened ids the model is shown', async () => {
+      const { item } = await seedSingleItem();
+      let result = '';
+
+      await runTools(async (execute) => {
+        result = await execute('delete_checklist_items', JSON.stringify({ itemIds: [item.id.slice(0, 8)] }), 1);
+      });
+
+      expect(result).toContain('Success: Deleted 1 item(s).');
+      expect(mockItemsDb).toEqual([]);
+    });
+
+    it('warns when one call fails and another call of the same tool succeeds in the same round', async () => {
+      const { item } = await seedSingleItem();
+
+      await runTools(async (execute) => {
+        await execute('update_checklist_item', JSON.stringify({ itemId: 'ffffffff', checked: true }), 1);
+        await execute('update_checklist_item', JSON.stringify({ itemId: item.id.slice(0, 8), checked: true }), 1);
+      });
+
+      expect(mockItemsDb[0]?.checked).toBe(true);
+      expect(mockAddNotification).toHaveBeenCalledWith(
+        'Some checklist changes failed',
+        'update_checklist_item: item not found.',
+        'warning',
+      );
+    });
+
+    it('does not warn when the model retries a failed call in a later round and succeeds', async () => {
+      const { item } = await seedSingleItem();
+
+      await runTools(async (execute) => {
+        await execute('update_checklist_item', JSON.stringify({ itemId: 'ffffffff', checked: true }), 1);
+        await execute('update_checklist_item', JSON.stringify({ itemId: item.id.slice(0, 8), checked: true }), 2);
+      });
+
+      expect(mockAddNotification).not.toHaveBeenCalled();
+    });
+
+    it('treats an unknown tool as a failure, not a completed change', async () => {
+      await seedSingleItem();
+      let result = '';
+
+      await runTools(async (execute) => {
+        result = await execute('archive_checklist', '{}', 1);
+      });
+
+      expect(result).toMatch(/^Error: /);
+      expect(mockAddNotification).toHaveBeenCalledWith(
+        'Some checklist changes failed',
+        expect.stringContaining('archive_checklist'),
+        'warning',
+      );
+    });
+
+    it('reports a failed tool call as a flag instead of leaving it to the log text', async () => {
+      const { item } = await seedSingleItem();
+
+      mockOrchestrateLlmLoop.mockImplementation(async (...args: unknown[]): Promise<typeof editResult> => {
+        const execute = args[6] as ExecuteTool;
+        const result = await execute(
+          'update_checklist_item',
+          JSON.stringify({ itemId: item.id.slice(0, 8), content: 'Handle Error: timeout' }),
+          1,
+        );
+        (args[7] as (log: string) => void)(result);
+        return editResult;
+      });
+      await useChecklistStore.getState().applyLlmEdit('t1', 'Rename the task');
+
+      expect(useChecklistStore.getState().lastToolLog).toContain('Handle Error: timeout');
+      expect(useChecklistStore.getState().toolCallFailed).toBe(false);
+
+      await runTools(async (execute) => {
+        await execute('update_checklist_item', JSON.stringify({ itemId: 'ffffffff', checked: true }), 1);
+      });
+
+      expect(useChecklistStore.getState().toolCallFailed).toBe(true);
+    });
+  });
 });

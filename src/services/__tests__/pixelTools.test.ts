@@ -216,3 +216,46 @@ describe('pixel tools', () => {
     expect(prompt).not.toContain('rev');
   });
 });
+
+describe('pixel tools sprite resolution order', () => {
+  beforeEach((): void => {
+    getStateMock.mockReset();
+  });
+
+  it('prefers an exact sprite name over an id prefix', async () => {
+    const prefixed: PixelDocument = {
+      ...createDocument({ name: 'hero', width: 4, height: 4 }),
+      id: 'a1b2c3d4-prefixed',
+    };
+    const named: PixelDocument = { ...createDocument({ name: 'a', width: 4, height: 4 }), id: 'ffff0000-named' };
+    const state = makeState([prefixed, named]);
+    install(state);
+
+    const result = await call('pixel_edit', {
+      documentId: 'a',
+      operations: [{ type: 'set_pixels', points: [[0, 0]], color: 1 }],
+    });
+
+    expect(result).toContain('Applied');
+    const [afterPrefixed, afterNamed] = state.documents;
+    expect(afterNamed.layers[0].pixels[0]).toBe(1);
+    expect(afterPrefixed.layers[0].pixels[0]).not.toBe(1);
+  });
+
+  it('still resolves an id prefix when no sprite has that name', async () => {
+    const prefixed: PixelDocument = {
+      ...createDocument({ name: 'hero', width: 4, height: 4 }),
+      id: 'a1b2c3d4-prefixed',
+    };
+    const other: PixelDocument = { ...createDocument({ name: 'slime', width: 4, height: 4 }), id: 'ffff0000-other' };
+    const state = makeState([prefixed, other]);
+    install(state);
+
+    await call('pixel_edit', {
+      documentId: 'a1b2',
+      operations: [{ type: 'set_pixels', points: [[0, 0]], color: 1 }],
+    });
+
+    expect(state.documents[0].layers[0].pixels[0]).toBe(1);
+  });
+});
