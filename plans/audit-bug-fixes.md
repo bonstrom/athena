@@ -246,17 +246,17 @@ Verification: full check green after each merge (84 suites, 1526 tests). Nothing
 
 ## Phase 6: Analytics accounting
 
-Status: Not started
+Status: Complete
 
 Depends on Phase 1 (merge goes through the staging step).
 
-- [ ] **Merging a backup does not double-count.** `mergeBackup` overwrites `analyticsSnapshots` and the `analyticsRollupLedger` row in `userSettings`, so live days missing from the backup are re-added by the next rollup (`src/services/analyticsRollupService.ts` ~308-322, ~353-388). Test (`backupRestore.integration.test.ts`): live DB with messages on days 1-3, rolled up; merge a backup holding only day 1; run the rollup; expect day 2 and 3 snapshots unchanged. Fix: exclude `analyticsSnapshots`, the rollup ledger and marker rows, and `operationLeases` from merge; the next rollup adds genuinely new imported records through the ledger.
-- [ ] **Read the snapshot shape and decide how headline totals are sourced.** Before coding: check what `analyticsSnapshots` rows hold per day (cost, tokens, counts, per-model and per-provider breakdowns) against what `computeLocalStats` in `src/services/analyticsService.ts` (~398) returns. Record the finding and the chosen approach in this file. Preferred: totals, by-provider and by-model come from the snapshots plus any records not yet rolled up. If the snapshots lack a breakdown, extend the contribution and snapshot value shape (no index change, so no new Dexie `version()` is needed unless a stored shape must be migrated).
-- [ ] **Deleted topics keep their spend in headline totals.** Test (`analyticsService.test.ts`): roll up a topic costing $5, delete the topic, expect recorded cost, by-provider, by-model and the export to still include $5 and to equal the Trends sum. Fix per the decision above.
-- [ ] **Deleting never erases history through a rebuild.** `runRollup`'s rebuild-from-scratch path and `rebuildAnalyticsOwnership` recompute from live rows only. Test: after deleting a topic, a rebuild leaves that topic's spend in the snapshots. Fix: ledger entries whose source record no longer exists are kept as tombstones and re-applied on rebuild.
-- [ ] **`cleanDatabase` follows the same rule.** `src/services/databaseHealthService.ts` (~124-129) hard-deletes messages. Test (`databaseHealthService.test.ts`): totals before and after a clean are equal.
-- [ ] **Re-importing your own analytics export does not double "Combined".** `analyticsService.ts` (~809-815). Test: importing a file whose `deviceId` equals this device's is rejected with a notification. Fix: compare with `useAuthStore.getState().deviceId`.
-- [ ] **A malformed analytics import is rejected.** (~809; `Analytics.tsx` ~771.) Test: `{"format":"athena-analytics-v1","deviceId":"x","stats":{}}` is refused and not stored. Fix: a type guard over the `stats` fields the component reads.
+- [x] **Merging a backup does not double-count.** `mergeBackup` overwrites `analyticsSnapshots` and the `analyticsRollupLedger` row in `userSettings`, so live days missing from the backup are re-added by the next rollup (`src/services/analyticsRollupService.ts` ~308-322, ~353-388). Test (`backupRestore.integration.test.ts`): live DB with messages on days 1-3, rolled up; merge a backup holding only day 1; run the rollup; expect day 2 and 3 snapshots unchanged. Fix: exclude `analyticsSnapshots`, the rollup ledger and marker rows, and `operationLeases` from merge; the next rollup adds genuinely new imported records through the ledger.
+- [x] **Read the snapshot shape and decide how headline totals are sourced.** Before coding: check what `analyticsSnapshots` rows hold per day (cost, tokens, counts, per-model and per-provider breakdowns) against what `computeLocalStats` in `src/services/analyticsService.ts` (~398) returns. Record the finding and the chosen approach in this file. Preferred: totals, by-provider and by-model come from the snapshots plus any records not yet rolled up. If the snapshots lack a breakdown, extend the contribution and snapshot value shape (no index change, so no new Dexie `version()` is needed unless a stored shape must be migrated).
+- [x] **Deleted topics keep their spend in headline totals.** Test (`analyticsService.test.ts`): roll up a topic costing $5, delete the topic, expect recorded cost, by-provider, by-model and the export to still include $5 and to equal the Trends sum. Fix per the decision above.
+- [x] **Deleting never erases history through a rebuild.** `runRollup`'s rebuild-from-scratch path and `rebuildAnalyticsOwnership` recompute from live rows only. Test: after deleting a topic, a rebuild leaves that topic's spend in the snapshots. Fix: ledger entries whose source record no longer exists are kept as tombstones and re-applied on rebuild.
+- [x] **`cleanDatabase` follows the same rule.** `src/services/databaseHealthService.ts` (~124-129) hard-deletes messages. Test (`databaseHealthService.test.ts`): totals before and after a clean are equal.
+- [x] **Re-importing your own analytics export does not double "Combined".** `analyticsService.ts` (~809-815). Test: importing a file whose `deviceId` equals this device's is rejected with a notification. Fix: compare with `useAuthStore.getState().deviceId`.
+- [x] **A malformed analytics import is rejected.** (~809; `Analytics.tsx` ~771.) Test: `{"format":"athena-analytics-v1","deviceId":"x","stats":{}}` is refused and not stored. Fix: a type guard over the `stats` fields the component reads.
 
 ### Verification Plan
 
@@ -266,7 +266,35 @@ Depends on Phase 1 (merge goes through the staging step).
 
 ### Phase Summary
 
-_(write when phase completes)_
+Commit on `main`: "Keep analytics totals after deletes and stop double-counting on merge". Every item had a failing test first. Most new tests are in `src/services/__tests__/analyticsRetention.integration.test.ts` (fake-indexeddb, real services, real `TopicStore.deleteTopic`).
+
+**Design decision for headline totals.** A snapshot row has no per-model, per-operation, cache-token or summary figures, and counts differently from `computeLocalStats` (operations count as messages; provider tokens are raw). Sourcing totals from snapshots would have changed today's numbers for live data. So: **headline totals = live rows, exactly as before, plus ledger entries whose row no longer exists.**
+
+- `computeLocalStats` and `computeProviderBreakdown` read the `analyticsRollupLedger` row and add every `message:<id>` / `operation:<id>` entry whose id is not in the live tables. A record that still exists is counted from its row only, so nothing is counted twice and records not yet rolled up still count.
+- Each ledger entry gains an optional `usage` object (type, model, provider id, attributed prompt tokens, cache tokens, summary figures) so by-model, by-operation and summary cost survive deletion. It is outside the fingerprint, so changing it never touches a snapshot.
+- Topic deletion and `cleanDatabase` run a rollup first (`rollupBeforeDelete`), so records not yet rolled up reach the ledger before their rows go.
+- `rebuildAnalyticsOwnership` keeps ledger entries with no live row and rebuilds snapshots from them.
+- New module `src/services/analyticsLedger.ts` holds the ledger types and `collectRetiredRecords`.
+- No Dexie version or index change. Old ledger entries without `usage` are handled at read time.
+
+**Existing users on first load.** The startup rollup adds `usage` to the ledger entries of live records; snapshots are untouched. Topics deleted before this update that are still in the ledger start counting at once, so recorded cost rises to match Trends. They appear under their recorded provider, in a by-model row "Deleted records (model not recorded)"; deleted operations appear as "deleted (type not recorded)".
+
+**Other items.**
+
+- Merge skips `analyticsSnapshots`, `operationLeases`, and the `userSettings` rows for the ledger, marker, last id and `analyticsOwnershipRebuilt`.
+- `importAnalytics` rejects this device's own export, and validates `stats` with `readImportedStats` (required: `totalMessages`, `totalCost`, `messagesByType`, `messagesByModel`; other missing fields are filled with zero or empty values so older v1/v2 exports still import). Malformed sources already in `localStorage` are ignored on read.
+
+**Where totals can still disagree or lose spend.**
+
+- Message counts include deleted records (to match Trends); size distributions, attachments, latency and first/last activity cover existing rows only.
+- The legacy-cursor rebuild in `runRollup` (a database from before the ledger existed) still rebuilds from live rows only.
+- Other hard-delete paths (`ChatStore` `bulkDelete` / `delete`, one in `DebateStore`) do not roll up first. A record removed there before any rollup saw it is lost from both totals and Trends; rollups run after every reply, so the window is small.
+- A failed pre-delete rollup is logged and the deletion proceeds.
+- Merge does not import the backup's own deleted-topic history.
+- The ledger keeps one entry per record forever, as before.
+- No UI note says totals include deleted topics.
+
+Verification: full `npm run check` green on `main` (85 suites, 1716 tests) and `npm run build` succeeds. One fix was needed after merging: the new integration test's `summaryScheduler` mock lacked `registerLazySummaryHandler`, which `ChatStore` calls at import now that `TopicStore` imports it (Phase 2). Nothing was run in a browser.
 
 ## Phase 7: Remove the custom model and provider settings
 
@@ -295,8 +323,33 @@ Done together with the `forceTemperature` fix (Phase 3), in one commit, because 
 
 ## Final Recap
 
-_(write when all phases complete: summary of the entire piece of work)_
+All seven phases are complete on `main` (local commits, not pushed). 75 of the 76 planned items are done; the one left out on purpose is removing the provider-store add/delete actions (Phase 7). The suite went from 1440 tests in 83 suites to 1716 in 85 (three unused components and their suites were deleted). `npm run check` and `npm run build` pass.
+
+How it was done: each phase was implemented test-first, mostly by agents in separate git worktrees, and each agent's single commit was cherry-picked onto `main` and re-checked. One item's test passed before any change (the success path of a background request already wrote to its own topic) and was kept as a regression guard; every other bug was reproduced by a failing test before its fix.
+
+What changes for users, in order of visibility:
+
+- A reply keeps streaming when you leave the chat. While it runs, the send button in other chats is disabled with "Another chat is still replying".
+- Stop during Regenerate keeps the original question and answer.
+- Forking shows the new fork immediately; reloading a forked topic shows one fork, not all of them merged.
+- Backups from older versions restore and merge; backups from a newer version are refused with an "update the app" message.
+- Analytics totals no longer drop when a topic is deleted, so recorded cost may rise on first load to match Trends.
+- Mermaid diagrams keep their styling (unverified in a browser).
+- Deleting a sprite asks first and deletes its chat.
+- The temperature presets are hidden for models that take no temperature; the custom model and provider settings components are gone.
+
+Not verified anywhere: behaviour in a real browser, and behaviour against live providers. Things worth a manual look after deploying: a Mermaid diagram in light and dark themes; a Kimi model with web search; leaving a chat mid-reply and coming back; forking; restoring an old backup file; the Analytics page totals; a debate after reloading mid-round (Continue is refused for up to 75 s).
+
+Follow-ups noted but not done: the known gaps listed in each Phase Summary; the older global console filter list in `src/setupTests.ts`; the housekeeping items from the audit that were out of scope (stray committed files, unused dependencies, stale docs under `docs/`).
 
 ## Deployment Plan
 
-_(write when all phases complete: step-by-step deployment instructions)_
+1. Review the local commits: `git log --oneline e8457e1..main`.
+2. Run `npm run check`; expect 85 suites and 1716 tests passing.
+3. Optional but recommended: `npm start` and walk through the manual checks listed in the Final Recap, with a copy of real data (export a backup first from the deployed app).
+4. `git push origin main`.
+5. `npm run deploy` (runs the tests and the production build, then publishes `build/` to GitHub Pages).
+6. Open https://bonstrom.github.io/athena, hard-reload, and confirm the build stamp on the Settings page shows the new deploy time.
+7. There is no database schema change in this work (still version 23), so no migration runs on first load. The analytics ledger gains per-record usage details during the first background rollup; the Analytics totals may rise then if topics were deleted in the past.
+8. Rollback: `git revert` the affected phase commit and redeploy. No stored data needs converting back; the extra `usage` field on ledger entries and the `heartbeatAt` field on debate leases are ignored by the previous code.
+9. The agent branches `worktree-agent-*` are local leftovers whose commits are all on `main`; delete them with `git branch -D` when no longer wanted.
