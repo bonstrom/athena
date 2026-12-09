@@ -38,6 +38,7 @@ const mockLearningDaysAnyOfDelete = jest.fn<Promise<number>, [string[]]>().mockR
 const mockMessagesGet = jest.fn<Promise<Message | undefined>, [string]>();
 const mockMessagesUpdate = jest.fn<Promise<number>, [string, Partial<Message>]>();
 const mockRequestLazySummary = jest.fn<undefined, [string, string]>();
+const mockFetchMessages = jest.fn<Promise<void>, [string, string?]>();
 
 jest.mock('gpt-tokenizer', () => ({
   encode: jest.fn((text: string): number[] => new Array<number>(text.length).fill(0)),
@@ -64,6 +65,14 @@ jest.mock('../../store/ProviderStore', () => ({
     getState: (): { hasAnyApiKey: () => boolean; providers: [] } => ({
       hasAnyApiKey: (): boolean => mockHasAnyApiKey(),
       providers: [],
+    }),
+  },
+}));
+
+jest.mock('../../store/ChatStore', () => ({
+  useChatStore: {
+    getState: (): { fetchMessages: (topicId: string, forkId?: string) => Promise<void> } => ({
+      fetchMessages: (...args: [string, string?]): Promise<void> => mockFetchMessages(...args),
     }),
   },
 }));
@@ -1191,6 +1200,159 @@ describe('TopicStore.getTopicContext', () => {
     expect(mockTopicsUpdate).not.toHaveBeenCalled();
     expect(mockDbTransaction).not.toHaveBeenCalled();
   });
+
+  /** U1 A1 U2 A2 in creation order; `extra` rows are appended after them. */
+  const twoTurns = (extra: Message[] = [], u1Patch: Partial<Message> = {}): Message[] => [
+    createMessage({
+      id: 'u1',
+      topicId: 'topic-1',
+      type: 'user',
+      content: 'Q1',
+      created: '2024-01-01T00:00:00.000Z',
+      activeResponseId: 'a1',
+      ...u1Patch,
+    }),
+    createMessage({
+      id: 'a1',
+      topicId: 'topic-1',
+      type: 'assistant',
+      content: 'A1',
+      created: '2024-01-01T00:01:00.000Z',
+      parentMessageId: 'u1',
+    }),
+    createMessage({
+      id: 'u2',
+      topicId: 'topic-1',
+      type: 'user',
+      content: 'Q2',
+      created: '2024-01-01T00:02:00.000Z',
+      activeResponseId: 'a2',
+    }),
+    createMessage({
+      id: 'a2',
+      topicId: 'topic-1',
+      type: 'assistant',
+      content: 'A2',
+      created: '2024-01-01T00:03:00.000Z',
+      parentMessageId: 'u2',
+    }),
+    ...extra,
+  ];
+
+  describe('forking reloads the message list', () => {
+    it('loads the new fork into the chat once its rows are written', async () => {
+      const uuidSequence = ['fork-1', 'copy-u1', 'copy-a1'];
+      let uuidIndex = 0;
+      Object.defineProperty(globalThis, 'crypto', {
+        value: { randomUUID: jest.fn(() => uuidSequence[uuidIndex++] ?? `uuid-${uuidIndex}`) },
+        configurable: true,
+      });
+      useTopicStore.setState({
+        topics: [createTopic({ id: 'topic-1', name: 'Topic', forks: [], activeForkId: 'main' })],
+      });
+      mockDbMessages = twoTurns();
+      // What the chat would read from the database at the moment it is asked to reload.
+      const rowsWhenReloaded: Message[] = [];
+      let activeForkWhenReloaded: string | undefined;
+      mockFetchMessages.mockImplementation((): Promise<void> => {
+        rowsWhenReloaded.push(...lastBulkAddedMessages);
+        activeForkWhenReloaded = mockTopicsUpdate.mock.calls.at(-1)?.[1].activeForkId;
+        return Promise.resolve();
+      });
+
+      await useTopicStore.getState().forkTopic('topic-1', 'a1');
+
+      expect(mockFetchMessages).toHaveBeenCalledTimes(1);
+      expect(mockFetchMessages).toHaveBeenCalledWith('topic-1', 'fork-1');
+      expect(activeForkWhenReloaded).toBe('fork-1');
+      expect(rowsWhenReloaded.map((m) => [m.id, m.forkId, m.content])).toEqual([
+        ['copy-u1', 'fork-1', 'Q1'],
+        ['copy-a1', 'fork-1', 'A1'],
+      ]);
+    });
+
+    it('does not reload the chat when the fork could not be written', async () => {
+      const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation((..._args: unknown[]): void => {});
+      try {
+        useTopicStore.setState({
+          topics: [createTopic({ id: 'topic-1', name: 'Topic', forks: [], activeForkId: 'main' })],
+        });
+        mockDbMessages = twoTurns();
+        mockDbTransaction.mockRejectedValueOnce(new Error('write failed'));
+
+        await useTopicStore.getState().forkTopic('topic-1', 'a1');
+
+        expect(mockFetchMessages).not.toHaveBeenCalled();
+        expect(mockAddNotification).toHaveBeenCalledWith('Failed to fork topic', 'write failed');
+      } finally {
+        consoleErrorSpy.mockRestore();
+      }
+    });
+  });
+
+  describe('context order with a regenerated answer', () => {
+    // A1b answers U1 but was created after the second turn.
+    const regenerated = createMessage({
+      id: 'a1b',
+      topicId: 'topic-1',
+      type: 'assistant',
+      content: 'A1 regenerated',
+      created: '2024-01-01T00:04:00.000Z',
+      parentMessageId: 'u1',
+    });
+
+    beforeEach(() => {
+      mockAuthGetState.mockReturnValue({
+        defaultMaxContextMessages: 10,
+        maxContextTokens: 10000,
+        contextWindowRatio: 0.75,
+        messageRetrievalEnabled: false,
+      });
+      mockDbMessages = twoTurns([regenerated], { activeResponseId: 'a1b' });
+    });
+
+    it('places the regenerated answer directly after its question', async () => {
+      const context = await useTopicStore.getState().getTopicContext('topic-1');
+
+      expect(context.map((m) => m.id)).toEqual(['u1', 'a1b', 'u2', 'a2']);
+    });
+
+    it('keeps that order when the answer is found only through the newest-version fallback', async () => {
+      mockDbMessages = twoTurns([regenerated], { activeResponseId: undefined });
+
+      const context = await useTopicStore.getState().getTopicContext('topic-1');
+
+      expect(context.map((m) => m.id)).toEqual(['u1', 'a1b', 'u2', 'a2']);
+    });
+
+    it('keeps the regenerated answer to an earlier question when a later question is retried', async () => {
+      const context = await useTopicStore.getState().getTopicContext('topic-1', 'u2');
+
+      expect(context.map((m) => m.id)).toEqual(['u1', 'a1b']);
+    });
+
+    it('sends nothing from the question being regenerated onwards', async () => {
+      const context = await useTopicStore.getState().getTopicContext('topic-1', 'u1');
+
+      expect(context).toEqual([]);
+    });
+
+    it('lists the regenerated answer in conversation order in the history directory', async () => {
+      mockAuthGetState.mockReturnValue({
+        defaultMaxContextMessages: 2,
+        maxContextTokens: 10000,
+        contextWindowRatio: 0.75,
+        messageRetrievalEnabled: true,
+      });
+
+      const context = await useTopicStore.getState().getTopicContext('topic-1');
+
+      expect(context.filter((m) => m.id !== '__history_directory__').map((m) => m.id)).toEqual(['u2', 'a2']);
+      const directory = context.find((m) => m.id === '__history_directory__')?.content ?? '';
+      expect(directory.indexOf('|U|')).toBeLessThan(directory.indexOf('|A|'));
+      expect(directory).toContain('A1 regenerated');
+    });
+  });
 });
 
 describe('TopicStore actions', () => {
@@ -1354,6 +1516,29 @@ describe('TopicStore actions', () => {
     expect(topics[0].id).toBe('new-topic-id');
     expect(topics[1].id).toBe('existing');
     expect(mockAddNotification).not.toHaveBeenCalled();
+  });
+
+  describe('createTopic with settings chosen before the topic existed', () => {
+    it('stores the prompt selection and context limit on the new topic', async () => {
+      const created = await useTopicStore
+        .getState()
+        .createTopic('topic', { selectedPromptIds: ['prompt-1'], maxContextMessages: 5 });
+
+      expect(created?.selectedPromptIds).toEqual(['prompt-1']);
+      expect(created?.maxContextMessages).toBe(5);
+      expect(mockTopicsAdd).toHaveBeenCalledWith(
+        expect.objectContaining({ selectedPromptIds: ['prompt-1'], maxContextMessages: 5, mode: 'topic' }),
+      );
+      expect(useTopicStore.getState().topics[0].selectedPromptIds).toEqual(['prompt-1']);
+    });
+
+    it('leaves both unset when nothing was chosen', async () => {
+      const created = await useTopicStore.getState().createTopic('topic', {});
+
+      expect(created).not.toBeNull();
+      expect(created).not.toHaveProperty('selectedPromptIds');
+      expect(created).not.toHaveProperty('maxContextMessages');
+    });
   });
 
   it('renameTopic updates target name and sorts topics by updatedOn desc', async () => {

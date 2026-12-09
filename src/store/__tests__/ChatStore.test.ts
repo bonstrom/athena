@@ -3281,6 +3281,389 @@ describe('ChatStore', () => {
     expect(mockUpdateTopicModelId).toHaveBeenCalledWith('topic-1', mockDefaultModel.apiModelId);
   });
 
+  describe('forks and topic state', () => {
+    const loopResult = (text: string): LlmLoopResult => ({
+      finalContent: text,
+      totalPromptTokens: 10,
+      totalCompletionTokens: 5,
+      totalCachedTokens: 0,
+      totalCacheCreationTokens: 0,
+      totalSearchCount: 0,
+      toolLoopTrace: [],
+      lastResult: { content: text, rawContent: text, promptTokens: 10, completionTokens: 5, searchCount: 0 },
+    });
+
+    /** Runs `run` with the topic list holding exactly `topics`. */
+    const withTopics = async (topics: Topic[], run: () => Promise<void>): Promise<void> => {
+      const store = useTopicStore as unknown as { getState: () => TopicStoreState };
+      const originalGetState = store.getState;
+      store.getState = (): TopicStoreState => ({
+        topics,
+        getTopicContext: mockGetTopicContext,
+        updateTopicTimestamp: mockUpdateTopicTimestamp,
+        generateTopicName: mockGenerateTopicName,
+        updateTopicScratchpad: mockUpdateTopicScratchpad,
+        updateTopicModelId: mockUpdateTopicModelId,
+      });
+      try {
+        await run();
+      } finally {
+        store.getState = originalGetState;
+      }
+    };
+
+    /** Makes the message query return `rows`, narrowed by the fork filter the store asked for (if any). */
+    const serveRows = (rows: Message[]): void => {
+      mockDbSortBy.mockImplementation((): Promise<Message[]> => {
+        const forkFilter = mockDbAnd.mock.calls.at(-1)?.[0];
+        return Promise.resolve(forkFilter ? rows.filter(forkFilter) : rows);
+      });
+    };
+
+    const mainRow = createMessage({ id: 'main-1', topicId: 'topic-f', forkId: 'main', content: 'On main' });
+    const forkRow = createMessage({ id: 'fork-1', topicId: 'topic-f', forkId: 'f1', content: 'On the fork' });
+    const forkedTopic = createTopic({ id: 'topic-f', activeForkId: 'f1' });
+
+    describe('preloading', () => {
+      it('caches only the active fork, so opening the topic shows that fork', async () => {
+        await withTopics([forkedTopic], async () => {
+          serveRows([mainRow, forkRow]);
+
+          await useChatStore.getState().preloadTopics(['topic-f']);
+          await useChatStore.getState().fetchMessages('topic-f');
+
+          expect(useChatStore.getState().messagesByTopic['topic-f']).toEqual([forkRow]);
+        });
+      });
+
+      it('reads the fork from the database for a topic that is not in the topic list', async () => {
+        await withTopics([], async () => {
+          mockDbTopicsGet.mockResolvedValue(forkedTopic);
+          serveRows([mainRow, forkRow]);
+
+          await useChatStore.getState().preloadTopics(['topic-f']);
+
+          expect(useChatStore.getState().messagesByTopic['topic-f']).toEqual([forkRow]);
+        });
+      });
+
+      it('does not serve a cached list that belongs to another fork', async () => {
+        await withTopics([forkedTopic], async () => {
+          // Cached while main was active; the active fork changed afterwards.
+          useChatStore.setState({ messagesByTopic: { 'topic-f': [mainRow] } });
+          serveRows([mainRow, forkRow]);
+
+          await useChatStore.getState().fetchMessages('topic-f');
+
+          expect(useChatStore.getState().messagesByTopic['topic-f']).toEqual([forkRow]);
+          expect(useChatStore.getState().currentTopicId).toBe('topic-f');
+        });
+      });
+    });
+
+    describe('refreshTopicMessages', () => {
+      it('reads the active fork from the database when the topic list has not loaded', async () => {
+        await withTopics([], async () => {
+          mockDbTopicsGet.mockResolvedValue(forkedTopic);
+          serveRows([mainRow, forkRow]);
+
+          await useChatStore.getState().refreshTopicMessages('topic-f');
+
+          expect(mockDbTopicsGet).toHaveBeenCalledWith('topic-f');
+          expect(useChatStore.getState().messagesByTopic['topic-f']).toEqual([forkRow]);
+        });
+      });
+    });
+
+    describe('regenerating an answer that was created after later turns', () => {
+      const u1 = createMessage({
+        id: 'u-1',
+        type: 'user',
+        content: 'First question',
+        created: '2024-01-01T00:00:00.000Z',
+        activeResponseId: 'a-1b',
+      });
+      const a1 = createMessage({
+        id: 'a-1',
+        type: 'assistant',
+        content: 'First answer',
+        created: '2024-01-01T00:00:01.000Z',
+        parentMessageId: 'u-1',
+      });
+      const u2 = createMessage({
+        id: 'u-2',
+        type: 'user',
+        content: 'Second question',
+        created: '2024-01-01T00:00:02.000Z',
+        activeResponseId: 'a-2',
+      });
+      const a2 = createMessage({
+        id: 'a-2',
+        type: 'assistant',
+        content: 'Second answer',
+        created: '2024-01-01T00:00:03.000Z',
+        parentMessageId: 'u-2',
+      });
+      // A second answer to the first question, created last.
+      const a1b = createMessage({
+        id: 'a-1b',
+        type: 'assistant',
+        content: 'First answer, regenerated',
+        created: '2024-01-01T00:00:04.000Z',
+        parentMessageId: 'u-1',
+      });
+
+      it('asks the question the answer belongs to, not the nearest one above it', async () => {
+        const rows = [u1, a1, u2, a2, a1b];
+        useChatStore.setState({ currentTopicId: 'topic-1', messagesByTopic: { 'topic-1': rows } });
+        mockDbGet.mockImplementation((id: string) => Promise.resolve(rows.find((m) => m.id === id)));
+        mockOrchestrateLlmLoop.mockResolvedValue(loopResult('Third version'));
+
+        await useChatStore.getState().regenerateResponse('a-1b');
+
+        const sentContext = mockOrchestrateLlmLoop.mock.calls[0][2];
+        expect(sentContext.at(-1)).toEqual({ role: 'user', content: 'First question' });
+        expect(mockGetTopicContext).toHaveBeenCalledWith('topic-1', 'u-1', true);
+
+        const messages = useChatStore.getState().messagesByTopic['topic-1'] ?? [];
+        const newAnswer = messages.find((m) => m.content === 'Third version');
+        expect(newAnswer?.parentMessageId).toBe('u-1');
+        expect(messages.find((m) => m.id === 'u-1')?.activeResponseId).toBe(newAnswer?.id);
+        expect(messages.find((m) => m.id === 'u-2')).toEqual(u2);
+      });
+
+      it('falls back to the nearest question above for an answer without a parent', async () => {
+        const orphan = createMessage({
+          id: 'a-legacy',
+          type: 'assistant',
+          content: 'Legacy answer',
+          created: '2024-01-01T00:00:01.000Z',
+        });
+        useChatStore.setState({ currentTopicId: 'topic-1', messagesByTopic: { 'topic-1': [u1, orphan] } });
+        const sendSpy = jest.spyOn(useChatStore.getState(), 'sendMessageStream').mockResolvedValue();
+
+        await useChatStore.getState().regenerateResponse('a-legacy');
+
+        expect(sendSpy).toHaveBeenCalledWith('First question', 'topic-1', 'u-1');
+        sendSpy.mockRestore();
+      });
+    });
+
+    describe('a slow topic load that finishes after another topic was opened', () => {
+      const modelOfA: UserChatModel = createUserChatModel({ id: 'model-a', apiModelId: 'api-model-a', label: 'A' });
+      const topicA = createTopic({ id: 'topic-a', modelId: 'api-model-a' });
+      const topicB = createTopic({ id: 'topic-b' });
+      const rowOfA = createMessage({ id: 'a-row', topicId: 'topic-a' });
+      const rowOfB = createMessage({ id: 'b-row', topicId: 'topic-b' });
+
+      it('keeps the topic opened last, and still caches the slow one', async () => {
+        await withTopics([topicA, topicB], async () => {
+          mockGetAvailableModels.mockReturnValue([mockDefaultModel, modelOfA]);
+          useChatStore.setState({
+            currentTopicId: null,
+            selectedModel: mockDefaultModel,
+            messagesByTopic: { 'topic-b': [rowOfB] },
+          });
+          const slowRows = createDeferred<Message[]>();
+          mockDbSortBy.mockReturnValueOnce(slowRows.promise);
+
+          const loadingA = useChatStore.getState().fetchMessages('topic-a');
+          await useChatStore.getState().fetchMessages('topic-b');
+          useChatStore.setState({ visibleMessageCount: 30, webSearchEnabled: true });
+          slowRows.resolve([rowOfA]);
+          await loadingA;
+
+          const state = useChatStore.getState();
+          expect(state.currentTopicId).toBe('topic-b');
+          expect(state.selectedModel).toEqual(mockDefaultModel);
+          expect(state.visibleMessageCount).toBe(30);
+          expect(state.webSearchEnabled).toBe(true);
+          expect(state.messagesByTopic['topic-a']).toEqual([rowOfA]);
+          expect(state.messagesByTopic['topic-b']).toEqual([rowOfB]);
+        });
+      });
+
+      it('still opens the slow topic when nothing else was opened meanwhile', async () => {
+        await withTopics([topicA, topicB], async () => {
+          mockGetAvailableModels.mockReturnValue([mockDefaultModel, modelOfA]);
+          useChatStore.setState({ currentTopicId: 'topic-b', selectedModel: mockDefaultModel });
+          mockDbSortBy.mockResolvedValueOnce([rowOfA]);
+
+          await useChatStore.getState().fetchMessages('topic-a');
+
+          expect(useChatStore.getState().currentTopicId).toBe('topic-a');
+          expect(useChatStore.getState().selectedModel).toEqual(modelOfA);
+        });
+      });
+    });
+
+    describe('clearCurrentTopic', () => {
+      it('leaves no topic open and keeps the cache and a running request', () => {
+        const controller = new AbortController();
+        useChatStore.setState({
+          currentTopicId: 'topic-1',
+          messagesByTopic: { 'topic-1': [createMessage({ id: 'kept' })] },
+          sending: true,
+          abortController: controller,
+          currentRequestTopicId: 'topic-1',
+          pendingSuggestions: ['Old suggestion'],
+        });
+
+        useChatStore.getState().clearCurrentTopic();
+
+        const state = useChatStore.getState();
+        expect(state.currentTopicId).toBeNull();
+        expect(state.messagesByTopic['topic-1']).toHaveLength(1);
+        expect(state.sending).toBe(true);
+        expect(state.abortController).toBe(controller);
+        expect(state.currentRequestTopicId).toBe('topic-1');
+        expect(state.pendingSuggestions).toBeNull();
+        useChatStore.setState({ sending: false, abortController: null, currentRequestTopicId: null });
+      });
+
+      it('is not undone by a topic load that was still running', async () => {
+        const slowRows = createDeferred<Message[]>();
+        mockDbSortBy.mockReturnValueOnce(slowRows.promise);
+        const loading = useChatStore.getState().fetchMessages('topic-1');
+
+        useChatStore.getState().clearCurrentTopic();
+        slowRows.resolve([createMessage({ id: 'late' })]);
+        await loading;
+
+        expect(useChatStore.getState().currentTopicId).toBeNull();
+        expect(useChatStore.getState().messagesByTopic['topic-1']).toHaveLength(1);
+      });
+
+      it('lets a reply that was already streaming finish into its own topic', async () => {
+        useChatStore.setState({ currentTopicId: 'topic-1', messagesByTopic: { 'topic-1': [] } });
+        const started = createDeferred<null>();
+        const result = createDeferred<LlmLoopResult>();
+        mockOrchestrateLlmLoop.mockImplementationOnce((): Promise<LlmLoopResult> => {
+          started.resolve(null);
+          return result.promise;
+        });
+
+        const sendPromise = useChatStore.getState().sendMessageStream('Question', 'topic-1');
+        await started.promise;
+        useChatStore.getState().clearCurrentTopic();
+        result.resolve(loopResult('Answer'));
+        await sendPromise;
+
+        const state = useChatStore.getState();
+        expect(state.currentTopicId).toBeNull();
+        expect((state.messagesByTopic['topic-1'] ?? []).find((m) => m.type === 'assistant')?.content).toBe('Answer');
+        expect(state.sending).toBe(false);
+      });
+    });
+
+    describe('reply suggestions', () => {
+      const suggestionsReply = {
+        content: '["One?", "Two?", "Three?"]',
+        promptTokens: 20,
+        completionTokens: 5,
+      };
+
+      beforeEach(() => {
+        mockAuthGetState.mockReturnValue({
+          customInstructions: '',
+          scratchpadRules: 'Rules',
+          predefinedPrompts: [],
+          messageRetrievalEnabled: false,
+          aiSummaryEnabled: false,
+          replyPredictionEnabled: true,
+          replyPredictionModel: 'same',
+          llmModelSelected: 'qwen3.5-0.8b',
+          llmModelDownloadStatus: {},
+        });
+        mockOrchestrateLlmLoop.mockResolvedValue(loopResult('The answer'));
+      });
+
+      it('are discarded when another topic was opened before they arrived', async () => {
+        const suggestions = createDeferred<AskLlmResult>();
+        mockAskLlm.mockReturnValueOnce(suggestions.promise);
+
+        await useChatStore.getState().sendMessageStream('Question', 'topic-1');
+        mockDbSortBy.mockResolvedValueOnce([createMessage({ id: 'other', topicId: 'topic-2' })]);
+        await useChatStore.getState().fetchMessages('topic-2');
+        suggestions.resolve(suggestionsReply);
+        await new Promise<void>((resolve) => setTimeout(resolve, 20));
+
+        expect(mockAskLlm).toHaveBeenCalledTimes(1);
+        expect(useChatStore.getState().pendingSuggestions).toBeNull();
+        expect(useChatStore.getState().isSuggestionsLoading).toBe(false);
+      });
+
+      it('do not show as loading in another chat when the reply finishes in the background', async () => {
+        const started = createDeferred<null>();
+        const result = createDeferred<LlmLoopResult>();
+        mockOrchestrateLlmLoop.mockImplementationOnce((): Promise<LlmLoopResult> => {
+          started.resolve(null);
+          return result.promise;
+        });
+        const suggestions = createDeferred<AskLlmResult>();
+        mockAskLlm.mockReturnValueOnce(suggestions.promise);
+
+        const sendPromise = useChatStore.getState().sendMessageStream('Question', 'topic-1');
+        await started.promise;
+        mockDbSortBy.mockResolvedValueOnce([createMessage({ id: 'other', topicId: 'topic-2' })]);
+        await useChatStore.getState().fetchMessages('topic-2');
+        result.resolve(loopResult('The answer'));
+        await sendPromise;
+
+        expect(useChatStore.getState().isSuggestionsLoading).toBe(false);
+        suggestions.resolve(suggestionsReply);
+        await new Promise<void>((resolve) => setTimeout(resolve, 20));
+        expect(useChatStore.getState().pendingSuggestions).toBeNull();
+      });
+
+      it('are shown when the user is still in the topic that asked', async () => {
+        const suggestions = createDeferred<AskLlmResult>();
+        mockAskLlm.mockReturnValueOnce(suggestions.promise);
+
+        await useChatStore.getState().sendMessageStream('Question', 'topic-1');
+        suggestions.resolve(suggestionsReply);
+        await new Promise<void>((resolve) => setTimeout(resolve, 20));
+
+        expect(useChatStore.getState().pendingSuggestions).toEqual(['One?', 'Two?', 'Three?']);
+      });
+    });
+
+    describe('updateMessageContext on a topic that is not open', () => {
+      it('updates the cached list of the topic the message belongs to', async () => {
+        const openRow = createMessage({ id: 'open-row', topicId: 'topic-1' });
+        const otherRow = createMessage({ id: 'other-row', topicId: 'topic-2' });
+        useChatStore.setState({
+          currentTopicId: 'topic-1',
+          messagesByTopic: { 'topic-1': [openRow], 'topic-2': [otherRow] },
+        });
+
+        await useChatStore.getState().updateMessageContext('other-row', true);
+
+        expect(mockDbUpdate).toHaveBeenCalledWith('other-row', { includeInContext: true });
+        const state = useChatStore.getState();
+        expect(state.messagesByTopic['topic-2']).toEqual([{ ...otherRow, includeInContext: true }]);
+        expect(state.messagesByTopic['topic-1']).toEqual([openRow]);
+      });
+
+      it('updates a cached topic when no topic is open', async () => {
+        const otherRow = createMessage({ id: 'other-row', topicId: 'topic-2' });
+        useChatStore.setState({ currentTopicId: null, messagesByTopic: { 'topic-2': [otherRow] } });
+
+        await useChatStore.getState().updateMessageContext('other-row', true);
+
+        expect(useChatStore.getState().messagesByTopic['topic-2']?.[0].includeInContext).toBe(true);
+      });
+
+      it('does not create a list for a message that is not cached', async () => {
+        useChatStore.setState({ currentTopicId: 'topic-1', messagesByTopic: {} });
+
+        await useChatStore.getState().updateMessageContext('unknown', true);
+
+        expect(useChatStore.getState().messagesByTopic).toEqual({});
+      });
+    });
+  });
+
   describe('stopping a regenerate', () => {
     it('keeps the original question and its previous answer, and removes only the new placeholder', async () => {
       const question = createMessage({

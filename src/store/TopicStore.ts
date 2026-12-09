@@ -3,6 +3,7 @@ import { useNotificationStore } from './NotificationStore';
 import { encode } from 'gpt-tokenizer';
 import { athenaDb, Message, Topic, TopicMode } from '../database/AthenaDb';
 import { useAuthStore } from './AuthStore';
+import { useChatStore } from './ChatStore';
 import { useProviderStore } from './ProviderStore';
 import { askLlm } from '../services/llmService';
 import {
@@ -119,6 +120,12 @@ function mergeClarifications(messages: Message[]): Message[] {
   return result;
 }
 
+/** Per-topic settings that can be chosen before a topic exists (the Home composer). */
+export interface NewTopicSettings {
+  selectedPromptIds?: string[];
+  maxContextMessages?: number;
+}
+
 interface TopicState {
   topics: Topic[];
   loading: boolean;
@@ -127,7 +134,8 @@ interface TopicState {
   visibleTopicCount: number;
   increaseVisibleTopicCount: () => void;
   loadTopics: () => Promise<void>;
-  createTopic: (mode?: TopicMode) => Promise<Topic | null>;
+  /** `initial` carries settings the user chose in the composer before the topic existed. */
+  createTopic: (mode?: TopicMode, initial?: NewTopicSettings) => Promise<Topic | null>;
   renameTopic: (id: string, name: string) => Promise<void>;
   setTopics: (topics: Topic[]) => void;
   updateTopicName: (id: string, name: string) => void;
@@ -188,7 +196,7 @@ export const useTopicStore = create<TopicState>((set, get) => ({
     }
   },
 
-  createTopic: async (mode: TopicMode = 'topic'): Promise<Topic | null> => {
+  createTopic: async (mode: TopicMode = 'topic', initial?: NewTopicSettings): Promise<Topic | null> => {
     try {
       const newTopic: Topic = {
         id: crypto.randomUUID(),
@@ -204,6 +212,10 @@ export const useTopicStore = create<TopicState>((set, get) => ({
         isDeleted: false,
         updatedOn: new Date().toISOString(),
         mode,
+        ...(initial?.selectedPromptIds && initial.selectedPromptIds.length > 0
+          ? { selectedPromptIds: initial.selectedPromptIds }
+          : {}),
+        ...(initial?.maxContextMessages !== undefined ? { maxContextMessages: initial.maxContextMessages } : {}),
       };
 
       await athenaDb.topics.add(newTopic);
@@ -283,43 +295,54 @@ export const useTopicStore = create<TopicState>((set, get) => ({
       }
     }
 
-    // Filter for active sequence: User messages and their active assistant responses
+    // Filter for active sequence: User messages and their active assistant responses,
+    // in conversation order. A regenerated answer is created after later turns but
+    // belongs directly after its question, which is where the chat shows it.
     const activeSequence: Message[] = [];
     const userMessageMap = new Map<string, Message>();
+    let pastCutoff = false;
 
     for (const m of sorted) {
       if (m.isDeleted) continue;
-      if (excludeAfterId && m.id === excludeAfterId) break;
+      if (excludeAfterId && m.id === excludeAfterId) {
+        // Nothing from here on is part of the context, except an active answer to a
+        // question from before the cutoff (handled below).
+        pastCutoff = true;
+        continue;
+      }
+
+      if (m.type === 'assistant' && m.parentMessageId) {
+        const parent = userMessageMap.get(m.parentMessageId);
+        if (!parent) continue;
+        const versions = assistantByParent.get(m.parentMessageId) ?? [];
+        // Prefer a valid, non-deleted active response. A stale pointer left
+        // behind after deletion must not hide the newest surviving answer.
+        const storedActiveId = parent.activeResponseId;
+        const activeId =
+          storedActiveId && versions.some((version) => version.id === storedActiveId)
+            ? storedActiveId
+            : versions.length > 0
+              ? versions[versions.length - 1].id
+              : null;
+        if (activeId !== m.id) continue;
+
+        const parentIndex = activeSequence.indexOf(parent);
+        const nextTurnIndex = activeSequence.findIndex((other, index) => index > parentIndex && other.type === 'user');
+        if (nextTurnIndex === -1) {
+          activeSequence.push(m);
+        } else {
+          activeSequence.splice(nextTurnIndex, 0, m);
+        }
+        continue;
+      }
+
+      if (pastCutoff) continue;
 
       if (m.type === 'user') {
         userMessageMap.set(m.id, m);
-        activeSequence.push(m);
-      } else if (m.type === 'assistant') {
-        if (m.parentMessageId) {
-          const parent = userMessageMap.get(m.parentMessageId);
-          if (parent) {
-            const versions = assistantByParent.get(m.parentMessageId) ?? [];
-            // Prefer a valid, non-deleted active response. A stale pointer left
-            // behind after deletion must not hide the newest surviving answer.
-            const storedActiveId = parent.activeResponseId;
-            const activeId =
-              storedActiveId && versions.some((version) => version.id === storedActiveId)
-                ? storedActiveId
-                : versions.length > 0
-                  ? versions[versions.length - 1].id
-                  : null;
-            if (activeId === m.id) {
-              activeSequence.push(m);
-            }
-          }
-        } else {
-          // Legacy or standalone assistant message
-          activeSequence.push(m);
-        }
-      } else {
-        // aiNote, system, etc.
-        activeSequence.push(m);
       }
+      // User rows, legacy or standalone assistant rows, aiNote, system, etc.
+      activeSequence.push(m);
     }
 
     // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- defensive against runtime falsy values
@@ -349,8 +372,9 @@ export const useTopicStore = create<TopicState>((set, get) => ({
     const aiNotes = activeSequence.filter((m) => m.type === 'aiNote');
 
     const combined = [...pinned, ...recent, ...aiNotes];
-    const unique = Array.from(new Map(combined.map((m) => [m.id, m])).values());
-    let base = unique.sort((a, b) => new Date(a.created).getTime() - new Date(b.created).getTime());
+    const includedInBase = new Set(combined.map((m) => m.id));
+    // Keep conversation order (not creation order, which misplaces regenerated answers).
+    let base = activeSequence.filter((m) => includedInBase.has(m.id));
 
     // Truncate large messages in base to keep the window lean.
     // Keep the last few messages at full fidelity so the LLM has enough context for
@@ -628,8 +652,7 @@ export const useTopicStore = create<TopicState>((set, get) => ({
 
       const updatedForks = [...baseForks, newFork];
 
-      // 1. Query and prepare messages BEFORE touching state, so the reactive
-      //    fetchMessages in ChatView always finds the copied messages in the DB.
+      // 1. Query and prepare the messages to copy.
       const allMessages = await athenaDb.messages
         .where('topicId')
         .equals(topicId)
@@ -657,9 +680,8 @@ export const useTopicStore = create<TopicState>((set, get) => ({
         activeResponseId: m.activeResponseId ? idMap[m.activeResponseId] : undefined,
       }));
 
-      // 2. Write messages + topic update atomically, THEN update React state.
-      //    This prevents the reactive fetchMessages (triggered by activeForkId
-      //    changing in state) from running before the messages are in the DB.
+      // 2. Write messages + topic update atomically, THEN update state, so the
+      //    reload below finds the copied messages in the DB.
       await athenaDb.transaction('rw', [athenaDb.topics, athenaDb.messages], async () => {
         if (newMessages.length > 0) {
           await athenaDb.messages.bulkAdd(newMessages);
@@ -671,12 +693,15 @@ export const useTopicStore = create<TopicState>((set, get) => ({
         });
       });
 
-      // 3. Update Zustand state — this triggers ChatView's useEffect which now
-      //    safely calls fetchMessages with data already present in the DB.
+      // 3. Update Zustand state.
       const now = new Date().toISOString();
       set((state) => ({
         topics: updateTopicAndSort(state.topics, topicId, { forks: updatedForks, activeForkId: newForkId }, now),
       }));
+
+      // 4. Nothing reacts to activeForkId changing, so load the new fork's rows
+      //    into the chat here. Without this the list keeps showing the old fork.
+      await useChatStore.getState().fetchMessages(topicId, newForkId);
     } catch (err) {
       console.error('Failed to fork topic', err);
       const message = err instanceof Error ? err.message : String(err);

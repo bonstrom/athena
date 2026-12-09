@@ -54,7 +54,7 @@ import ScratchpadDialog from './ScratchpadDialog';
 import { useAuthStore } from '../store/AuthStore';
 import { useProviderStore } from '../store/ProviderStore';
 import { useChatStore } from '../store/ChatStore';
-import { useTopicStore } from '../store/TopicStore';
+import { NewTopicSettings, useTopicStore } from '../store/TopicStore';
 import { useUiStore } from '../store/UiStore';
 import { isDeepSeekPeakHours } from './ModelSelector';
 import { formatCost } from '../utils/currency';
@@ -102,7 +102,11 @@ Description:`;
 
 interface ComposerProps {
   sending: boolean;
-  onSend: (content: string, attachments?: Attachment[]) => void;
+  /**
+   * `newTopicSettings` is passed only when no chat is open (Home) and the user chose a
+   * prompt or context limit: the sender applies them to the topic it creates.
+   */
+  onSend: (content: string, attachments?: Attachment[], newTopicSettings?: NewTopicSettings) => void;
   isMobile: boolean;
   forksCollapsed?: boolean;
   onToggleForks?: () => void;
@@ -201,13 +205,18 @@ const Composer: React.FC<ComposerProps> = ({ sending, onSend, isMobile, forksCol
   const [pages, setPages] = useState<Page[]>([{ id: crypto.randomUUID(), title: 'Page 1', content: '' }]);
   const [activePageIndex, setActivePageIndex] = useState(0);
   const [localMaxContext, setLocalMaxContext] = useState<number | null>(null);
+  // With no chat open there is no topic to save these on yet; they go to the topic created on send.
+  const [draftPromptIds, setDraftPromptIds] = useState<string[]>([]);
+  const [draftMaxContext, setDraftMaxContext] = useState<number | null>(null);
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [promptAnchorEl, setPromptAnchorEl] = useState<null | HTMLElement>(null);
   const [inputValue, setInputValue] = useState('');
   const [isListening, setIsListening] = useState(false);
 
   const topic = topicStore.topics.find((t) => t.id === currentTopicId);
-  const hasSelectedPrompt = (topic?.selectedPromptIds?.length ?? 0) > 0;
+  const selectedPromptIds = currentTopicId ? (topic?.selectedPromptIds ?? []) : draftPromptIds;
+  const maxContextMessages = currentTopicId ? topic?.maxContextMessages : (draftMaxContext ?? undefined);
+  const hasSelectedPrompt = selectedPromptIds.length > 0;
 
   const availableModels = getAvailableModels();
   const hasMiniMaxKey = providers.some((p) => p.id === 'builtin-minimax' && !!p.apiKeyEncrypted);
@@ -382,7 +391,17 @@ const Composer: React.FC<ComposerProps> = ({ sending, onSend, isMobile, forksCol
 
     if (!combinedContent && attachments.length === 0) return;
 
-    onSend(combinedContent, attachments);
+    const newTopicSettings: NewTopicSettings = {
+      ...(draftPromptIds.length > 0 ? { selectedPromptIds: draftPromptIds } : {}),
+      ...(draftMaxContext !== null ? { maxContextMessages: draftMaxContext } : {}),
+    };
+    if (!currentTopicId && Object.keys(newTopicSettings).length > 0) {
+      onSend(combinedContent, attachments, newTopicSettings);
+    } else {
+      onSend(combinedContent, attachments);
+    }
+    setDraftPromptIds([]);
+    setDraftMaxContext(null);
     questionRef.current = '';
     setInputValue('');
     setIsExpanded(false);
@@ -526,6 +545,8 @@ const Composer: React.FC<ComposerProps> = ({ sending, onSend, isMobile, forksCol
 
   useEffect(() => {
     setLocalMaxContext(null);
+    setDraftPromptIds([]);
+    setDraftMaxContext(null);
   }, [currentTopicId]);
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>): void => {
@@ -1078,18 +1099,11 @@ const Composer: React.FC<ComposerProps> = ({ sending, onSend, isMobile, forksCol
                 <Typography
                   variant="caption"
                   color="text.secondary">
-                  Recent messages:{' '}
-                  {localMaxContext ??
-                    topicStore.topics.find((t) => t.id === currentTopicId)?.maxContextMessages ??
-                    defaultMaxContextMessages}
+                  Recent messages: {localMaxContext ?? maxContextMessages ?? defaultMaxContextMessages}
                 </Typography>
               </Box>
               <Slider
-                value={
-                  localMaxContext ??
-                  topicStore.topics.find((t) => t.id === currentTopicId)?.maxContextMessages ??
-                  defaultMaxContextMessages
-                }
+                value={localMaxContext ?? maxContextMessages ?? defaultMaxContextMessages}
                 min={1}
                 max={50}
                 step={1}
@@ -1099,8 +1113,10 @@ const Composer: React.FC<ComposerProps> = ({ sending, onSend, isMobile, forksCol
                 onChangeCommitted={(_, value): void => {
                   if (currentTopicId) {
                     void topicStore.updateTopicMaxContextMessages(currentTopicId, value);
-                    setLocalMaxContext(null);
+                  } else {
+                    setDraftMaxContext(value);
                   }
+                  setLocalMaxContext(null);
                 }}
                 valueLabelDisplay="auto"
                 size="small"
@@ -1531,7 +1547,7 @@ const Composer: React.FC<ComposerProps> = ({ sending, onSend, isMobile, forksCol
                   <IconButton
                     onClick={handleTempClick}
                     disabled={sending}
-                    color={topic?.maxContextMessages !== undefined ? 'primary' : 'default'}
+                    color={maxContextMessages !== undefined ? 'primary' : 'default'}
                     aria-label="Chat settings">
                     <TuneIcon />
                   </IconButton>
@@ -1638,17 +1654,19 @@ const Composer: React.FC<ComposerProps> = ({ sending, onSend, isMobile, forksCol
                 }}>
                 <ListSubheader sx={{ bgcolor: 'transparent', fontWeight: 'bold' }}>Predefined Prompts</ListSubheader>
                 {predefinedPrompts.map((prompt) => {
-                  const isSelected = topic?.selectedPromptIds?.includes(prompt.id) ?? false;
+                  const isSelected = selectedPromptIds.includes(prompt.id);
                   return (
                     <MenuItem
                       key={prompt.id}
                       onClick={(): void => {
-                        if (!currentTopicId) return;
-                        const currentIds = topic?.selectedPromptIds ?? [];
                         const newIds = isSelected
-                          ? currentIds.filter((id) => id !== prompt.id)
-                          : [...currentIds, prompt.id];
-                        void topicStore.updateTopicPromptSelection(currentTopicId, newIds);
+                          ? selectedPromptIds.filter((id) => id !== prompt.id)
+                          : [...selectedPromptIds, prompt.id];
+                        if (currentTopicId) {
+                          void topicStore.updateTopicPromptSelection(currentTopicId, newIds);
+                        } else {
+                          setDraftPromptIds(newIds);
+                        }
                       }}>
                       <ListItemText primary={prompt.name} />
                       <Box

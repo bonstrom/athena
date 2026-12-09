@@ -187,6 +187,8 @@ interface ChatStore {
   setAutoReadEnabled: (enabled: boolean) => void;
   setSending: (value: boolean) => void;
   fetchMessages: (topicId: string, forkId?: string) => Promise<void>;
+  /** No chat is open (the Home page). Cached messages and a running request are left alone. */
+  clearCurrentTopic: () => void;
   increaseVisibleMessageCount: () => void;
   toggleShowAllMessages: () => void;
   resetVisibleMessageCount: () => void;
@@ -262,6 +264,18 @@ interface ChatStore {
 }
 
 let preloadInFlight = new Set<string>();
+
+// Counts the calls that decide which topic is open (fetchMessages, clearCurrentTopic).
+// A load that finishes after a newer call only fills the cache; it must not reopen its topic.
+let topicOpenRequest = 0;
+
+// Identifies the newest reply-suggestion call; an older one must not touch the shared flags.
+let suggestionRequest = 0;
+
+/** The topic's row from the loaded topic list, or from the database when the list has not loaded yet. */
+async function findTopic(topicId: string): Promise<Topic | undefined> {
+  return useTopicStore.getState().topics.find((t) => t.id === topicId) ?? (await athenaDb.topics.get(topicId));
+}
 
 // Bounded LRU cache for per-topic message histories. Keeps the in-memory
 // messagesByTopic from growing without bound as topics are preloaded/visited.
@@ -378,13 +392,16 @@ export const useChatStore = create<ChatStore>((set, get) => ({
 
     try {
       const results = await Promise.all(
-        unloaded.map((topicId) =>
-          athenaDb.messages
+        unloaded.map(async (topicId) => {
+          // Cache what opening the topic would show: its active fork only.
+          const activeForkId = (await findTopic(topicId))?.activeForkId ?? 'main';
+          const msgs = await athenaDb.messages
             .where('topicId')
             .equals(topicId)
-            .sortBy('created')
-            .then((msgs) => ({ topicId, msgs })),
-        ),
+            .and((m) => m.forkId === activeForkId)
+            .sortBy('created');
+          return { topicId, msgs };
+        }),
       );
 
       set((state) => {
@@ -557,31 +574,35 @@ export const useChatStore = create<ChatStore>((set, get) => ({
   },
 
   fetchMessages: async (topicId: string, forkId?: string): Promise<void> => {
+    const requestId = ++topicOpenRequest;
+
     // After a page reload the chat can mount before the topic list has loaded. Read the topic
     // from the database then, or its saved model and active fork would be ignored.
-    const topic = useTopicStore.getState().topics.find((t) => t.id === topicId) ?? (await athenaDb.topics.get(topicId));
+    const topic = await findTopic(topicId);
     const activeForkId = forkId ?? topic?.activeForkId ?? 'main';
 
-    // Restore per-chat model if the topic has one saved
-    if (topic?.modelId) {
-      const available = getAvailableModels();
-      const savedModel = available.find((m) => m.apiModelId === topic.modelId);
-      if (savedModel) {
-        set({ selectedModel: savedModel });
-      }
-    }
-
-    // If already cached and on the main fork, just switch to it instantly
-    const cached = get().messagesByTopic[topicId];
-    if (cached !== undefined && !forkId) {
-      touchTopic(topicId);
-      set({
+    // Only the latest call opens its topic. An older one that finishes late (a slow
+    // database read) would otherwise pull the user back to a chat they already left.
+    const openTopic = (): Partial<ChatStore> => {
+      if (requestId !== topicOpenRequest) return {};
+      // Restore per-chat model if the topic has one saved
+      const savedModel = topic?.modelId ? getAvailableModels().find((m) => m.apiModelId === topic.modelId) : undefined;
+      return {
+        ...(savedModel ? { selectedModel: savedModel } : {}),
         currentTopicId: topicId,
         isInitialLoad: true,
         visibleMessageCount: 10,
         autoReadEnabled: false,
         webSearchEnabled: false,
-      });
+      };
+    };
+
+    // If already cached, just switch to it instantly. A cached list from another fork
+    // (cached before the active fork changed) is reloaded instead.
+    const cached = get().messagesByTopic[topicId];
+    if (cached !== undefined && !forkId && cached.every((m) => m.forkId === activeForkId)) {
+      touchTopic(topicId);
+      set(openTopic());
       return;
     }
 
@@ -594,21 +615,23 @@ export const useChatStore = create<ChatStore>((set, get) => ({
     set((state) => {
       touchTopic(topicId);
       const protectedIds = new Set<string>([topicId]);
+      if (state.currentTopicId) protectedIds.add(state.currentTopicId);
       if (state.streaming) protectedIds.add(state.streaming.topicId);
       return {
         messagesByTopic: pruneMessagesCache({ ...state.messagesByTopic, [topicId]: all }, protectedIds),
-        currentTopicId: topicId,
-        isInitialLoad: true,
-        visibleMessageCount: 10,
-        autoReadEnabled: false,
-        webSearchEnabled: false,
+        ...openTopic(),
       };
     });
   },
 
+  clearCurrentTopic: (): void => {
+    // Also outdates a topic load that is still running, so it cannot reopen its topic.
+    topicOpenRequest++;
+    set({ currentTopicId: null, pendingSuggestions: null, isSuggestionsLoading: false });
+  },
+
   refreshTopicMessages: async (topicId: string): Promise<void> => {
-    const topic = useTopicStore.getState().topics.find((t) => t.id === topicId);
-    const activeForkId = topic?.activeForkId ?? 'main';
+    const activeForkId = (await findTopic(topicId))?.activeForkId ?? 'main';
     const all = await athenaDb.messages
       .where('topicId')
       .equals(topicId)
@@ -627,14 +650,17 @@ export const useChatStore = create<ChatStore>((set, get) => ({
   updateMessageContext: async (id, include): Promise<void> => {
     await athenaDb.messages.update(id, { includeInContext: include });
 
-    const { currentTopicId, messagesByTopic } = get();
-    if (!currentTopicId) return;
-
-    const updated = (messagesByTopic[currentTopicId] ?? []).map((m) =>
-      m.id === id ? { ...m, includeInContext: include } : m,
-    );
-
-    set({ messagesByTopic: { ...messagesByTopic, [currentTopicId]: updated } });
+    // "Edit Context" can pin a message of a topic that is not the open one, so patch
+    // the cached list that holds the message rather than the open topic's.
+    set((state) => {
+      const owningTopicId = Object.keys(state.messagesByTopic).find((topicId) =>
+        (state.messagesByTopic[topicId] ?? []).some((m) => m.id === id),
+      );
+      if (owningTopicId === undefined) return {};
+      return {
+        messagesByTopic: patchCachedMessage(state.messagesByTopic, owningTopicId, id, { includeInContext: include }),
+      };
+    });
   },
 
   addMessage: async (message: Message): Promise<void> => {
@@ -1586,7 +1612,11 @@ export const useChatStore = create<ChatStore>((set, get) => ({
         const finalAssistantContent = assistantPatch.content ?? '';
         const { replyPredictionEnabled, replyPredictionModel } = useAuthStore.getState();
         if (replyPredictionEnabled) {
-          set({ isSuggestionsLoading: true });
+          // Suggestions belong to this request's topic. The reply may have finished in the
+          // background, so only the chat that asked shows them or their loading state.
+          const suggestionRequestId = ++suggestionRequest;
+          const isRequestTopicOpen = (): boolean => get().currentTopicId === topicId;
+          set({ isSuggestionsLoading: isRequestTopicOpen() });
           void (async (): Promise<void> => {
             try {
               const suggestionContext: LlmMessage[] =
@@ -1652,7 +1682,8 @@ export const useChatStore = create<ChatStore>((set, get) => ({
               else if (suggestions.length < 3)
                 console.warn('[verify:replies] Expected 3 suggestions, got %d', suggestions.length);
 
-              if (suggestions && suggestions.length > 0) {
+              if (suggestionRequestId !== suggestionRequest) return;
+              if (suggestions && suggestions.length > 0 && isRequestTopicOpen()) {
                 set({ pendingSuggestions: suggestions, isSuggestionsLoading: false });
               } else {
                 set({ isSuggestionsLoading: false });
@@ -1660,7 +1691,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
             } catch (err) {
               // Suggestion errors are non-critical; log for diagnostics but don't surface to the user
               console.warn('Failed to generate reply suggestions:', err);
-              set({ isSuggestionsLoading: false });
+              if (suggestionRequestId === suggestionRequest) set({ isSuggestionsLoading: false });
             }
           })();
         }
@@ -1700,11 +1731,16 @@ export const useChatStore = create<ChatStore>((set, get) => ({
     const assistantMsgIndex = messages.findIndex((m) => m.id === assistantId);
     if (assistantMsgIndex === -1) return;
 
-    // Find the user message that was sent before this assistant message
-    const userMsg = messages
-      .slice(0, assistantMsgIndex)
-      .reverse()
-      .find((m) => m.type === 'user');
+    // The question is the answer's parent. Position does not identify it: a regenerated
+    // answer is created after later turns, so the nearest question above it in the list
+    // can belong to another turn. Only rows without a parent fall back to position.
+    const parentId = messages[assistantMsgIndex].parentMessageId;
+    const userMsg = parentId
+      ? messages.find((m) => m.id === parentId && m.type === 'user')
+      : messages
+          .slice(0, assistantMsgIndex)
+          .reverse()
+          .find((m) => m.type === 'user');
 
     if (!userMsg) return;
 

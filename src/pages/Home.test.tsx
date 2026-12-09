@@ -22,8 +22,22 @@ jest.mock('../store/PixelStore', () => ({ usePixelStore: jest.fn() }));
 
 jest.mock('../components/Composer', () => ({
   __esModule: true,
-  default: ({ onSend }: { onSend: (content: string, attachments?: unknown[]) => void }): React.ReactElement => (
-    <button onClick={(): void => onSend('Hello draft', [])}>send</button>
+  default: ({
+    onSend,
+  }: {
+    onSend: (
+      content: string,
+      attachments?: unknown[],
+      newTopicSettings?: { selectedPromptIds?: string[]; maxContextMessages?: number },
+    ) => void;
+  }): React.ReactElement => (
+    <>
+      <button onClick={(): void => onSend('Hello draft', [])}>send</button>
+      <button
+        onClick={(): void => onSend('Hello draft', [], { selectedPromptIds: ['prompt-1'], maxContextMessages: 5 })}>
+        send with topic settings
+      </button>
+    </>
   ),
 }));
 
@@ -47,7 +61,7 @@ describe('Home page', () => {
     mockUseNavigate.mockReturnValue(navigate);
     selectorize(mockUseAuthStore, { userName: 'Alex' });
     selectorize(mockUseTopicStore, { createTopic, topics: [] });
-    selectorize(mockUseChatStore, { sending: false, sendMessageStream });
+    selectorize(mockUseChatStore, { sending: false, sendMessageStream, clearCurrentTopic: jest.fn() });
     selectorize(mockUsePixelStore, { documents: [] });
   });
 
@@ -136,6 +150,34 @@ describe('Home page', () => {
       expect(recent).not.toHaveTextContent('Sprite chat');
       // The slot goes to the next ordinary topic instead.
       expect(recent).toHaveTextContent('Fifth');
+    });
+  });
+
+  describe('with a chat opened earlier', () => {
+    let clearCurrentTopic: jest.Mock;
+
+    beforeEach(() => {
+      clearCurrentTopic = jest.fn();
+      selectorize(mockUseProviderStore, { hasAnyApiKey: (): boolean => true });
+      selectorize(mockUseChatStore, { sending: false, sendMessageStream, clearCurrentTopic });
+    });
+
+    it('closes that chat, so the composer does not act on it', () => {
+      render(<Home />);
+
+      expect(clearCurrentTopic).toHaveBeenCalledTimes(1);
+    });
+
+    it('applies the settings chosen in the composer to the topic created on send', async () => {
+      createTopic.mockResolvedValue({ id: 'topic-123' });
+
+      render(<Home />);
+      fireEvent.click(screen.getByRole('button', { name: 'send with topic settings' }));
+
+      await waitFor(() => {
+        expect(sendMessageStream).toHaveBeenCalledWith('Hello draft', 'topic-123', undefined, []);
+      });
+      expect(createTopic).toHaveBeenCalledWith('topic', { selectedPromptIds: ['prompt-1'], maxContextMessages: 5 });
     });
   });
 });

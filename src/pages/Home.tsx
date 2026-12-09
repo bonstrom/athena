@@ -1,6 +1,7 @@
 import { Box, useMediaQuery, useTheme } from '@mui/material';
+import { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useTopicStore } from '../store/TopicStore';
+import { NewTopicSettings, useTopicStore } from '../store/TopicStore';
 import { useChatStore } from '../store/ChatStore';
 import ChatWelcome from '../components/ChatWelcome';
 import Composer from '../components/Composer';
@@ -13,9 +14,20 @@ const Home: React.FC = () => {
   const createTopic = useTopicStore((s) => s.createTopic);
   const sending = useChatStore((s) => s.sending);
   const sendMessageStream = useChatStore((s) => s.sendMessageStream);
+  const clearCurrentTopic = useChatStore((s) => s.clearCurrentTopic);
 
-  const handleSend = async (content: string, attachments?: Attachment[]): Promise<void> => {
-    const topic = await createTopic();
+  // No chat is open here. Without this the composer would keep acting on the chat
+  // that was open before (prompt selection, context limit, Inspect, Scratchpad).
+  useEffect(() => {
+    clearCurrentTopic();
+  }, [clearCurrentTopic]);
+
+  const handleSend = async (
+    content: string,
+    attachments?: Attachment[],
+    newTopicSettings?: NewTopicSettings,
+  ): Promise<void> => {
+    const topic = newTopicSettings ? await createTopic('topic', newTopicSettings) : await createTopic();
     if (!topic?.id) return;
     // Navigate immediately so the user lands in the new conversation while the
     // first message streams; the draft is captured in the closure.
@@ -34,8 +46,8 @@ const Home: React.FC = () => {
 
       <Composer
         sending={sending}
-        onSend={(content, attachments): void => {
-          void handleSend(content, attachments);
+        onSend={(content, attachments, newTopicSettings): void => {
+          void handleSend(content, attachments, newTopicSettings);
         }}
         isMobile={isMobile}
       />

@@ -1203,6 +1203,109 @@ describe('Composer', () => {
     });
   });
 
+  describe('with no chat open (Home)', () => {
+    beforeEach(() => {
+      chatStore.currentTopicId = null;
+      selectorize(mockUseChatStore, chatStore);
+      // The chat opened before Home is still in the topic list.
+      topicStore.topics = [createTopicFixture({ id: 'topic-1', name: 'Topic 1', selectedPromptIds: [] })];
+    });
+
+    const typeAndSend = (text: string): void => {
+      fireEvent.change(screen.getByPlaceholderText('Type your message...'), { target: { value: text } });
+      fireEvent.click(screen.getByRole('button', { name: 'Send Message', hidden: true }));
+    };
+
+    it('keeps a ticked prompt for the topic created on send instead of changing an existing topic', () => {
+      render(
+        <Composer
+          sending={false}
+          onSend={onSend}
+          isMobile={false}
+        />,
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: 'Predefined Prompts' }));
+      fireEvent.click(screen.getByRole('menuitem', { name: 'System Prompt' }));
+      typeAndSend('Hello Athena');
+
+      expect(topicStore.updateTopicPromptSelection).not.toHaveBeenCalled();
+      expect(onSend).toHaveBeenCalledWith('Hello Athena', [], { selectedPromptIds: ['prompt-1'] });
+    });
+
+    it('drops a prompt that was ticked and then unticked', () => {
+      render(
+        <Composer
+          sending={false}
+          onSend={onSend}
+          isMobile={false}
+        />,
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: 'Predefined Prompts' }));
+      fireEvent.click(screen.getByRole('menuitem', { name: 'System Prompt' }));
+      fireEvent.click(screen.getByRole('menuitem', { name: 'System Prompt' }));
+      typeAndSend('Hello Athena');
+
+      expect(onSend).toHaveBeenCalledWith('Hello Athena', []);
+    });
+
+    it('keeps a chosen context limit for the topic created on send', () => {
+      render(
+        <Composer
+          sending={false}
+          onSend={onSend}
+          isMobile={false}
+        />,
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: 'Chat settings' }));
+      fireEvent.change(screen.getByRole('slider', { hidden: true }), { target: { value: 5 } });
+      typeAndSend('Hello Athena');
+
+      expect(topicStore.updateTopicMaxContextMessages).not.toHaveBeenCalled();
+      expect(onSend).toHaveBeenCalledWith('Hello Athena', [], { maxContextMessages: 5 });
+    });
+
+    it('does not open Inspect or Scratchpad for the chat that was open before', () => {
+      render(
+        <Composer
+          sending={false}
+          onSend={onSend}
+          isMobile={false}
+        />,
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: 'Chat settings' }));
+      fireEvent.click(screen.getByRole('tab', { name: 'Tools' }));
+
+      expect(screen.getByRole('button', { name: 'Inspect the full LLM context payload' })).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'View AI persistent memory' })).toBeDisabled();
+      expect(screen.queryByText('Topic Context Dialog')).not.toBeInTheDocument();
+      expect(screen.queryByText('Scratchpad Dialog')).not.toBeInTheDocument();
+    });
+  });
+
+  describe('with a chat open', () => {
+    it('saves a ticked prompt to that chat and sends no topic settings', () => {
+      render(
+        <Composer
+          sending={false}
+          onSend={onSend}
+          isMobile={false}
+        />,
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: 'Predefined Prompts' }));
+      fireEvent.click(screen.getByRole('menuitem', { name: 'System Prompt' }));
+      fireEvent.change(screen.getByPlaceholderText('Type your message...'), { target: { value: 'Hello Athena' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Send Message', hidden: true }));
+
+      expect(topicStore.updateTopicPromptSelection).toHaveBeenCalledWith('topic-1', ['prompt-1']);
+      expect(onSend).toHaveBeenCalledWith('Hello Athena', []);
+    });
+  });
+
   describe('while another chat is still replying', () => {
     beforeEach(() => {
       chatStore.currentTopicId = 'topic-1';
