@@ -87,6 +87,15 @@ jest.mock('../../services/summaryScheduler', () => ({
   },
 }));
 
+// Deleting a topic first records its usage in the analytics ledger. That needs
+// a real database (see analyticsRetention.integration.test.ts), not this mock.
+jest.mock('../../services/analyticsRollupService', () => ({
+  ...jest.requireActual<typeof import('../../services/analyticsRollupService')>(
+    '../../services/analyticsRollupService',
+  ),
+  rollupBeforeDelete: (): Promise<void> => Promise.resolve(),
+}));
+
 jest.mock('../../components/ModelSelector', () => ({
   getDefaultTopicNameModel: jest.fn(),
   calculateCostUSD: jest.fn((): number => 0),

@@ -1,6 +1,15 @@
 import { athenaDb } from '../database/AthenaDb';
 import type { AnalyticsSnapshot, LlmOperationUsage, Message } from '../database/AthenaDb';
 import { useAuthStore } from '../store/AuthStore';
+import {
+  attributedPromptTokens,
+  collectRetiredRecords,
+  DELETED_RECORD_MODEL,
+  DELETED_RECORD_OPERATION,
+  readLedger,
+  ROLLUP_LEDGER_KEY,
+} from './analyticsLedger';
+import type { RetiredRecord } from './analyticsLedger';
 import { resolveProviderFormat, resolveProviderName } from './analyticsRollupService';
 
 export type CacheFormat = 'openai' | 'anthropic';
@@ -245,29 +254,51 @@ function addCacheUsage(
   entry.cacheCreationTokens += cacheCreationTokens;
 }
 
-/** Recover split chat usage only when the parent has exactly one response. */
-function attributedPromptTokens(messages: Message[]): Map<string, number> {
-  const byId = new Map(messages.map((message) => [message.id, message]));
-  const children = new Map<string, number>();
-  for (const message of messages) {
-    if (message.type === 'assistant' && message.parentMessageId && !message.failed) {
-      children.set(message.parentMessageId, (children.get(message.parentMessageId) ?? 0) + 1);
-    }
-  }
-  const result = new Map<string, number>();
-  for (const message of messages) {
-    if (!message.model || message.failed) continue;
-    if (message.usagePromptTokens !== undefined) result.set(message.id, message.usagePromptTokens);
-    else if (message.promptTokens > 0) result.set(message.id, message.promptTokens);
-    else if (message.parentMessageId && children.get(message.parentMessageId) === 1) {
-      const parent = byId.get(message.parentMessageId);
-      if (parent?.type === 'user' && parent.promptTokens > 0) result.set(message.id, parent.promptTokens);
-    }
-  }
-  return result;
+interface UsageSources {
+  messages: Message[];
+  operationUsages: LlmOperationUsage[];
+  /** Rolled-up records whose rows have since been deleted. */
+  retired: RetiredRecord[];
 }
 
-function aggregateProviderBreakdown(messages: Message[], operationUsages: LlmOperationUsage[]): ProviderBreakdown[] {
+/**
+ * Everything the headline totals are summed from. Spend is permanent: a record
+ * that was rolled up and then deleted (with its topic, or by the database
+ * clean-up) is still in the rollup ledger, and is counted from there. A record
+ * whose row exists is counted from the row only, whether or not it has been
+ * rolled up yet, so nothing is counted twice and the totals keep agreeing with
+ * the Trends chart.
+ */
+async function loadUsageSources(): Promise<UsageSources> {
+  const ledgerSetting = await athenaDb.userSettings.get(ROLLUP_LEDGER_KEY);
+  const messages = await athenaDb.messages.toArray();
+  const operationUsages = await athenaDb.llmOperationUsages.toArray();
+  const retired = collectRetiredRecords(
+    readLedger(ledgerSetting?.value),
+    new Set(messages.map((message) => message.id)),
+    new Set(operationUsages.map((operation) => operation.id)),
+  );
+  return { messages, operationUsages, retired };
+}
+
+/**
+ * The model a deleted message is listed under, or undefined when it had none
+ * (live messages without a model are left out of the provider and model tables
+ * too). Entries written before usage details were recorded do not know their
+ * model; those that carry a provider or any spend are listed under a
+ * placeholder so the tables still add up to the recorded cost.
+ */
+function retiredMessageModel(record: RetiredRecord): string | undefined {
+  if (record.usage) return record.usage.model;
+  const { providerName, totalCost, completionTokens } = record.contribution;
+  return providerName !== null || totalCost !== 0 || completionTokens > 0 ? DELETED_RECORD_MODEL : undefined;
+}
+
+function retiredMessagePromptTokens(record: RetiredRecord): number {
+  return record.usage ? (record.usage.attributedPromptTokens ?? 0) : record.contribution.promptTokens;
+}
+
+function aggregateProviderBreakdown({ messages, operationUsages, retired }: UsageSources): ProviderBreakdown[] {
   const merged: Record<string, { messages: number; cost: number; tokens: number }> = {};
   const promptTokens = attributedPromptTokens(messages);
   const addUsage = (provider: string): { messages: number; cost: number; tokens: number } => {
@@ -294,6 +325,21 @@ function aggregateProviderBreakdown(messages: Message[], operationUsages: LlmOpe
     entry.tokens += operation.promptTokens + operation.completionTokens;
   }
 
+  for (const record of retired) {
+    const { contribution } = record;
+    if (record.kind === 'message') {
+      if (!retiredMessageModel(record)) continue;
+      const entry = addUsage(contribution.providerName ?? 'Unknown');
+      entry.messages++;
+      entry.cost += contribution.totalCost;
+      entry.tokens += retiredMessagePromptTokens(record) + contribution.completionTokens;
+    } else {
+      const entry = addUsage(contribution.providerName ?? 'Unknown');
+      entry.cost += contribution.totalCost;
+      entry.tokens += contribution.promptTokens + contribution.completionTokens;
+    }
+  }
+
   return Object.entries(merged)
     .map(([provider, stats]) => ({ provider, ...stats }))
     .sort((a, b) => b.cost - a.cost);
@@ -316,7 +362,7 @@ function createEmptyModelUsageRow(model: string): ModelUsageRow {
   };
 }
 
-function aggregateModelUsage(messages: Message[], operationUsages: LlmOperationUsage[]): ModelUsageRow[] {
+function aggregateModelUsage({ messages, operationUsages, retired }: UsageSources): ModelUsageRow[] {
   const merged: Record<string, ModelUsageRow> = {};
   const promptTokens = attributedPromptTokens(messages);
   const ensure = (model: string, provider: string, providerId?: string): ModelUsageRow => {
@@ -368,16 +414,55 @@ function aggregateModelUsage(messages: Message[], operationUsages: LlmOperationU
     if (operation.usageUnknown) entry.usageUnknownCount++;
   }
 
+  for (const record of retired) {
+    const { contribution, usage } = record;
+    const provider = contribution.providerName ?? 'Unknown';
+    if (record.kind === 'message') {
+      const model = retiredMessageModel(record);
+      if (model) {
+        const entry = ensure(model, provider, usage?.providerId);
+        entry.messages++;
+        entry.promptTokens += retiredMessagePromptTokens(record);
+        entry.completionTokens += contribution.completionTokens;
+        entry.cachedTokens += usage?.cachedTokens ?? 0;
+        entry.cacheCreationTokens += usage?.cacheCreationTokens ?? 0;
+        entry.cost += contribution.totalCost;
+      }
+      if (usage?.summary) {
+        const summaryEntry = ensure(
+          usage.summary.model ?? 'Unknown model',
+          usage.summary.providerName ?? 'Unknown',
+          usage.summary.providerId,
+        );
+        summaryEntry.summaryCalls++;
+        summaryEntry.summaryCost += usage.summary.cost;
+      }
+    } else {
+      const entry = ensure(
+        usage ? (usage.model ?? 'Unknown model') : DELETED_RECORD_MODEL,
+        provider,
+        usage?.providerId,
+      );
+      entry.operations++;
+      entry.promptTokens += contribution.promptTokens;
+      entry.completionTokens += contribution.completionTokens;
+      entry.cachedTokens += usage?.cachedTokens ?? 0;
+      entry.cacheCreationTokens += usage?.cacheCreationTokens ?? 0;
+      entry.cost += contribution.totalCost;
+      if (usage?.usageUnknown) entry.usageUnknownCount++;
+    }
+  }
+
   return Object.values(merged)
     .map((row) => ({ ...row, provider: row.provider || 'Unknown' }))
     .sort((a, b) => b.cost - a.cost || b.messages - a.messages || a.model.localeCompare(b.model));
 }
 
-function aggregateOperationUsage(operationUsages: LlmOperationUsage[]): OperationUsageRow[] {
+function aggregateOperationUsage({ operationUsages, retired }: UsageSources): OperationUsageRow[] {
   const merged: Record<string, OperationUsageRow> = {};
-  for (const operation of operationUsages) {
-    const entry = (merged[operation.operationType] ??= {
-      operation: operation.operationType,
+  const ensure = (operation: string): OperationUsageRow =>
+    (merged[operation] ??= {
+      operation,
       calls: 0,
       failedCount: 0,
       promptTokens: 0,
@@ -385,6 +470,8 @@ function aggregateOperationUsage(operationUsages: LlmOperationUsage[]): Operatio
       cost: 0,
       usageUnknownCount: 0,
     });
+  for (const operation of operationUsages) {
+    const entry = ensure(operation.operationType);
     entry.calls++;
     if (operation.failed) entry.failedCount++;
     entry.promptTokens += operation.promptTokens;
@@ -392,13 +479,23 @@ function aggregateOperationUsage(operationUsages: LlmOperationUsage[]): Operatio
     entry.cost += operation.totalCost;
     if (operation.usageUnknown) entry.usageUnknownCount++;
   }
+  for (const { kind, contribution, usage } of retired) {
+    if (kind !== 'operation') continue;
+    const entry = ensure(usage?.operationType ?? DELETED_RECORD_OPERATION);
+    entry.calls++;
+    if (contribution.failed) entry.failedCount++;
+    entry.promptTokens += contribution.promptTokens;
+    entry.completionTokens += contribution.completionTokens;
+    entry.cost += contribution.totalCost;
+    if (usage?.usageUnknown) entry.usageUnknownCount++;
+  }
 
   return Object.values(merged).sort((a, b) => b.calls - a.calls || a.operation.localeCompare(b.operation));
 }
 
 export async function computeLocalStats(): Promise<AnalyticsStats> {
-  const messages = await athenaDb.messages.toArray();
-  const operationUsages = await athenaDb.llmOperationUsages.toArray();
+  const sources = await loadUsageSources();
+  const { messages, operationUsages, retired } = sources;
   const topics = await athenaDb.topics.toArray();
   const cacheByFormat = createEmptyCacheByFormat();
   const promptTokensByMessage = attributedPromptTokens(messages);
@@ -515,9 +612,35 @@ export async function computeLocalStats(): Promise<AnalyticsStats> {
     }
   }
 
-  stats.providerBreakdown = aggregateProviderBreakdown(messages, operationUsages);
-  stats.modelUsage = aggregateModelUsage(messages, operationUsages);
-  stats.operationUsage = aggregateOperationUsage(operationUsages);
+  // Deleted records keep counting towards usage and spend. Figures that
+  // describe stored content (sizes, attachments, reasoning, latency, cache
+  // rates, first/last activity) cover the rows that still exist.
+  for (const record of retired) {
+    const { contribution, usage } = record;
+    stats.totalPromptTokens += contribution.promptTokens;
+    stats.totalCompletionTokens += contribution.completionTokens;
+    stats.totalCachedTokens += usage?.cachedTokens ?? 0;
+    stats.totalCacheCreationTokens += usage?.cacheCreationTokens ?? 0;
+    stats.totalCost += contribution.totalCost;
+    if (record.kind !== 'message') continue;
+
+    stats.totalMessages++;
+    if (contribution.failed) stats.failedMessageCount++;
+    if (usage?.messageType) {
+      stats.messagesByType[usage.messageType] = (stats.messagesByType[usage.messageType] || 0) + 1;
+    }
+    const model = retiredMessageModel(record);
+    if (model) stats.messagesByModel[model] = (stats.messagesByModel[model] || 0) + 1;
+    if (usage?.summary) {
+      stats.summaryGeneratedCount++;
+      stats.summaryTotalCost += usage.summary.cost;
+      stats.summaryTotalTokens += usage.summary.tokens;
+    }
+  }
+
+  stats.providerBreakdown = aggregateProviderBreakdown(sources);
+  stats.modelUsage = aggregateModelUsage(sources);
+  stats.operationUsage = aggregateOperationUsage(sources);
 
   for (const t of topics) {
     if (t.scratchpad) stats.topicsWithScratchpad++;
@@ -539,15 +662,191 @@ export async function computeLocalStats(): Promise<AnalyticsStats> {
   return stats;
 }
 
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value);
+}
+
+function isNumberRecord(value: unknown): value is Record<string, number> {
+  return isPlainObject(value) && Object.values(value).every(isFiniteNumber);
+}
+
+const REQUIRED_STAT_TOTALS = ['totalMessages', 'totalCost'] as const;
+
+/** Totals that older exports may lack. Missing ones count as zero. */
+const OPTIONAL_STAT_TOTALS = [
+  'summaryGeneratedCount',
+  'summaryTotalCost',
+  'summaryTotalTokens',
+  'summaryTotalReadCount',
+  'summaryUniqueReadCount',
+  'failedMessageCount',
+  'totalPromptTokens',
+  'totalCompletionTokens',
+  'totalCachedTokens',
+  'totalCacheCreationTokens',
+  'totalAttachments',
+  'totalWebSearches',
+  'topicsWithScratchpad',
+  'totalForks',
+  'debateTopicCount',
+  'messagesWithReasoning',
+  'totalLatencyMs',
+  'latencyCount',
+] as const;
+
+const REQUIRED_STAT_COUNTS = ['messagesByType', 'messagesByModel'] as const;
+const OPTIONAL_STAT_COUNTS = [
+  'messageSizeDistribution',
+  'userMessageSizeDistribution',
+  'assistantMessageSizeDistribution',
+] as const;
+
+/**
+ * Check a breakdown table and fill in numeric columns that older exports did
+ * not have. Returns undefined when the table is absent (the page treats that
+ * as a legacy source) and null when it is malformed.
+ */
+function readBreakdownRows<T>(
+  value: unknown,
+  labelFields: readonly string[],
+  optionalLabelFields: readonly string[],
+  numberFields: readonly string[],
+): T[] | undefined | null {
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value)) return null;
+  const rows: T[] = [];
+  for (const row of value as unknown[]) {
+    if (!isPlainObject(row)) return null;
+    const normalized: Record<string, unknown> = {};
+    for (const field of labelFields) {
+      if (typeof row[field] !== 'string') return null;
+      normalized[field] = row[field];
+    }
+    for (const field of optionalLabelFields) {
+      if (row[field] === undefined) continue;
+      if (typeof row[field] !== 'string') return null;
+      normalized[field] = row[field];
+    }
+    for (const field of numberFields) {
+      const fieldValue = row[field] ?? 0;
+      if (!isFiniteNumber(fieldValue)) return null;
+      normalized[field] = fieldValue;
+    }
+    rows.push(normalized as T);
+  }
+  return rows;
+}
+
+/**
+ * Type guard and normalizer for the `stats` of an imported analytics file.
+ * The Analytics page adds these fields to the local totals and iterates the
+ * tables, so a file with missing or mistyped fields would show NaN or crash
+ * the page. Returns null for such a file. Fields that older exports did not
+ * have are filled with zero or empty values.
+ */
+function readImportedStats(value: unknown): AnalyticsStats | null {
+  if (!isPlainObject(value)) return null;
+
+  const totals: Record<string, number> = {};
+  for (const field of REQUIRED_STAT_TOTALS) {
+    const total = value[field];
+    if (!isFiniteNumber(total)) return null;
+    totals[field] = total;
+  }
+  for (const field of OPTIONAL_STAT_TOTALS) {
+    const total = value[field] ?? 0;
+    if (!isFiniteNumber(total)) return null;
+    totals[field] = total;
+  }
+
+  const counts: Record<string, Record<string, number>> = {};
+  for (const field of REQUIRED_STAT_COUNTS) {
+    const table = value[field];
+    if (!isNumberRecord(table)) return null;
+    counts[field] = table;
+  }
+  for (const field of OPTIONAL_STAT_COUNTS) {
+    const table = value[field] ?? {};
+    if (!isNumberRecord(table)) return null;
+    counts[field] = table;
+  }
+
+  const features = value.features ?? {};
+  if (!isPlainObject(features) || !Object.values(features).every((feature) => typeof feature === 'string')) return null;
+
+  const firstMessageAt = value.firstMessageAt ?? null;
+  const lastMessageAt = value.lastMessageAt ?? null;
+  if (firstMessageAt !== null && typeof firstMessageAt !== 'string') return null;
+  if (lastMessageAt !== null && typeof lastMessageAt !== 'string') return null;
+
+  const { latencyCompletionTokens, cacheByFormat } = value;
+  if (latencyCompletionTokens !== undefined && !isFiniteNumber(latencyCompletionTokens)) return null;
+  if (cacheByFormat !== undefined && !isPlainObject(cacheByFormat)) return null;
+
+  const providerBreakdown = readBreakdownRows<ProviderBreakdown>(
+    value.providerBreakdown,
+    ['provider'],
+    [],
+    ['messages', 'cost', 'tokens'],
+  );
+  const modelUsage = readBreakdownRows<ModelUsageRow>(
+    value.modelUsage,
+    ['model', 'provider'],
+    ['providerId'],
+    [
+      'messages',
+      'operations',
+      'promptTokens',
+      'completionTokens',
+      'cachedTokens',
+      'cacheCreationTokens',
+      'cost',
+      'usageUnknownCount',
+      'summaryCalls',
+      'summaryCost',
+    ],
+  );
+  const operationUsage = readBreakdownRows<OperationUsageRow>(
+    value.operationUsage,
+    ['operation'],
+    [],
+    ['calls', 'failedCount', 'promptTokens', 'completionTokens', 'cost', 'usageUnknownCount'],
+  );
+  if (providerBreakdown === null || modelUsage === null || operationUsage === null) return null;
+
+  return {
+    ...(value as Partial<AnalyticsStats>),
+    ...totals,
+    ...counts,
+    features: features as Record<string, string>,
+    firstMessageAt,
+    lastMessageAt,
+    ...(providerBreakdown && { providerBreakdown }),
+    ...(modelUsage && { modelUsage }),
+    ...(operationUsage && { operationUsage }),
+  } as AnalyticsStats;
+}
+
 function getImportedSourcesRaw(): Record<string, AnalyticsExport> {
   try {
     const raw = localStorage.getItem('analyticsImportedSources');
     if (!raw) return {};
     const parsed: unknown = JSON.parse(raw);
-    if (typeof parsed === 'object' && parsed !== null) {
-      return parsed as Record<string, AnalyticsExport>;
+    if (!isPlainObject(parsed)) return {};
+    // Sources stored by versions that did not validate imports are checked
+    // here, so a malformed one is ignored instead of breaking the page.
+    const sources: Record<string, AnalyticsExport> = {};
+    for (const [deviceId, source] of Object.entries(parsed)) {
+      if (!isPlainObject(source)) continue;
+      const stats = readImportedStats(source.stats);
+      if (!stats) continue;
+      sources[deviceId] = { ...(source as unknown as AnalyticsExport), stats };
     }
-    return {};
+    return sources;
   } catch {
     return {};
   }
@@ -670,11 +969,7 @@ export async function computeLatencyPercentiles(): Promise<LatencyPercentiles> {
 }
 
 export async function computeProviderBreakdown(): Promise<ProviderBreakdown[]> {
-  const [messages, operationUsages] = await Promise.all([
-    athenaDb.messages.toArray(),
-    athenaDb.llmOperationUsages.toArray(),
-  ]);
-  return aggregateProviderBreakdown(messages, operationUsages);
+  return aggregateProviderBreakdown(await loadUsageSources());
 }
 
 export async function computeToolUsageBreakdown(): Promise<ToolUsageRow[]> {
@@ -814,7 +1109,21 @@ export function importAnalytics(file: File): Promise<{ success: boolean; message
           resolve({ success: false, message: 'Missing required fields in analytics file.' });
           return;
         }
-        const source = raw as AnalyticsExport;
+        // This device's own totals are already the "local" row; importing them
+        // as another device would count them twice in Combined.
+        if (sourceData.deviceId === useAuthStore.getState().deviceId) {
+          resolve({
+            success: false,
+            message: 'This file was exported from this device. Its usage is already counted here.',
+          });
+          return;
+        }
+        const stats = readImportedStats(sourceData.stats);
+        if (!stats) {
+          resolve({ success: false, message: 'The statistics in this analytics file are missing or malformed.' });
+          return;
+        }
+        const source: AnalyticsExport = { ...(raw as AnalyticsExport), stats };
         saveImportedSource(source);
         resolve({ success: true, message: `Imported analytics from ${source.userId || source.deviceId}.` });
       } catch {

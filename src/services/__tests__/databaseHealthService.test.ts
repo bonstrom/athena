@@ -32,6 +32,12 @@ jest.mock('../../database/AthenaDb', () => ({
   },
 }));
 
+const mockRollupBeforeDelete = jest.fn<Promise<void>, []>();
+
+jest.mock('../analyticsRollupService', () => ({
+  rollupBeforeDelete: (): Promise<void> => mockRollupBeforeDelete(),
+}));
+
 import { analyzeDatabaseHealth, cleanDatabase } from '../databaseHealthService';
 
 function createCycle(overrides?: Partial<LearningCycle>): LearningCycle {
@@ -75,6 +81,7 @@ beforeEach(() => {
   mockMessagesBulkDelete.mockResolvedValue(undefined);
   mockCyclesBulkDelete.mockResolvedValue(undefined);
   mockDaysBulkDelete.mockResolvedValue(undefined);
+  mockRollupBeforeDelete.mockResolvedValue(undefined);
   mockTransaction.mockImplementation(
     (_mode: string, _tables: unknown[], scope: () => Promise<unknown>): Promise<unknown> => scope(),
   );
@@ -201,5 +208,39 @@ describe('cleanDatabase', () => {
     expect(mockCyclesBulkDelete).not.toHaveBeenCalled();
     expect(mockDaysBulkDelete).not.toHaveBeenCalled();
     expect(result.totalRemoved).toBe(0);
+  });
+});
+
+// The totals themselves are checked against a real database in
+// analyticsRetention.integration.test.ts ("database clean-up").
+describe('cleanDatabase and analytics', () => {
+  it('records usage in the analytics ledger before any message is removed', async () => {
+    mockTopicsToArray.mockResolvedValue([createTopic({ id: 't1' })]);
+    mockMessagesToArray.mockResolvedValue([
+      createMessage({ id: 'm-orphan', topicId: 'missing-topic' }),
+      createMessage({ id: 'm-soft', topicId: 't1', isDeleted: true }),
+    ]);
+    const order: string[] = [];
+    mockRollupBeforeDelete.mockImplementation((): Promise<void> => {
+      order.push('rollup');
+      return Promise.resolve();
+    });
+    mockMessagesBulkDelete.mockImplementation((): Promise<void> => {
+      order.push('delete');
+      return Promise.resolve();
+    });
+
+    await cleanDatabase();
+
+    expect(order).toEqual(['rollup', 'delete', 'delete']);
+  });
+
+  it('does not run a rollup when no message is removed', async () => {
+    mockTopicsToArray.mockResolvedValue([createTopic({ id: 't1' })]);
+    mockMessagesToArray.mockResolvedValue([createMessage({ id: 'm1', topicId: 't1' })]);
+
+    await cleanDatabase();
+
+    expect(mockRollupBeforeDelete).not.toHaveBeenCalled();
   });
 });

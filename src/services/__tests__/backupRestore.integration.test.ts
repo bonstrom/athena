@@ -8,6 +8,7 @@ if (typeof globalThis.structuredClone !== 'function') {
 import { athenaDb } from '../../database/AthenaDb';
 import { createMessage } from '../../testUtils';
 import { DEFAULT_MODELS, getLegacyBuiltInAttribution } from '../../types/provider';
+import { rollupAnalytics } from '../analyticsRollupService';
 import { BackupService } from '../backupService';
 
 interface DexieDump {
@@ -261,5 +262,117 @@ describe('BackupService backups from other schema versions', () => {
 
     expect((await athenaDb.messages.toArray()).map(({ id }) => id)).toEqual(['live']);
     expect(await stagingDatabaseNames()).toEqual([]);
+  });
+});
+
+describe('BackupService merge and analytics history', () => {
+  const originalCreateObjectURL = Object.getOwnPropertyDescriptor(URL, 'createObjectURL');
+  const originalRevokeObjectURL = Object.getOwnPropertyDescriptor(URL, 'revokeObjectURL');
+  let anchorClick: jest.SpiedFunction<typeof HTMLAnchorElement.prototype.click>;
+
+  function spendMessage(id: string, day: string, totalCost: number): ReturnType<typeof createMessage> {
+    return createMessage({
+      id,
+      topicId: 'topic-1',
+      type: 'assistant',
+      model: 'merge-test-model',
+      providerName: 'Merge Test Provider',
+      created: `${day}T10:00:00.000Z`,
+      promptTokens: 10,
+      completionTokens: 5,
+      totalCost,
+    });
+  }
+
+  beforeAll(async () => {
+    await athenaDb.open();
+  });
+
+  beforeEach(async () => {
+    Object.defineProperty(URL, 'createObjectURL', {
+      configurable: true,
+      writable: true,
+      value: jest.fn((_blob: Blob): string => 'blob:test-url'),
+    });
+    Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, writable: true, value: jest.fn() });
+    anchorClick = jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation((): void => undefined);
+    await Promise.all(athenaDb.tables.map((table) => table.clear()));
+  });
+
+  afterEach(() => {
+    anchorClick.mockRestore();
+    if (originalCreateObjectURL) Object.defineProperty(URL, 'createObjectURL', originalCreateObjectURL);
+    else Reflect.deleteProperty(URL, 'createObjectURL');
+    if (originalRevokeObjectURL) Object.defineProperty(URL, 'revokeObjectURL', originalRevokeObjectURL);
+    else Reflect.deleteProperty(URL, 'revokeObjectURL');
+  });
+
+  afterAll(async () => {
+    athenaDb.close();
+    await Dexie.delete(athenaDb.name);
+  });
+
+  it('does not double-count live days that the merged backup does not hold', async () => {
+    // The backup is taken when only day 1 exists and has been rolled up.
+    await athenaDb.messages.add(spendMessage('day-1', '2026-03-01', 1));
+    await rollupAnalytics();
+    const backup = backupFile(await backupIo.exportDB(athenaDb));
+
+    // The live database then gains days 2 and 3.
+    await athenaDb.messages.bulkAdd([spendMessage('day-2', '2026-03-02', 2), spendMessage('day-3', '2026-03-03', 4)]);
+    await rollupAnalytics();
+    const before = await athenaDb.analyticsSnapshots.orderBy('date').toArray();
+    expect(before.map(({ date, cost }) => [date, cost])).toEqual([
+      ['2026-03-01', 1],
+      ['2026-03-02', 2],
+      ['2026-03-03', 4],
+    ]);
+
+    await BackupService.mergeBackup(backup);
+    await rollupAnalytics();
+
+    expect(await athenaDb.analyticsSnapshots.orderBy('date').toArray()).toEqual(before);
+  });
+
+  it('adds records that only the backup holds exactly once', async () => {
+    await athenaDb.messages.bulkAdd([
+      spendMessage('shared', '2026-03-01', 1),
+      spendMessage('backup-only', '2026-03-05', 8),
+    ]);
+    await rollupAnalytics();
+    const backup = backupFile(await backupIo.exportDB(athenaDb));
+
+    // This device never had the backup-only record, and has a day of its own.
+    await Promise.all(athenaDb.tables.map((table) => table.clear()));
+    await athenaDb.messages.bulkAdd([
+      spendMessage('shared', '2026-03-01', 1),
+      spendMessage('live-only', '2026-03-02', 2),
+    ]);
+    await rollupAnalytics();
+
+    await BackupService.mergeBackup(backup);
+    await rollupAnalytics();
+
+    const after = await athenaDb.analyticsSnapshots.orderBy('date').toArray();
+    expect(after.map(({ date, cost, messageCount }) => [date, cost, messageCount])).toEqual([
+      ['2026-03-01', 1, 1],
+      ['2026-03-02', 2, 1],
+      ['2026-03-05', 8, 1],
+    ]);
+  });
+
+  it('does not import operation leases from the backup', async () => {
+    await athenaDb.operationLeases.add({
+      id: 'lease-from-backup',
+      topicId: 'topic-1',
+      owner: 'other-tab',
+      expiresAt: Date.now() + 60_000,
+    });
+    const backup = backupFile(await backupIo.exportDB(athenaDb));
+    await athenaDb.operationLeases.clear();
+
+    await BackupService.mergeBackup(backup);
+
+    expect(await athenaDb.operationLeases.count()).toBe(0);
   });
 });

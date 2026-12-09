@@ -1,10 +1,17 @@
 import { athenaDb, AnalyticsSnapshot, LlmOperationUsage, Message } from '../database/AthenaDb';
 import { useProviderStore } from '../store/ProviderStore';
+import {
+  attributedPromptTokens,
+  messageLedgerKey,
+  operationLedgerKey,
+  OWNERSHIP_REBUILT_FLAG,
+  readLedger,
+  ROLLUP_LAST_ID_KEY,
+  ROLLUP_LEDGER_KEY,
+  ROLLUP_MARKER_KEY,
+} from './analyticsLedger';
+import type { ContributionLedger, RecordContribution, RecordUsageDetail } from './analyticsLedger';
 
-const ROLLUP_MARKER_KEY = 'analyticsRollupMarker';
-const ROLLUP_LAST_ID_KEY = 'analyticsRollupLastId';
-const ROLLUP_LEDGER_KEY = 'analyticsRollupLedger';
-const OWNERSHIP_REBUILT_FLAG = 'analyticsOwnershipRebuilt';
 const MAX_LATENCY_SAMPLES = 300;
 
 function getDateString(iso: string): string {
@@ -14,24 +21,6 @@ function getDateString(iso: string): string {
 function readStringSetting(value: unknown): string {
   return typeof value === 'string' ? value : '';
 }
-
-interface RecordContribution {
-  date: string;
-  failed: boolean;
-  promptTokens: number;
-  completionTokens: number;
-  totalCost: number;
-  latencyMs?: number;
-  providerName: string | null;
-  toolUsage: Record<string, { calls: number; successCount: number; errors: string[] }>;
-}
-
-interface ContributionLedgerEntry {
-  fingerprint: string;
-  contribution: RecordContribution;
-}
-
-type ContributionLedger = Record<string, ContributionLedgerEntry | undefined>;
 
 type RollupSourceRecord = Pick<
   Message & LlmOperationUsage,
@@ -46,27 +35,6 @@ type RollupSourceRecord = Pick<
   | 'rawResponse'
   | 'providerName'
 >;
-
-function readLedger(value: unknown): ContributionLedger {
-  if (typeof value === 'string') {
-    if (!value) return {};
-    try {
-      return readLedger(JSON.parse(value) as unknown);
-    } catch {
-      return {};
-    }
-  }
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return {};
-  const result: ContributionLedger = {};
-  for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
-    if (typeof entry !== 'object' || entry === null) continue;
-    const candidate = entry as { fingerprint?: unknown; contribution?: unknown };
-    if (typeof candidate.fingerprint !== 'string') continue;
-    if (typeof candidate.contribution !== 'object' || candidate.contribution === null) continue;
-    result[key] = candidate as unknown as ContributionLedgerEntry;
-  }
-  return result;
-}
 
 async function getRollupState(): Promise<{ marker: string; lastId: string; ledger: ContributionLedger }> {
   // Fail closed: treating an unreadable checkpoint as a first run would replay
@@ -210,6 +178,43 @@ function buildContribution(record: RollupSourceRecord): RecordContribution {
   };
 }
 
+function buildMessageUsage(message: Message, attributedPrompt: number | undefined): RecordUsageDetail {
+  const summaryProviderName = message.summaryProviderName ?? resolveProviderName(message.summaryModel);
+  return {
+    messageType: message.type,
+    ...(message.model && { model: message.model }),
+    ...(message.providerId && { providerId: message.providerId }),
+    ...(attributedPrompt !== undefined && { attributedPromptTokens: attributedPrompt }),
+    ...(message.cachedTokens && { cachedTokens: message.cachedTokens }),
+    ...(message.cacheCreationTokens && { cacheCreationTokens: message.cacheCreationTokens }),
+    ...(message.summary && {
+      summary: {
+        ...(message.summaryModel && { model: message.summaryModel }),
+        ...(summaryProviderName && { providerName: summaryProviderName }),
+        ...(message.summaryProviderId && { providerId: message.summaryProviderId }),
+        cost: message.summaryCost ?? 0,
+        tokens: message.summaryTokens ?? 0,
+      },
+    }),
+  };
+}
+
+function buildOperationUsage(operation: LlmOperationUsage): RecordUsageDetail {
+  return {
+    operationType: operation.operationType,
+    ...(operation.model && { model: operation.model }),
+    ...(operation.providerId && { providerId: operation.providerId }),
+    ...(operation.cachedTokens && { cachedTokens: operation.cachedTokens }),
+    ...(operation.cacheCreationTokens && { cacheCreationTokens: operation.cacheCreationTokens }),
+    ...(operation.usageUnknown && { usageUnknown: true }),
+  };
+}
+
+/** Usage details are compared by value; both sides are built by the functions above. */
+function sameUsage(a: RecordUsageDetail | undefined, b: RecordUsageDetail): boolean {
+  return a !== undefined && JSON.stringify(a) === JSON.stringify(b);
+}
+
 function fingerprintContribution(record: RollupSourceRecord, contribution: RecordContribution): string {
   return JSON.stringify([record.created, contribution]);
 }
@@ -284,9 +289,18 @@ async function runRollup(): Promise<void> {
   // decides whether each record is new or revised.
   const messages = await athenaDb.messages.toArray();
   const operationUsages = await athenaDb.llmOperationUsages.toArray();
-  const records: { key: string; record: RollupSourceRecord }[] = [
-    ...messages.map((record) => ({ key: `message:${record.id}`, record })),
-    ...operationUsages.map((record) => ({ key: `operation:${record.id}`, record })),
+  const promptTokensByMessage = attributedPromptTokens(messages);
+  const records: { key: string; record: RollupSourceRecord; usage: RecordUsageDetail }[] = [
+    ...messages.map((record) => ({
+      key: messageLedgerKey(record.id),
+      record,
+      usage: buildMessageUsage(record, promptTokensByMessage.get(record.id)),
+    })),
+    ...operationUsages.map((record) => ({
+      key: operationLedgerKey(record.id),
+      record,
+      usage: buildOperationUsage(record),
+    })),
   ];
 
   const hasLedger = Object.keys(ledger).length > 0;
@@ -296,37 +310,46 @@ async function runRollup(): Promise<void> {
   // those derived aggregates from the complete source once, then continue with
   // the ledger.
   const rebuildFromScratch = legacyCursor && (await athenaDb.analyticsSnapshots.toArray()).length > 0;
-  const pending: {
+  interface LedgerWrite {
     key: string;
     fingerprint: string;
     contribution: RecordContribution;
-  }[] = [];
-  const seeded: { key: string; fingerprint: string; contribution: RecordContribution }[] = [];
+    usage: RecordUsageDetail;
+  }
+  const pending: LedgerWrite[] = [];
+  const seeded: LedgerWrite[] = [];
+  // Records whose snapshot contribution is unchanged but whose usage details
+  // are new or different (a summary was generated, or the entry predates usage
+  // details). These update the ledger only; the snapshots are not touched.
+  const usageUpdates: LedgerWrite[] = [];
   let latestCreated = rebuildFromScratch ? '' : marker;
   let latestId = rebuildFromScratch ? '' : lastId;
 
-  for (const { key, record } of records) {
+  for (const { key, record, usage } of records) {
     const contribution = buildContribution(record);
     const fingerprint = fingerprintContribution(record, contribution);
     const previous = ledger[key];
-    if (!rebuildFromScratch && previous?.fingerprint === fingerprint) continue;
+    if (!rebuildFromScratch && previous?.fingerprint === fingerprint) {
+      if (!sameUsage(previous.usage, usage)) usageUpdates.push({ key, fingerprint, contribution, usage });
+      continue;
+    }
 
     const atOrBeforeLegacyCursor =
       marker !== '' && (record.created < marker || (record.created === marker && lastId !== '' && record.id <= lastId));
     if (!rebuildFromScratch && !previous && !hasLedger && atOrBeforeLegacyCursor) {
       // Seed the ledger so the next run does not treat these as newly imported.
-      seeded.push({ key, fingerprint, contribution });
+      seeded.push({ key, fingerprint, contribution, usage });
       continue;
     }
 
-    pending.push({ key, fingerprint, contribution });
+    pending.push({ key, fingerprint, contribution, usage });
     if (record.created > latestCreated || (record.created === latestCreated && record.id > latestId)) {
       latestCreated = record.created;
       latestId = record.id;
     }
   }
 
-  if (pending.length === 0 && seeded.length === 0 && !rebuildFromScratch) return;
+  if (pending.length === 0 && seeded.length === 0 && usageUpdates.length === 0 && !rebuildFromScratch) return;
 
   // Commit snapshots, the contribution ledger, and the legacy cursor in one
   // transaction. The ledger is re-read here so two independent instances that
@@ -357,9 +380,16 @@ async function runRollup(): Promise<void> {
     };
 
     let changed = false;
+    let ledgerChanged = false;
     for (const item of pending) {
       const committed = committedLedger[item.key];
-      if (!rebuildFromScratch && committed?.fingerprint === item.fingerprint) continue;
+      if (!rebuildFromScratch && committed?.fingerprint === item.fingerprint) {
+        if (!sameUsage(committed.usage, item.usage)) {
+          committed.usage = item.usage;
+          ledgerChanged = true;
+        }
+        continue;
+      }
       // Apply corrections to the existing aggregate, not a delta snapshot.
       // This lets latency samples and error strings actually be removed.
       if (!rebuildFromScratch && committed) {
@@ -386,14 +416,28 @@ async function runRollup(): Promise<void> {
         }
       }
       applyContribution(await snapshotFor(item.contribution.date), item.contribution, 1);
-      committedLedger[item.key] = { fingerprint: item.fingerprint, contribution: item.contribution };
+      committedLedger[item.key] = {
+        fingerprint: item.fingerprint,
+        contribution: item.contribution,
+        usage: item.usage,
+      };
       changed = true;
     }
 
-    let ledgerChanged = false;
     for (const item of seeded) {
       if (committedLedger[item.key]) continue;
-      committedLedger[item.key] = { fingerprint: item.fingerprint, contribution: item.contribution };
+      committedLedger[item.key] = {
+        fingerprint: item.fingerprint,
+        contribution: item.contribution,
+        usage: item.usage,
+      };
+      ledgerChanged = true;
+    }
+    for (const item of usageUpdates) {
+      const committed = committedLedger[item.key];
+      // Only for the same revision of the record this run looked at.
+      if (committed?.fingerprint !== item.fingerprint || sameUsage(committed.usage, item.usage)) continue;
+      committed.usage = item.usage;
       ledgerChanged = true;
     }
     if (!changed && !ledgerChanged && !rebuildFromScratch) return;
@@ -423,6 +467,46 @@ async function runRollup(): Promise<void> {
 
 export function rollupAnalytics(): Promise<void> {
   return enqueueRollup(runRollup);
+}
+
+/**
+ * Call before hard-deleting messages or operation records. Spend is permanent:
+ * once a record is in the rollup ledger, the snapshots and the headline totals
+ * keep counting it after its row is gone. This makes sure records that have not
+ * been rolled up yet are in the ledger first. A failure is logged and does not
+ * block the deletion.
+ */
+export async function rollupBeforeDelete(): Promise<void> {
+  try {
+    await rollupAnalytics();
+  } catch (err) {
+    console.error('Analytics rollup before delete failed; usage of the deleted records may be lost', err);
+  }
+}
+
+/**
+ * Ledger entries whose message or operation row no longer exists, with the
+ * ownership repair applied where the entry says it was a user message.
+ */
+async function readDeletedRecordLedger(): Promise<ContributionLedger> {
+  const ledger = readLedger((await athenaDb.userSettings.get(ROLLUP_LEDGER_KEY))?.value);
+  const kept: ContributionLedger = {};
+  if (Object.keys(ledger).length === 0) return kept;
+
+  const liveKeys = new Set<string>([
+    ...(await athenaDb.messages.toArray()).map((message) => messageLedgerKey(message.id)),
+    ...(await athenaDb.llmOperationUsages.toArray()).map((operation) => operationLedgerKey(operation.id)),
+  ]);
+  for (const [key, entry] of Object.entries(ledger)) {
+    if (!entry || liveKeys.has(key)) continue;
+    if (entry.usage?.messageType === 'user') {
+      const { cachedTokens: _cached, cacheCreationTokens: _created, ...usage } = entry.usage;
+      kept[key] = { ...entry, contribution: { ...entry.contribution, totalCost: 0 }, usage };
+    } else {
+      kept[key] = entry;
+    }
+  }
+  return kept;
 }
 
 /**
@@ -457,11 +541,27 @@ export async function rebuildAnalyticsOwnership(): Promise<void> {
       });
 
     // 2. Reset derived snapshots + marker so the rollup rebuilds from scratch.
+    // Records that were rolled up and later deleted cannot be recomputed from
+    // the tables, so their ledger entries are kept and re-applied here.
+    const deletedRecords = await readDeletedRecordLedger();
+    const deletedEntries = Object.values(deletedRecords).flatMap((entry) => (entry ? [entry] : []));
     await athenaDb.transaction('rw', [athenaDb.analyticsSnapshots, athenaDb.userSettings], async () => {
       await athenaDb.analyticsSnapshots.clear();
+      const snapshotsByDate = new Map<string, PopulatedSnapshot>();
+      for (const { contribution } of deletedEntries) {
+        const snapshot = snapshotsByDate.get(contribution.date) ?? createEmptySnapshot(contribution.date);
+        snapshotsByDate.set(contribution.date, snapshot);
+        applyContribution(snapshot, contribution, 1);
+      }
+      for (const snapshot of snapshotsByDate.values()) {
+        await athenaDb.analyticsSnapshots.put(snapshot);
+      }
       await athenaDb.userSettings.put({ id: ROLLUP_MARKER_KEY, value: '' });
       await athenaDb.userSettings.put({ id: ROLLUP_LAST_ID_KEY, value: '' });
-      await athenaDb.userSettings.put({ id: ROLLUP_LEDGER_KEY, value: '' });
+      await athenaDb.userSettings.put({
+        id: ROLLUP_LEDGER_KEY,
+        value: deletedEntries.length > 0 ? JSON.stringify(deletedRecords) : '',
+      });
     });
 
     // Clear the legacy localStorage marker used before the Dexie migration.

@@ -13,6 +13,7 @@ import {
   getRecordedPeakMultiplier,
 } from '../components/ModelSelector';
 import { trackOperationFailure, trackOperationUsage } from '../services/usageTrackingService';
+import { rollupBeforeDelete } from '../services/analyticsRollupService';
 import { requestLazySummary } from '../services/summaryScheduler';
 import { SHORTENED_ID_LENGTH, SCRATCHPAD_LIMIT, MESSAGE_PREVIEW_LIMIT } from '../constants';
 
@@ -57,6 +58,9 @@ function announceTopicsDeleted(ids: string[]): void {
 }
 
 async function deleteTopicsFromDb(ids: string[]): Promise<void> {
+  // Spend is permanent: record the topics' usage in the analytics ledger before
+  // their messages and operation records are removed.
+  await rollupBeforeDelete();
   await athenaDb.transaction(
     'rw',
     [

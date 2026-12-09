@@ -1,4 +1,5 @@
 import { athenaDb } from '../database/AthenaDb';
+import { rollupBeforeDelete } from './analyticsRollupService';
 
 export interface DatabaseIssue {
   key: string;
@@ -119,6 +120,12 @@ export async function analyzeDatabaseHealth(): Promise<DatabaseHealthReport> {
  */
 export async function cleanDatabase(): Promise<DatabaseCleanupResult> {
   const data = await collectOrphans();
+
+  // Spend is permanent: record the usage of the messages about to be removed
+  // in the analytics ledger first, so the totals and Trends keep counting it.
+  if (data.orphanedMessageIds.length > 0 || data.softDeletedMessageIds.length > 0) {
+    await rollupBeforeDelete();
+  }
 
   await athenaDb.transaction('rw', [athenaDb.messages, athenaDb.learningCycles, athenaDb.learningDays], async () => {
     if (data.orphanedMessageIds.length > 0) {

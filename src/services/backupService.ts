@@ -5,6 +5,7 @@ import { get, set } from 'idb-keyval';
 import { useBackupStore } from '../store/BackupStore';
 import { useNotificationStore } from '../store/NotificationStore';
 import { validateJsonFile } from '../utils/validateJsonFile';
+import { ANALYTICS_BOOKKEEPING_SETTING_KEYS } from './analyticsLedger';
 
 interface FileSystemWritableFileStream extends WritableStream {
   write(data: BufferSource | Blob | string): Promise<void>;
@@ -211,6 +212,20 @@ async function replaceDatabaseFromBackup(backup: File | Blob): Promise<void> {
   }
 }
 
+// Derived or device-local state that a merge must leave alone. The daily
+// analytics snapshots and the rollup's bookkeeping rows describe what this
+// device has already counted; overwriting them with the backup's copy makes the
+// next rollup count live records a second time. Imported messages and operations
+// that are new here are added to the snapshots by that rollup. Operation leases
+// are short-lived locks owned by a running tab.
+const MERGE_SKIPPED_TABLES: ReadonlySet<string> = new Set(['analyticsSnapshots', 'operationLeases']);
+
+function isAnalyticsBookkeepingRow(row: unknown): boolean {
+  if (typeof row !== 'object' || row === null) return false;
+  const id: unknown = (row as { id?: unknown }).id;
+  return typeof id === 'string' && ANALYTICS_BOOKKEEPING_SETTING_KEYS.has(id);
+}
+
 /**
  * Add a backup's rows to the live database, overwriting rows with the same key
  * and keeping everything else. Staged and upgraded like a restore, then written
@@ -226,8 +241,10 @@ async function mergeDatabaseFromBackup(backup: File | Blob): Promise<void> {
   const stagedRows = new Map((await stageBackupRows(backup)).map(({ name, rows }) => [name, rows]));
   await athenaDb.transaction('rw', athenaDb.tables, async () => {
     for (const table of athenaDb.tables) {
-      const rows = stagedRows.get(table.name);
-      if (rows && rows.length > 0) await table.bulkPut(rows);
+      if (MERGE_SKIPPED_TABLES.has(table.name)) continue;
+      const staged = stagedRows.get(table.name) ?? [];
+      const rows = table.name === 'userSettings' ? staged.filter((row) => !isAnalyticsBookkeepingRow(row)) : staged;
+      if (rows.length > 0) await table.bulkPut(rows);
     }
   });
 }
@@ -385,6 +402,7 @@ export const BackupService = {
   /**
    * Merges a JSON backup file into the existing database without deleting current data.
    * Downloads a pre-merge safety backup first, then imports with overwrite enabled.
+   * Analytics snapshots, rollup bookkeeping and operation leases are not merged.
    * Backups from an older schema version are upgraded before they are merged.
    */
   async mergeBackup(file: File): Promise<void> {

@@ -37,6 +37,10 @@ jest.mock('../../database/AthenaDb', () => ({
     topics: {
       toArray: (): Promise<Topic[]> => Promise.resolve([...mockTopics]),
     },
+    userSettings: {
+      // No rollup ledger: these tests have no deleted records to account for.
+      get: (_id: string): Promise<undefined> => Promise.resolve(undefined),
+    },
     analyticsSnapshots: {
       toArray: (): Promise<AnalyticsSnapshot[]> => mockSnapshotToArray(),
       get: (date: string): Promise<AnalyticsSnapshot | undefined> => mockSnapshotGet(date),
@@ -90,6 +94,8 @@ import {
   computeToolUsageBreakdown,
   importAnalytics,
   exportAnalytics,
+  getImportedSources,
+  getCombinedStats,
   percentileNearestRank,
   cacheHitRateForFormat,
   hasAnalyticsSnapshots,
@@ -1076,5 +1082,100 @@ describe('exportAnalytics / importAnalytics backward compatibility', () => {
     const result = await importAnalytics(file);
     expect(result.success).toBe(false);
     expect(result.message).toContain('Missing required fields');
+  });
+});
+
+describe('importAnalytics validation', () => {
+  const validStats = {
+    totalMessages: 3,
+    totalCost: 1.5,
+    messagesByType: {},
+    messagesByModel: {},
+    messageSizeDistribution: {},
+    features: {},
+  };
+
+  function analyticsFile(payload: unknown): File {
+    return new File([JSON.stringify(payload)], 'analytics.json', { type: 'application/json' });
+  }
+
+  beforeEach((): void => {
+    localStorage.removeItem('analyticsImportedSources');
+  });
+
+  afterAll((): void => {
+    localStorage.removeItem('analyticsImportedSources');
+  });
+
+  it("rejects this device's own export so Combined does not count it twice", async (): Promise<void> => {
+    const result = await importAnalytics(
+      analyticsFile({ format: 'athena-analytics-v3', costUnit: 'USD', deviceId: 'test-device', stats: validStats }),
+    );
+
+    expect(result.success).toBe(false);
+    expect(result.message).toMatch(/this device/i);
+    expect(getImportedSources()).toEqual({});
+  });
+
+  it('rejects a file whose stats are missing the fields the page reads', async (): Promise<void> => {
+    const result = await importAnalytics(analyticsFile({ format: 'athena-analytics-v1', deviceId: 'x', stats: {} }));
+
+    expect(result.success).toBe(false);
+    expect(result.message).toMatch(/statistics/i);
+    expect(getImportedSources()).toEqual({});
+  });
+
+  it.each([
+    ['a non-numeric total', { ...validStats, totalCost: '1.5' }],
+    ['a missing total', { ...validStats, totalMessages: null }],
+    ['a model table that is not an object', { ...validStats, messagesByModel: [1, 2] }],
+    ['a model count that is not a number', { ...validStats, messagesByModel: { 'gpt-x': 'many' } }],
+    ['an optional total of the wrong type', { ...validStats, summaryTotalCost: 'free' }],
+    ['an optional breakdown of the wrong type', { ...validStats, providerBreakdown: 'none' }],
+    ['a breakdown row without numbers', { ...validStats, modelUsage: [{ model: 'gpt-x' }] }],
+    ['stats that are not an object', 'totals'],
+  ])('rejects %s', async (_name, stats): Promise<void> => {
+    const result = await importAnalytics(analyticsFile({ format: 'athena-analytics-v2', deviceId: 'x', stats }));
+
+    expect(result.success).toBe(false);
+    expect(getImportedSources()).toEqual({});
+  });
+
+  it('fills in the totals an older export did not have, so sums stay numeric', async (): Promise<void> => {
+    const result = await importAnalytics(
+      analyticsFile({ format: 'athena-analytics-v1', deviceId: 'old-device', stats: validStats }),
+    );
+
+    expect(result.success).toBe(true);
+    const stored = getImportedSources()['old-device'].stats;
+    expect(stored).toMatchObject({
+      totalMessages: 3,
+      totalCost: 1.5,
+      summaryGeneratedCount: 0,
+      summaryTotalCost: 0,
+      failedMessageCount: 0,
+      totalPromptTokens: 0,
+      totalCompletionTokens: 0,
+      userMessageSizeDistribution: {},
+      assistantMessageSizeDistribution: {},
+      firstMessageAt: null,
+      lastMessageAt: null,
+    });
+    // Absent optional breakdowns stay absent: the page treats that as a legacy source.
+    expect(stored.providerBreakdown).toBeUndefined();
+    expect(stored.latencyCompletionTokens).toBeUndefined();
+  });
+
+  it('ignores a malformed source that an older version already stored', (): void => {
+    localStorage.setItem(
+      'analyticsImportedSources',
+      JSON.stringify({
+        broken: { format: 'athena-analytics-v1', deviceId: 'broken', stats: {} },
+        fine: { format: 'athena-analytics-v1', deviceId: 'fine', userId: 'u', stats: validStats },
+      }),
+    );
+
+    expect(Object.keys(getImportedSources())).toEqual(['fine']);
+    expect(getCombinedStats().imported.fine.stats.summaryGeneratedCount).toBe(0);
   });
 });
