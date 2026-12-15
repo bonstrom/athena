@@ -1,14 +1,18 @@
 import React from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import MessageBubble from './MessageBubble';
-import { createMessage, renderWithTheme, selectorize } from '../testUtils';
+import { createMessage, createTopic, renderWithTheme, selectorize } from '../testUtils';
 import { useAuthStore } from '../store/AuthStore';
 import { useChatStore } from '../store/ChatStore';
 import { useNotificationStore } from '../store/NotificationStore';
 import { useTopicStore } from '../store/TopicStore';
 import { useUiStore } from '../store/UiStore';
 import { useProviderStore } from '../store/ProviderStore';
+import { useMermaidStore } from '../store/MermaidStore';
 import { speakText, stopSpeech } from '../services/mediaService';
+import { useNavigate } from 'react-router-dom';
+import type { MockStoreHookWithGetState } from '../testUtils';
+import type { Topic } from '../database/AthenaDb';
 
 interface ChatStoreSlice {
   updateMessageContext: (id: string, includeInContext: boolean) => Promise<void>;
@@ -59,9 +63,11 @@ jest.mock('./MarkdownWithCode', () => ({
   default: ({
     children,
     onEditSvg,
+    onOpenMermaid,
   }: {
     children: string;
     onEditSvg?: (svgSource: string) => void;
+    onOpenMermaid?: (definition: string) => void;
   }): React.ReactElement => (
     <div data-testid="markdown-content">
       {children}
@@ -71,6 +77,14 @@ jest.mock('./MarkdownWithCode', () => ({
           aria-label="Edit SVG"
           onClick={(): void => onEditSvg('<svg></svg>')}>
           edit-svg
+        </button>
+      )}
+      {onOpenMermaid && (
+        <button
+          type="button"
+          aria-label="Open in Mermaid viewer"
+          onClick={(): void => onOpenMermaid('graph TD\n  A --> B')}>
+          open-mermaid
         </button>
       )}
     </div>
@@ -95,7 +109,16 @@ jest.mock('../store/NotificationStore', () => ({
 }));
 
 jest.mock('../store/TopicStore', () => ({
-  useTopicStore: jest.fn(),
+  useTopicStore: Object.assign(jest.fn(), { getState: jest.fn() }),
+}));
+
+jest.mock('../store/MermaidStore', () => ({
+  useMermaidStore: { getState: jest.fn() },
+}));
+
+jest.mock('react-router-dom', () => ({
+  ...jest.requireActual<Record<string, unknown>>('react-router-dom'),
+  useNavigate: jest.fn(),
 }));
 
 jest.mock('../store/UiStore', () => ({
@@ -118,7 +141,11 @@ jest.mock('../utils/stripMarkdown', () => ({
 const mockUseAuthStore = useAuthStore as unknown as jest.Mock<AuthStoreSlice>;
 const mockUseChatStore = useChatStore as unknown as jest.Mock<ChatStoreSlice>;
 const mockUseNotificationStore = useNotificationStore as unknown as jest.Mock<NotificationStoreSlice>;
-const mockUseTopicStore = useTopicStore as unknown as jest.Mock<TopicStoreSlice>;
+const mockUseTopicStore = useTopicStore as unknown as MockStoreHookWithGetState<TopicStoreSlice, { topics: Topic[] }>;
+const mockMermaidGetState = useMermaidStore.getState as unknown as jest.Mock<{
+  createDiagram: (options: { name?: string; definition?: string }) => Promise<string | null>;
+}>;
+const mockUseNavigate = useNavigate as unknown as jest.Mock<(path: string) => void>;
 const mockUseUiStore = useUiStore as unknown as jest.Mock<UiStoreSlice>;
 const mockUseProviderStore = useProviderStore as unknown as ProviderStoreHookMock;
 const mockSpeakText = speakText as jest.MockedFunction<typeof speakText>;
@@ -1414,6 +1441,88 @@ describe('MessageBubble', () => {
     renderWithTheme(<MessageBubble message={createMessage({ type: 'assistant', content: 'Diagram' })} />);
 
     expect(screen.getByRole('button', { name: 'Edit SVG' })).toBeInTheDocument();
+  });
+
+  // ─── Open in Mermaid viewer ───────────────────────────────────────────────
+
+  describe('Open in Mermaid viewer', () => {
+    let createDiagram: jest.Mock<Promise<string | null>, [{ name?: string; definition?: string }]>;
+    let navigate: jest.Mock<undefined, [string]>;
+
+    beforeEach(() => {
+      createDiagram = jest.fn(
+        (_options: { name?: string; definition?: string }): Promise<string | null> => Promise.resolve('diagram-1'),
+      );
+      navigate = jest.fn<undefined, [string]>();
+      mockMermaidGetState.mockReturnValue({ createDiagram });
+      mockUseNavigate.mockReturnValue(navigate);
+      mockUseTopicStore.getState.mockReturnValue({
+        topics: [createTopic({ id: 'topic-1', name: 'Release planning' })],
+      });
+    });
+
+    it('creates a diagram named after the topic and opens the viewer', async () => {
+      renderWithTheme(
+        <MessageBubble message={createMessage({ type: 'assistant', topicId: 'topic-1', content: 'Diagram' })} />,
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: 'Open in Mermaid viewer' }));
+
+      await waitFor(() => {
+        expect(navigate).toHaveBeenCalledWith('/mermaid');
+      });
+      expect(createDiagram).toHaveBeenCalledWith({ name: 'Release planning', definition: 'graph TD\n  A --> B' });
+    });
+
+    it('creates a new diagram on every click', async () => {
+      renderWithTheme(
+        <MessageBubble message={createMessage({ type: 'assistant', topicId: 'topic-1', content: 'Diagram' })} />,
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: 'Open in Mermaid viewer' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Open in Mermaid viewer' }));
+
+      await waitFor(() => {
+        expect(navigate).toHaveBeenCalledTimes(2);
+      });
+      expect(createDiagram).toHaveBeenCalledTimes(2);
+    });
+
+    it('stays on the chat when the diagram could not be saved', async () => {
+      createDiagram.mockResolvedValue(null);
+      renderWithTheme(
+        <MessageBubble message={createMessage({ type: 'assistant', topicId: 'topic-1', content: 'Diagram' })} />,
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: 'Open in Mermaid viewer' }));
+
+      await waitFor(() => {
+        expect(createDiagram).toHaveBeenCalled();
+      });
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(navigate).not.toHaveBeenCalled();
+    });
+
+    it('is not offered on user messages', () => {
+      renderWithTheme(<MessageBubble message={createMessage({ type: 'user', content: 'Question' })} />);
+
+      expect(screen.queryByRole('button', { name: 'Open in Mermaid viewer' })).not.toBeInTheDocument();
+    });
+
+    it('is not offered while the message is streaming', () => {
+      const message = createMessage({ id: 'streaming-diagram', type: 'assistant', content: 'Diagram' });
+      selectorize(mockUseChatStore, {
+        ...createChatStore(),
+        streaming: { assistantMessageId: message.id, activity: 'writing' },
+      });
+
+      renderWithTheme(<MessageBubble message={message} />);
+
+      expect(screen.queryByRole('button', { name: 'Open in Mermaid viewer' })).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Edit SVG' })).toBeInTheDocument();
+    });
   });
 
   it('edits an SVG via the edit dialog', async () => {

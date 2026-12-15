@@ -5,6 +5,7 @@ import { Outlet, useLocation, useParams } from 'react-router-dom';
 import { useUiStore } from '../store/UiStore';
 import { useChatStore } from '../store/ChatStore';
 import { useTopicStore } from '../store/TopicStore';
+import { useProviderStore } from '../store/ProviderStore';
 import { Sidebar } from './Sidebar';
 import ModelSelector from './ModelSelector';
 import ModeBadge from './ModeBadge';
@@ -23,9 +24,13 @@ const ChatLayout: React.FC = () => {
   const topicStore = useTopicStore();
   const topic = topicStore.topics.find((t) => t.id === topicId);
   const isHome = pathname === '/';
-  // Chat pages get a header with the title and model picker; other pages only need it to reopen the drawer.
-  const showHeader = Boolean(topic) || isHome || !drawerOpen;
-  const headerTitle = topic ? topic.name || 'New Topic' : isHome ? 'New chat' : '';
+  const isMermaid = pathname === '/mermaid';
+  // Pages that call a model get a header with the title and model picker; other pages only need it to reopen the drawer.
+  // The Mermaid viewer only asks a model when an API key is configured.
+  const hasAnyApiKey = useProviderStore((state) => state.hasAnyApiKey());
+  const hasModelPicker = Boolean(topic) || isHome || (isMermaid && hasAnyApiKey);
+  const showHeader = hasModelPicker || isMermaid || !drawerOpen;
+  const headerTitle = topic ? topic.name || 'New Topic' : isHome ? 'New chat' : isMermaid ? 'Mermaid Viewer' : '';
 
   useEffect(() => {
     setMobile(isMobile);
@@ -114,7 +119,7 @@ const ChatLayout: React.FC = () => {
                   {headerTitle}
                 </Typography>
               </Box>
-              {(topic || isHome) && (
+              {hasModelPicker && (
                 <Box sx={{ flexShrink: 0, minWidth: 0, display: 'flex', alignItems: 'center' }}>
                   <ModelSelector
                     variant="compact"

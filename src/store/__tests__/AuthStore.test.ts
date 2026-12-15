@@ -114,6 +114,8 @@ describe('AuthStore', () => {
     localStorage.setItem('userName', 'Athena User');
     localStorage.setItem('maxContextTokens', '32000');
     localStorage.setItem('messageRetrievalEnabled', 'false');
+    localStorage.setItem('athena.mermaidViewer.activeId', 'diagram-1');
+    localStorage.setItem('athena.mermaidViewer.editorHidden', 'true');
 
     const store = loadAuthStore();
 
@@ -125,6 +127,8 @@ describe('AuthStore', () => {
     expect(state.messageRetrievalEnabled).toBe(true);
     expect(localStorage.getItem('maxContextTokens')).toBeNull();
     expect(localStorage.getItem('messageRetrievalEnabled')).toBeNull();
+    expect(localStorage.getItem('athena.mermaidViewer.activeId')).toBeNull();
+    expect(localStorage.getItem('athena.mermaidViewer.editorHidden')).toBeNull();
     expect(mockClearPredefinedPrompts).toHaveBeenCalledTimes(1);
   });
 

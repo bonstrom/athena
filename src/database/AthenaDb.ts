@@ -3,6 +3,7 @@ import type { PixelDocument, SavedPixelPalette } from '../pixel/types';
 import { normalizePixelDocument } from '../pixel/ops';
 import { getLegacyBuiltInAttribution } from '../types/provider';
 import type { ProviderMessageFormat } from '../types/provider';
+import type { MermaidConfig } from 'mermaid';
 
 /**
  * API IDs of models the user defined themselves. The v23 alias backfill skips
@@ -520,6 +521,27 @@ export class AthenaDatabase extends Dexie {
           throw err;
         }
       });
+
+    // Version 24: saved diagrams for the Mermaid viewer. New table only, so no
+    // data upgrade is needed.
+    this.version(24).stores({
+      topics: 'id, userId, name, createdOn, updatedOn, isDeleted, activeForkId, maxContextMessages, mode, modelId',
+      messages: 'id, topicId, forkId, type, created, isDeleted, includeInContext, parentMessageId',
+      predefinedPrompts: 'id, name',
+      userSettings: 'id',
+      analyticsSnapshots: 'date',
+      learningCycles: 'id, topicId, phase, weekStart',
+      learningDays: 'id, cycleId, dayNumber',
+      checklistTabs: 'id, topicId, sortOrder',
+      checklistGroups: 'id, topicId, tabId, sortOrder',
+      checklistItems: 'id, groupId, sortOrder',
+      checklistHistory: 'id, topicId, tabId, seq',
+      llmOperationUsages: 'id, topicId, created, operationType',
+      operationLeases: 'id, topicId, expiresAt',
+      pixelDocuments: 'id, name, updatedOn',
+      pixelPalettes: 'id, name, updatedOn',
+      mermaidDiagrams: 'id, name, updatedOn',
+    });
   }
 
   analyticsSnapshots!: Table<AnalyticsSnapshot, string>;
@@ -531,6 +553,35 @@ export class AthenaDatabase extends Dexie {
   checklistHistory!: Table<ChecklistHistoryEntry, string>;
   pixelDocuments!: Table<PixelDocument, string>;
   pixelPalettes!: Table<SavedPixelPalette, string>;
+  mermaidDiagrams!: Table<MermaidDiagramDocument, string>;
+}
+
+/** A diagram saved in the Mermaid viewer. Dates are ISO strings. */
+export interface MermaidDiagramDocument {
+  id: string;
+  name: string;
+  definition: string;
+  createdOn: string;
+  updatedOn: string;
+  /** Layout and appearance settings; absent means Mermaid's defaults (and the app's theme). */
+  config?: MermaidDiagramConfig;
+}
+
+export type MermaidLook = NonNullable<MermaidConfig['look']>;
+/** Mermaid's named themes; `null` (no theme CSS) is not offered. */
+export type MermaidTheme = Exclude<NonNullable<MermaidConfig['theme']>, 'null'>;
+export type MermaidCurve = NonNullable<NonNullable<MermaidConfig['flowchart']>['curve']>;
+
+/** The Mermaid options the viewer manages per diagram. Every field is optional. */
+export interface MermaidDiagramConfig {
+  look?: MermaidLook;
+  /** Absent means "match the app": `dark` in dark mode, `default` otherwise. */
+  theme?: MermaidTheme;
+  flowchart?: {
+    curve?: MermaidCurve;
+    nodeSpacing?: number;
+    rankSpacing?: number;
+  };
 }
 
 export type MessageType = 'user' | 'assistant' | 'system' | 'aiNote';
@@ -726,6 +777,7 @@ export type LlmOperationType =
   | 'checklist_edit'
   | 'pixel_edit'
   | 'pixel_review'
+  | 'mermaid_generate'
   | 'topic_name'
   | 'reply_prediction'
   | 'curator_course'

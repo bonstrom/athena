@@ -66,11 +66,19 @@ const mockUseTopicStore = useTopicStore as unknown as jest.Mock<{
 }>;
 const mockUseMediaQuery = useMediaQuery as unknown as jest.Mock<boolean>;
 
+let mockHasAnyApiKey = true;
+
+jest.mock('../store/ProviderStore', () => ({
+  useProviderStore: (selector: (state: { hasAnyApiKey: () => boolean }) => boolean): boolean =>
+    selector({ hasAnyApiKey: (): boolean => mockHasAnyApiKey }),
+}));
+
 describe('ChatLayout', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockParams = { topicId: 'topic-1' };
     mockPathname = '/chat/topic-1';
+    mockHasAnyApiKey = true;
 
     mockUseUiStore.mockReturnValue({
       drawerOpen: false,
@@ -124,6 +132,33 @@ describe('ChatLayout', () => {
     expect(openDrawer).toHaveBeenCalledTimes(1);
     expect(screen.getByTestId('sidebar')).toBeInTheDocument();
     expect(screen.getByTestId('outlet')).toBeInTheDocument();
+  });
+
+  it('shows the title and model picker on the Mermaid viewer', () => {
+    mockParams = {};
+    mockPathname = '/mermaid';
+    mockUseUiStore.mockReturnValue({
+      drawerOpen: true,
+      openDrawer: jest.fn(),
+      closeDrawer: jest.fn(),
+      setMobile: jest.fn(),
+    });
+
+    render(<ChatLayout />);
+
+    expect(screen.getByRole('heading', { name: 'Mermaid Viewer' })).toBeInTheDocument();
+    expect(screen.getByTestId('model-selector')).toHaveTextContent('GPT-5.4 Nano');
+  });
+
+  it('leaves the model picker out of the Mermaid viewer when no API key is set', () => {
+    mockParams = {};
+    mockPathname = '/mermaid';
+    mockHasAnyApiKey = false;
+
+    render(<ChatLayout />);
+
+    expect(screen.getByRole('heading', { name: 'Mermaid Viewer' })).toBeInTheDocument();
+    expect(screen.queryByTestId('model-selector')).not.toBeInTheDocument();
   });
 
   it('keeps the topic title and model picker visible when the sidebar is open', () => {

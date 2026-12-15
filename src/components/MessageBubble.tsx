@@ -28,6 +28,7 @@ import MoreVertIcon from '@mui/icons-material/MoreVert';
 import AttachFileIcon from '@mui/icons-material/AttachFile';
 import DownloadIcon from '@mui/icons-material/Download';
 import { useState, memo, useEffect, useRef, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../store/AuthStore';
 import MarkdownWithCode from './MarkdownWithCode';
 import TypingIndicator from './TypingIndicator';
@@ -44,6 +45,7 @@ import { useProviderStore } from '../store/ProviderStore';
 import { Message } from '../database/AthenaDb';
 import { useNotificationStore } from '../store/NotificationStore';
 import { useTopicStore } from '../store/TopicStore';
+import { useMermaidStore } from '../store/MermaidStore';
 import { useUiStore } from '../store/UiStore';
 import { speakText, stopSpeech } from '../services/mediaService';
 import { stripMarkdown } from '../utils/stripMarkdown';
@@ -241,6 +243,8 @@ const MessageBubble: React.FC<MessageBubbleProps> = memo(function MessageBubble(
   const activity = useChatStore((s) =>
     s.streaming?.assistantMessageId === message.id ? (s.streaming.activity ?? 'thinking') : undefined,
   );
+  const isStreaming = activity !== undefined;
+  const navigate = useNavigate();
 
   const [openDeleteDialog, setOpenDeleteDialog] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -461,6 +465,16 @@ const MessageBubble: React.FC<MessageBubbleProps> = memo(function MessageBubble(
 
   const handleCloseSvgEditDialog = (): void => {
     setEditingSvgSource(null);
+  };
+
+  // Every click makes a new saved diagram (named after the chat) and opens it;
+  // an existing diagram is never overwritten.
+  const handleOpenMermaid = (definition: string): void => {
+    const topicName = useTopicStore.getState().topics.find((topic) => topic.id === message.topicId)?.name;
+    void (async (): Promise<void> => {
+      const id = await useMermaidStore.getState().createDiagram({ name: topicName, definition });
+      if (id) void navigate('/mermaid');
+    })();
   };
 
   return (
@@ -1028,7 +1042,10 @@ const MessageBubble: React.FC<MessageBubbleProps> = memo(function MessageBubble(
                       fontSize={chatFontSize}
                       disableMermaid={isLong && !isExpanded}
                       disableSvg={isLong && !isExpanded}
-                      onEditSvg={isAssistant && (!isLong || isExpanded) ? handleEditSvgClick : undefined}>
+                      onEditSvg={isAssistant && (!isLong || isExpanded) ? handleEditSvgClick : undefined}
+                      onOpenMermaid={
+                        isAssistant && (!isLong || isExpanded) && !isStreaming ? handleOpenMermaid : undefined
+                      }>
                       {displayContent}
                     </MarkdownWithCode>
                   )}

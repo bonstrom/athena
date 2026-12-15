@@ -1,5 +1,5 @@
 import { Box, Typography, IconButton, ToggleButton, ToggleButtonGroup, Tooltip } from '@mui/material';
-import { ContentCopy, Check, LightMode, DarkMode, CheckBoxOutlineBlank, Edit } from '@mui/icons-material';
+import { ContentCopy, Check, LightMode, DarkMode, CheckBoxOutlineBlank, Edit, OpenInNew } from '@mui/icons-material';
 import ReactMarkdown, { Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
@@ -27,9 +27,12 @@ import { useState, useEffect, useRef, CSSProperties, useMemo, memo, Children } f
 import { useTheme, alpha } from '@mui/material/styles';
 import DOMPurify from 'dompurify';
 import { useAuthStore } from '../store/AuthStore';
+import type { MermaidDiagramConfig } from '../database/AthenaDb';
+import { buildMermaidInitializeConfig, normalizeMermaidConfig } from '../utils/mermaidConfig';
+import type { MermaidInitializeConfig } from '../utils/mermaidConfig';
 
 interface MermaidApi {
-  initialize: (config: { startOnLoad: boolean; theme: string; securityLevel: string }) => void;
+  initialize: (config: MermaidInitializeConfig) => void;
   render: (id: string, definition: string) => Promise<{ svg: string }>;
 }
 
@@ -67,6 +70,8 @@ interface MarkdownProps {
   disableMermaid?: boolean;
   disableSvg?: boolean;
   onEditSvg?: (svgSource: string) => void;
+  /** When set, rendered Mermaid diagrams get an "Open in Mermaid viewer" button. */
+  onOpenMermaid?: (definition: string) => void;
 }
 
 const CopyButton: React.FC<{ text: string }> = ({ text }) => {
@@ -120,6 +125,13 @@ const CopyButton: React.FC<{ text: string }> = ({ text }) => {
 
 interface MermaidProps {
   children: string;
+  /** When set, the diagram shows an "Open in Mermaid viewer" button. */
+  onOpenMermaid?: (definition: string) => void;
+  /**
+   * Layout and appearance settings (the Mermaid viewer's per-diagram config).
+   * Chat diagrams pass nothing and render with the app's base config.
+   */
+  config?: MermaidDiagramConfig;
 }
 
 const MERMAID_DEBOUNCE_MS = 300;
@@ -188,11 +200,13 @@ function hasUnsafeMermaidResource(definition: string): boolean {
   return MERMAID_RESOURCE_TAG.test(normalized) || MERMAID_EXTERNAL_URL.test(normalized);
 }
 
-export const MermaidDiagram: React.FC<MermaidProps> = ({ children }) => {
+export const MermaidDiagram: React.FC<MermaidProps> = ({ children, onOpenMermaid, config }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [error, setError] = useState<string | null>(null);
   const themeMode = useAuthStore((s) => s.themeMode);
+  // Compared by value: a new object with the same settings must not re-render the diagram.
+  const configKey = JSON.stringify(normalizeMermaidConfig(config) ?? null);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -208,11 +222,8 @@ export const MermaidDiagram: React.FC<MermaidProps> = ({ children }) => {
         }
         const mermaidModule = (await import('mermaid')) as unknown as { default: MermaidApi };
         const mermaid = mermaidModule.default;
-        mermaid.initialize({
-          startOnLoad: false,
-          theme: themeMode === 'dark' ? 'dark' : 'default',
-          securityLevel: 'loose',
-        });
+        const parsedConfig: unknown = JSON.parse(configKey);
+        mermaid.initialize(buildMermaidInitializeConfig(themeMode, normalizeMermaidConfig(parsedConfig)));
         const id = `mermaid-${crypto.randomUUID()}`;
         try {
           const { svg } = await mermaid.render(id, children.trim());
@@ -245,12 +256,32 @@ export const MermaidDiagram: React.FC<MermaidProps> = ({ children }) => {
         debounceRef.current = null;
       }
     };
-  }, [children, themeMode]);
+  }, [children, themeMode, configKey]);
 
   // The container stays mounted while an error is shown: the effect needs its
   // ref to render the next definition, so unmounting it would make an error permanent.
   return (
-    <>
+    <Box sx={{ position: 'relative' }}>
+      {onOpenMermaid && (
+        <Tooltip title="Open in Mermaid viewer">
+          <IconButton
+            size="small"
+            aria-label="Open in Mermaid viewer"
+            onClick={(): void => onOpenMermaid(children.trim())}
+            sx={{
+              position: 'absolute',
+              top: 0,
+              right: 0,
+              zIndex: 1,
+              color: 'text.secondary',
+              bgcolor: 'background.paper',
+              opacity: 0.85,
+              '&:hover': { opacity: 1, bgcolor: 'background.paper' },
+            }}>
+            <OpenInNew fontSize="small" />
+          </IconButton>
+        </Tooltip>
+      )}
       {error && (
         <Box
           sx={{
@@ -279,7 +310,7 @@ export const MermaidDiagram: React.FC<MermaidProps> = ({ children }) => {
           },
         }}
       />
-    </>
+    </Box>
   );
 };
 
@@ -1017,6 +1048,7 @@ const MarkdownWithCode: React.FC<MarkdownProps> = memo(function MarkdownWithCode
   disableMermaid = false,
   disableSvg = false,
   onEditSvg,
+  onOpenMermaid,
 }) {
   const theme = useTheme();
   const markdownComponents: Components = useMemo(
@@ -1074,7 +1106,13 @@ const MarkdownWithCode: React.FC<MarkdownProps> = memo(function MarkdownWithCode
         const codeString = codeText(codeElement.props.children).replace(/\n$/, '');
 
         if (language === 'mermaid' && !disableMermaid) {
-          return <MermaidDiagram key={codeString}>{codeString}</MermaidDiagram>;
+          return (
+            <MermaidDiagram
+              key={codeString}
+              onOpenMermaid={onOpenMermaid}>
+              {codeString}
+            </MermaidDiagram>
+          );
         }
         if (language === 'svg' && !disableSvg) {
           return (
@@ -1177,7 +1215,7 @@ const MarkdownWithCode: React.FC<MarkdownProps> = memo(function MarkdownWithCode
         );
       },
     }),
-    [fontSize, theme.palette.mode, theme.palette.primary.main, onEditSvg, disableMermaid, disableSvg],
+    [fontSize, theme.palette.mode, theme.palette.primary.main, onEditSvg, onOpenMermaid, disableMermaid, disableSvg],
   );
 
   return (

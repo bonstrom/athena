@@ -153,9 +153,10 @@ describe('BackupService backups from other schema versions', () => {
     await Dexie.delete(athenaDb.name);
   });
 
-  it('restores a backup made by the previous schema version and upgrades its rows', async () => {
+  it('restores a backup made before the attribution backfill and upgrades its rows', async () => {
     await seedLegacyMessage();
-    const olderBackup = await exportAsVersion(athenaDb.verno - 1);
+    // Version 23 added the provider attribution backfill.
+    const olderBackup = await exportAsVersion(22);
     await athenaDb.messages.clear();
     await athenaDb.messages.add(createMessage({ id: 'live', topicId: 'topic-1' }));
 
@@ -163,7 +164,7 @@ describe('BackupService backups from other schema versions', () => {
 
     const rows = await athenaDb.messages.toArray();
     expect(rows.map(({ id }) => id)).toEqual(['legacy']);
-    // The newest migration ran on the staged copy before it replaced the live rows.
+    // The v23 migration ran on the staged copy before it replaced the live rows.
     expect(rows[0]).toMatchObject({ ...expectedAttribution });
     expect(await stagingDatabaseNames()).toEqual([]);
   });
@@ -186,9 +187,33 @@ describe('BackupService backups from other schema versions', () => {
     expect(await stagingDatabaseNames()).toEqual([]);
   });
 
-  it('merges a backup made by the previous schema version, upgraded, next to the live rows', async () => {
+  it('restores a backup made by the previous schema version, before saved Mermaid diagrams', async () => {
+    await athenaDb.messages.clear();
+    await athenaDb.messages.add(createMessage({ id: 'previous', topicId: 'topic-1' }));
+    // Version 23 had no mermaidDiagrams table.
+    const olderBackup = await exportAsVersion(athenaDb.verno - 1, (dump) => {
+      dump.data.tables = dump.data.tables.filter(({ name }) => name !== 'mermaidDiagrams');
+      dump.data.data = dump.data.data.filter(({ tableName }) => tableName !== 'mermaidDiagrams');
+    });
+    await athenaDb.messages.clear();
+    await athenaDb.mermaidDiagrams.put({
+      id: 'live-diagram',
+      name: 'Live',
+      definition: 'graph TD',
+      createdOn: '2026-01-01T00:00:00.000Z',
+      updatedOn: '2026-01-01T00:00:00.000Z',
+    });
+
+    await BackupService.restoreBackup(olderBackup);
+
+    expect((await athenaDb.messages.toArray()).map(({ id }) => id)).toEqual(['previous']);
+    expect(await athenaDb.mermaidDiagrams.count()).toBe(0);
+    expect(await stagingDatabaseNames()).toEqual([]);
+  });
+
+  it('merges a backup made before the attribution backfill, upgraded, next to the live rows', async () => {
     await seedLegacyMessage();
-    const olderBackup = await exportAsVersion(athenaDb.verno - 1);
+    const olderBackup = await exportAsVersion(22);
     await athenaDb.messages.clear();
     await athenaDb.messages.add(createMessage({ id: 'live', topicId: 'topic-1', content: 'Live row' }));
 
@@ -258,7 +283,18 @@ describe('BackupService backups from other schema versions', () => {
     await athenaDb.messages.clear();
     await athenaDb.messages.add(createMessage({ id: 'live', topicId: 'topic-1' }));
 
-    await expect(BackupService.restoreBackup(brokenBackup)).rejects.toThrow();
+    // The importer keeps its half-filled staging connection to itself when it
+    // fails, so deleting the database by name makes Dexie close that connection
+    // and say so.
+    const warnSpy = jest.spyOn(console, 'warn').mockImplementation((): void => undefined);
+    try {
+      await expect(BackupService.restoreBackup(brokenBackup)).rejects.toThrow();
+      expect(warnSpy).toHaveBeenCalledWith(
+        expect.stringMatching(/^Another connection wants to delete database 'athena_restore_staging_/),
+      );
+    } finally {
+      warnSpy.mockRestore();
+    }
 
     expect((await athenaDb.messages.toArray()).map(({ id }) => id)).toEqual(['live']);
     expect(await stagingDatabaseNames()).toEqual([]);

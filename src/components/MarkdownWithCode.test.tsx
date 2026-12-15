@@ -74,6 +74,7 @@ jest.mock('../store/AuthStore', () => ({
 const {
   default: MarkdownWithCode,
   MarkdownAnchor,
+  MermaidDiagram,
   externalLinkProps,
 } = jest.requireActual<typeof import('./MarkdownWithCode')>('./MarkdownWithCode');
 
@@ -158,6 +159,139 @@ describe('MarkdownWithCode — mermaid', () => {
     mockMermaidRender.mockResolvedValue({ svg: '<svg></svg>' });
     mockMermaidInitialize.mockClear();
     mockMermaidRender.mockClear();
+  });
+
+  it('shows no "Open in Mermaid viewer" button without the callback', async () => {
+    mockMermaidRender.mockResolvedValue({ svg: '<svg data-testid="mermaid-svg"></svg>' });
+
+    render(<MarkdownWithCode>{'```mermaid\ngraph TD\n    A --> B\n```'}</MarkdownWithCode>);
+
+    expect(await screen.findByTestId('mermaid-svg')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Open in Mermaid viewer' })).not.toBeInTheDocument();
+  });
+
+  it('opens a chat diagram in the Mermaid viewer with its definition', async () => {
+    mockMermaidRender.mockResolvedValue({ svg: '<svg data-testid="mermaid-svg"></svg>' });
+    const onOpenMermaid = jest.fn<undefined, [string]>();
+
+    render(
+      <MarkdownWithCode onOpenMermaid={onOpenMermaid}>
+        {'Intro\n\n```mermaid\ngraph TD\n    A --> B\n```\n\n```svg\n<svg></svg>\n```'}
+      </MarkdownWithCode>,
+    );
+    expect(await screen.findByTestId('mermaid-svg')).toBeInTheDocument();
+
+    const buttons = screen.getAllByRole('button', { name: 'Open in Mermaid viewer' });
+    expect(buttons).toHaveLength(1);
+    fireEvent.click(buttons[0]);
+
+    expect(onOpenMermaid).toHaveBeenCalledWith('graph TD\n    A --> B');
+  });
+
+  it('keeps the "Open in Mermaid viewer" button when the diagram fails to render', async () => {
+    mockMermaidRender.mockRejectedValue(new Error('Parse error'));
+    const onOpenMermaid = jest.fn<undefined, [string]>();
+
+    render(<MarkdownWithCode onOpenMermaid={onOpenMermaid}>{'```mermaid\ngraph TD\n    A -->\n```'}</MarkdownWithCode>);
+    expect(await screen.findByText('Parse error')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open in Mermaid viewer' }));
+    expect(onOpenMermaid).toHaveBeenCalledWith('graph TD\n    A -->');
+  });
+
+  describe('per-diagram config', () => {
+    const chatConfig = { startOnLoad: false, theme: 'dark', securityLevel: 'loose' };
+
+    it('passes the base config, unchanged, for chat diagrams', async () => {
+      render(<MarkdownWithCode>{'```mermaid\ngraph TD\n    A --> B\n```'}</MarkdownWithCode>);
+
+      await waitFor(() => {
+        expect(mockMermaidRender).toHaveBeenCalled();
+      });
+      expect(mockMermaidInitialize).toHaveBeenCalledWith(chatConfig);
+    });
+
+    it('merges a diagram config into initialize', async () => {
+      render(
+        <MermaidDiagram
+          config={{ look: 'handDrawn', theme: 'forest', flowchart: { curve: 'linear', rankSpacing: 90 } }}>
+          {'graph TD\n  A --> B'}
+        </MermaidDiagram>,
+      );
+
+      await waitFor(() => {
+        expect(mockMermaidRender).toHaveBeenCalled();
+      });
+      expect(mockMermaidInitialize).toHaveBeenLastCalledWith({
+        startOnLoad: false,
+        securityLevel: 'loose',
+        theme: 'forest',
+        look: 'handDrawn',
+        flowchart: { curve: 'linear', nodeSpacing: 50, rankSpacing: 90 },
+      });
+    });
+
+    it('never takes securityLevel or startOnLoad from a config', async () => {
+      const hostile = JSON.parse('{"securityLevel":"antiscript","startOnLoad":true,"look":"neo"}') as NonNullable<
+        React.ComponentProps<typeof MermaidDiagram>['config']
+      >;
+      render(<MermaidDiagram config={hostile}>{'graph TD\n  A --> B'}</MermaidDiagram>);
+
+      await waitFor(() => {
+        expect(mockMermaidRender).toHaveBeenCalled();
+      });
+      expect(mockMermaidInitialize).toHaveBeenLastCalledWith(
+        expect.objectContaining({ startOnLoad: false, securityLevel: 'loose', look: 'neo' }),
+      );
+    });
+
+    it('does not leak viewer settings into a chat diagram rendered afterwards', async () => {
+      const viewer = render(
+        <MermaidDiagram config={{ look: 'handDrawn', theme: 'forest', flowchart: { nodeSpacing: 120 } }}>
+          {'graph TD\n  Viewer'}
+        </MermaidDiagram>,
+      );
+      await waitFor(() => {
+        expect(mockMermaidRender).toHaveBeenCalledWith(expect.any(String), 'graph TD\n  Viewer');
+      });
+      viewer.unmount();
+
+      render(<MarkdownWithCode>{'```mermaid\ngraph TD\n    Chat\n```'}</MarkdownWithCode>);
+
+      await waitFor(() => {
+        expect(mockMermaidRender).toHaveBeenCalledWith(expect.any(String), 'graph TD\n    Chat');
+      });
+      expect(mockMermaidInitialize).toHaveBeenLastCalledWith(chatConfig);
+    });
+
+    it('does not re-render for an equal config object, and does for a changed one', async () => {
+      const { rerender } = render(
+        <MermaidDiagram config={{ theme: 'neutral', flowchart: { curve: 'step' } }}>{'graph TD\n  A'}</MermaidDiagram>,
+      );
+      await waitFor(() => {
+        expect(mockMermaidRender).toHaveBeenCalledTimes(1);
+      });
+
+      rerender(
+        <MermaidDiagram config={{ theme: 'neutral', flowchart: { curve: 'step' } }}>{'graph TD\n  A'}</MermaidDiagram>,
+      );
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 400));
+      });
+      expect(mockMermaidRender).toHaveBeenCalledTimes(1);
+
+      rerender(
+        <MermaidDiagram config={{ theme: 'neutral', flowchart: { curve: 'linear' } }}>
+          {'graph TD\n  A'}
+        </MermaidDiagram>,
+      );
+      await waitFor(() => {
+        expect(mockMermaidRender).toHaveBeenCalledTimes(2);
+      });
+      expect(mockMermaidInitialize).toHaveBeenLastCalledWith(
+        expect.objectContaining({ flowchart: { curve: 'linear', nodeSpacing: 50, rankSpacing: 50 } }),
+      );
+    });
   });
 
   it('renders mermaid diagram for mermaid code blocks', async () => {
