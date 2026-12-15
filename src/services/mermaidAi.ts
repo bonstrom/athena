@@ -9,7 +9,7 @@ export const MERMAID_GENERATION_TEMPERATURE = 0.2;
 export const MERMAID_SYSTEM_PROMPT = `You write Mermaid diagram definitions.
 Reply with exactly one complete Mermaid definition inside a single \`\`\`mermaid fenced code block, and nothing else: no explanation before or after it.
 When you are given a current definition, apply the requested change to it and return the whole updated definition, keeping everything the request does not ask to change.
-The definition must be valid for Mermaid 11. Quote node labels that contain special characters.`;
+The definition must be valid for Mermaid 12. Quote node labels that contain special characters.`;
 
 export interface GenerateMermaidOptions {
   model: ChatModel;

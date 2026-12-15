@@ -699,8 +699,16 @@ describe('MermaidViewer', () => {
       expect(activeDiagram()?.config).toEqual({ look: 'handDrawn' });
 
       await choose(panel, 'Theme', 'Forest');
+      // ELK, the default engine, routes edges itself, so the edge style belongs to Dagre.
+      expect(within(panel).getByRole('combobox', { name: 'Edge style' })).toHaveAttribute('aria-disabled', 'true');
+      await choose(panel, 'Layout engine', 'Dagre');
       await choose(panel, 'Edge style', 'Straight');
-      expect(activeDiagram()?.config).toEqual({ look: 'handDrawn', theme: 'forest', flowchart: { curve: 'linear' } });
+      expect(activeDiagram()?.config).toEqual({
+        look: 'handDrawn',
+        layout: 'dagre',
+        theme: 'forest',
+        flowchart: { curve: 'linear' },
+      });
 
       await waitFor(() => {
         expect(mockMermaidInitialize).toHaveBeenLastCalledWith({
@@ -708,12 +716,18 @@ describe('MermaidViewer', () => {
           securityLevel: 'loose',
           theme: 'forest',
           look: 'handDrawn',
+          layout: 'dagre',
           flowchart: { curve: 'linear', nodeSpacing: 50, rankSpacing: 50 },
         });
       });
 
       await choose(panel, 'Theme', 'Automatic');
-      expect(activeDiagram()?.config).toEqual({ look: 'handDrawn', flowchart: { curve: 'linear' } });
+      expect(activeDiagram()?.config).toEqual({ look: 'handDrawn', layout: 'dagre', flowchart: { curve: 'linear' } });
+
+      await choose(panel, 'Layout engine', 'ELK');
+      await waitFor(() => {
+        expect(mockMermaidInitialize).toHaveBeenLastCalledWith(expect.objectContaining({ layout: 'elk' }));
+      });
     });
 
     it('sets a light or dark background for the preview and the automatic theme', async () => {

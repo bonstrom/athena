@@ -2,12 +2,13 @@ import type {
   MermaidBackground,
   MermaidCurve,
   MermaidDiagramConfig,
+  MermaidLayout,
   MermaidLook,
   MermaidTheme,
 } from '../database/AthenaDb';
 
 /**
- * Option lists for the viewer's Layout panel, checked against Mermaid 11.17's
+ * Option lists for the viewer's Layout panel, checked against Mermaid 12.4's
  * `config.type.d.ts`. Every look and theme here was rendered in a browser
  * through the app's SVG sanitizer before it was offered. The `null` theme
  * (no theme CSS at all) is left out on purpose.
@@ -16,6 +17,15 @@ export const MERMAID_LOOKS: readonly { value: MermaidLook; label: string }[] = [
   { value: 'classic', label: 'Classic' },
   { value: 'handDrawn', label: 'Hand-drawn' },
   { value: 'neo', label: 'Neo' },
+];
+
+/**
+ * Both engines ship inside Mermaid 12. ELK draws edges at right angles and is
+ * Mermaid's default; Dagre was the default up to Mermaid 11.
+ */
+export const MERMAID_LAYOUTS: readonly { value: MermaidLayout; label: string }[] = [
+  { value: 'elk', label: 'ELK' },
+  { value: 'dagre', label: 'Dagre' },
 ];
 
 export const MERMAID_BACKGROUNDS: readonly { value: MermaidBackground; label: string }[] = [
@@ -59,8 +69,13 @@ export const MERMAID_CURVES: readonly { value: MermaidCurve; label: string }[] =
   { value: 'bumpY', label: 'Bump Y' },
 ];
 
-/** Mermaid 11's own flowchart defaults (`defaultConfig`). */
+/**
+ * Mermaid 12's root defaults (`defaultConfig`). Mermaid also has per-type
+ * defaults (flowcharts would get the `neo` look); the app sends `look` and
+ * `layout` with every render, so these apply to every diagram type.
+ */
 export const DEFAULT_LOOK: MermaidLook = 'classic';
+export const DEFAULT_LAYOUT: MermaidLayout = 'elk';
 export const DEFAULT_CURVE: MermaidCurve = 'basis';
 export const DEFAULT_NODE_SPACING = 50;
 export const DEFAULT_RANK_SPACING = 50;
@@ -86,6 +101,7 @@ export function normalizeMermaidConfig(value: unknown): MermaidDiagramConfig | u
   const source = value as Record<string, unknown>;
   const config: MermaidDiagramConfig = {};
   if (isOneOf(MERMAID_LOOKS, source.look)) config.look = source.look;
+  if (isOneOf(MERMAID_LAYOUTS, source.layout)) config.layout = source.layout;
   if (isOneOf(MERMAID_BACKGROUNDS, source.background)) config.background = source.background;
   if (isOneOf(MERMAID_THEMES, source.theme)) config.theme = source.theme;
 
@@ -108,7 +124,8 @@ export interface MermaidInitializeConfig {
   startOnLoad: false;
   securityLevel: 'loose';
   theme: MermaidTheme;
-  look?: MermaidLook;
+  look: MermaidLook;
+  layout: MermaidLayout;
   flowchart?: { curve: MermaidCurve; nodeSpacing: number; rankSpacing: number };
 }
 
@@ -117,6 +134,8 @@ export interface MermaidInitializeConfig {
  * global, so every render builds this from scratch: a diagram without a config
  * (every chat diagram) gets exactly the app's base config, and a diagram with
  * one spells out every managed option, so nothing carries over between renders.
+ * `look` and `layout` are always sent, or Mermaid's per-type defaults would
+ * give a flowchart a different look from the one the Layout panel shows.
  * `startOnLoad` and `securityLevel` are fixed here and never read from `config`.
  */
 export function buildMermaidInitializeConfig(
@@ -126,6 +145,8 @@ export function buildMermaidInitializeConfig(
   const base: MermaidInitializeConfig = {
     startOnLoad: false,
     theme: themeMode === 'dark' ? 'dark' : 'default',
+    look: DEFAULT_LOOK,
+    layout: DEFAULT_LAYOUT,
     securityLevel: 'loose',
   };
   const safe = normalizeMermaidConfig(config);
@@ -137,6 +158,7 @@ export function buildMermaidInitializeConfig(
     ...base,
     theme: safe.theme ?? automaticTheme,
     look: safe.look ?? DEFAULT_LOOK,
+    layout: safe.layout ?? DEFAULT_LAYOUT,
     flowchart: {
       curve: safe.flowchart?.curve ?? DEFAULT_CURVE,
       nodeSpacing: safe.flowchart?.nodeSpacing ?? DEFAULT_NODE_SPACING,

@@ -88,6 +88,7 @@ describe('normalizeMermaidConfig', () => {
     expect(
       normalizeMermaidConfig({
         look: 'handDrawn',
+        layout: 'dagre',
         background: 'light',
         theme: 'forest',
         securityLevel: 'strict',
@@ -96,6 +97,7 @@ describe('normalizeMermaidConfig', () => {
       }),
     ).toEqual({
       look: 'handDrawn',
+      layout: 'dagre',
       background: 'light',
       theme: 'forest',
       flowchart: { curve: 'linear', nodeSpacing: 80, rankSpacing: 30 },
@@ -106,6 +108,7 @@ describe('normalizeMermaidConfig', () => {
     expect(
       normalizeMermaidConfig({
         look: 'sketchy',
+        layout: 'elk.stress',
         background: 'transparent',
         theme: 'null',
         flowchart: { curve: 'zigzag', nodeSpacing: 9999, rankSpacing: -5 },
@@ -127,11 +130,15 @@ describe('buildMermaidInitializeConfig', () => {
     expect(buildMermaidInitializeConfig('light')).toEqual({
       startOnLoad: false,
       theme: 'default',
+      look: 'classic',
+      layout: 'elk',
       securityLevel: 'loose',
     });
     expect(buildMermaidInitializeConfig('dark', {})).toEqual({
       startOnLoad: false,
       theme: 'dark',
+      look: 'classic',
+      layout: 'elk',
       securityLevel: 'loose',
     });
   });
@@ -142,8 +149,14 @@ describe('buildMermaidInitializeConfig', () => {
       theme: 'dark',
       securityLevel: 'loose',
       look: 'classic',
+      layout: 'elk',
       flowchart: { curve: 'basis', nodeSpacing: 90, rankSpacing: 50 },
     });
+  });
+
+  it('uses the chosen layout engine', () => {
+    expect(buildMermaidInitializeConfig('light', { layout: 'dagre' })).toMatchObject({ layout: 'dagre' });
+    expect(buildMermaidInitializeConfig('light', { layout: 'elk' })).toMatchObject({ layout: 'elk' });
   });
 
   it('picks the automatic theme from a chosen background, not the app mode', () => {

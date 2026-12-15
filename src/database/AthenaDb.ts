@@ -572,10 +572,13 @@ export type MermaidLook = NonNullable<MermaidConfig['look']>;
 export type MermaidTheme = Exclude<NonNullable<MermaidConfig['theme']>, 'null'>;
 export type MermaidCurve = NonNullable<NonNullable<MermaidConfig['flowchart']>['curve']>;
 export type MermaidBackground = 'light' | 'dark';
+export type MermaidLayout = 'elk' | 'dagre';
 
 /** The Mermaid options the viewer manages per diagram. Every field is optional. */
 export interface MermaidDiagramConfig {
   look?: MermaidLook;
+  /** The layout engine. Absent means ELK, Mermaid 12's default. */
+  layout?: MermaidLayout;
   /**
    * The viewer's own setting, not a Mermaid option: the colour behind the
    * diagram in the preview and in exports. Absent means "match the app".

@@ -200,7 +200,7 @@ describe('MarkdownWithCode — mermaid', () => {
   });
 
   describe('per-diagram config', () => {
-    const chatConfig = { startOnLoad: false, theme: 'dark', securityLevel: 'loose' };
+    const chatConfig = { startOnLoad: false, theme: 'dark', look: 'classic', layout: 'elk', securityLevel: 'loose' };
 
     it('passes the base config, unchanged, for chat diagrams', async () => {
       render(<MarkdownWithCode>{'```mermaid\ngraph TD\n    A --> B\n```'}</MarkdownWithCode>);
@@ -226,6 +226,7 @@ describe('MarkdownWithCode — mermaid', () => {
         startOnLoad: false,
         securityLevel: 'loose',
         theme: 'forest',
+        layout: 'elk',
         look: 'handDrawn',
         flowchart: { curve: 'linear', nodeSpacing: 50, rankSpacing: 90 },
       });

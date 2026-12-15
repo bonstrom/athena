@@ -14,12 +14,14 @@ import {
 import type { MermaidBackground, MermaidDiagramConfig } from '../database/AthenaDb';
 import {
   DEFAULT_CURVE,
+  DEFAULT_LAYOUT,
   DEFAULT_LOOK,
   DEFAULT_NODE_SPACING,
   DEFAULT_RANK_SPACING,
   FLOWCHART_DIRECTIONS,
   MERMAID_BACKGROUNDS,
   MERMAID_CURVES,
+  MERMAID_LAYOUTS,
   MERMAID_LOOKS,
   MERMAID_THEMES,
   normalizeMermaidConfig,
@@ -82,6 +84,7 @@ const MermaidLayoutPanel: React.FC<MermaidLayoutPanelProps> = ({
   directionDisabled = false,
 }) => {
   const flowchart = config?.flowchart ?? {};
+  const layout = config?.layout ?? DEFAULT_LAYOUT;
   const update = (patch: MermaidDiagramConfig): void => {
     onConfigChange(
       normalizeMermaidConfig({
@@ -131,6 +134,24 @@ const MermaidLayoutPanel: React.FC<MermaidLayoutPanelProps> = ({
           <FormHelperText>Flowcharts only. Changes the direction in the definition&apos;s first line.</FormHelperText>
         </Box>
       )}
+
+      <TextField
+        select
+        size="small"
+        label="Layout engine"
+        value={layout}
+        helperText="Flowcharts, class, state and ER diagrams. ELK draws edges at right angles; Dagre curves them."
+        onChange={(event): void =>
+          update({ layout: MERMAID_LAYOUTS.find((option) => option.value === event.target.value)?.value })
+        }>
+        {MERMAID_LAYOUTS.map((option) => (
+          <MenuItem
+            key={option.value}
+            value={option.value}>
+            {option.label}
+          </MenuItem>
+        ))}
+      </TextField>
 
       <Box>
         <Typography
@@ -206,7 +227,12 @@ const MermaidLayoutPanel: React.FC<MermaidLayoutPanelProps> = ({
         size="small"
         label="Edge style"
         value={flowchart.curve ?? DEFAULT_CURVE}
-        helperText="Flowcharts, class and state diagrams."
+        disabled={layout !== 'dagre'}
+        helperText={
+          layout === 'dagre'
+            ? 'Flowcharts, class and state diagrams.'
+            : 'Dagre only: ELK routes every edge at right angles.'
+        }
         onChange={(event): void =>
           update({ flowchart: { curve: MERMAID_CURVES.find((curve) => curve.value === event.target.value)?.value } })
         }>
