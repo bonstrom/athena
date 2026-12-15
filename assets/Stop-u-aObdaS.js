@@ -1,1 +1,0 @@
-import{Or as e,Zn as t}from"./index-CQx-jcjr.js";var n=e(),r=t((0,n.jsx)(`path`,{d:`M6 6h12v12H6z`}),`Stop`);export{r as t};
