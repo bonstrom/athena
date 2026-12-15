@@ -11,13 +11,14 @@ import {
   ToggleButtonGroup,
   Typography,
 } from '@mui/material';
-import type { MermaidDiagramConfig } from '../database/AthenaDb';
+import type { MermaidBackground, MermaidDiagramConfig } from '../database/AthenaDb';
 import {
   DEFAULT_CURVE,
   DEFAULT_LOOK,
   DEFAULT_NODE_SPACING,
   DEFAULT_RANK_SPACING,
   FLOWCHART_DIRECTIONS,
+  MERMAID_BACKGROUNDS,
   MERMAID_CURVES,
   MERMAID_LOOKS,
   MERMAID_THEMES,
@@ -28,6 +29,7 @@ import {
 import type { FlowchartDirection } from '../utils/mermaidConfig';
 
 const MATCH_APP = 'match-app';
+const AUTOMATIC = 'automatic';
 
 interface MermaidLayoutPanelProps {
   config: MermaidDiagramConfig | undefined;
@@ -130,6 +132,38 @@ const MermaidLayoutPanel: React.FC<MermaidLayoutPanelProps> = ({
         </Box>
       )}
 
+      <Box>
+        <Typography
+          variant="body2"
+          gutterBottom>
+          Background
+        </Typography>
+        <ToggleButtonGroup
+          exclusive
+          size="small"
+          fullWidth
+          aria-label="Background"
+          value={config?.background ?? MATCH_APP}
+          onChange={(_event, next: MermaidBackground | typeof MATCH_APP | null): void => {
+            if (next) update({ background: next === MATCH_APP ? undefined : next });
+          }}>
+          <ToggleButton
+            value={MATCH_APP}
+            sx={{ textTransform: 'none', px: 0.5 }}>
+            Match app
+          </ToggleButton>
+          {MERMAID_BACKGROUNDS.map((option) => (
+            <ToggleButton
+              key={option.value}
+              value={option.value}
+              sx={{ textTransform: 'none', px: 0.5 }}>
+              {option.label}
+            </ToggleButton>
+          ))}
+        </ToggleButtonGroup>
+        <FormHelperText>Used in the preview and in exported images. Light suits documents.</FormHelperText>
+      </Box>
+
       <TextField
         select
         size="small"
@@ -152,12 +186,12 @@ const MermaidLayoutPanel: React.FC<MermaidLayoutPanelProps> = ({
         select
         size="small"
         label="Theme"
-        value={config?.theme ?? MATCH_APP}
-        helperText="All diagram types. Match app follows light and dark mode."
+        value={config?.theme ?? AUTOMATIC}
+        helperText="All diagram types. Automatic picks a light or dark theme to suit the background."
         onChange={(event): void =>
           update({ theme: MERMAID_THEMES.find((theme) => theme.value === event.target.value)?.value })
         }>
-        <MenuItem value={MATCH_APP}>Match app</MenuItem>
+        <MenuItem value={AUTOMATIC}>Automatic</MenuItem>
         {MERMAID_THEMES.map((option) => (
           <MenuItem
             key={option.value}

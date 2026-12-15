@@ -217,7 +217,10 @@ export const MermaidDiagram: React.FC<MermaidProps> = ({ children, onOpenMermaid
     const renderDiagram = async (): Promise<void> => {
       try {
         if (hasUnsafeMermaidResource(children)) {
-          if (!cancelled) setError('External resources are not allowed in diagrams.');
+          if (!cancelled) {
+            container.replaceChildren();
+            setError('External resources are not allowed in diagrams.');
+          }
           return;
         }
         const mermaidModule = (await import('mermaid')) as unknown as { default: MermaidApi };
@@ -238,6 +241,8 @@ export const MermaidDiagram: React.FC<MermaidProps> = ({ children, onOpenMermaid
         }
       } catch (err) {
         if (cancelled) return;
+        // The old drawing no longer matches the definition; it must not be exported.
+        container.replaceChildren();
         setError(err instanceof Error ? err.message : 'Failed to render diagram');
       }
     };

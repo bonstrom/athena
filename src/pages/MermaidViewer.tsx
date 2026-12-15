@@ -9,6 +9,9 @@ import {
   DialogContent,
   DialogTitle,
   IconButton,
+  ListItemIcon,
+  ListItemText,
+  Menu,
   MenuItem,
   Popover,
   Select,
@@ -16,7 +19,11 @@ import {
   TextField,
   Tooltip,
   Typography,
+  useTheme,
 } from '@mui/material';
+import FileDownloadOutlinedIcon from '@mui/icons-material/FileDownloadOutlined';
+import ImageOutlinedIcon from '@mui/icons-material/ImageOutlined';
+import PolylineOutlinedIcon from '@mui/icons-material/PolylineOutlined';
 import AddIcon from '@mui/icons-material/Add';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import DeleteIcon from '@mui/icons-material/Delete';
@@ -31,7 +38,17 @@ import { MermaidDiagram } from '../components/MarkdownWithCode';
 import { PanZoom } from '../components/PanZoom';
 import ConfirmDialog from '../components/ConfirmDialog';
 import MermaidLayoutPanel from '../components/MermaidLayoutPanel';
-import { getFlowchartDirection, setFlowchartDirection } from '../utils/mermaidConfig';
+import { getFlowchartDirection, MERMAID_BACKGROUND_COLORS, setFlowchartDirection } from '../utils/mermaidConfig';
+import {
+  buildExportSvg,
+  canCopyImage,
+  copyPngToClipboard,
+  downloadBlob,
+  exportFileName,
+  svgBlob,
+  svgToPngBlob,
+} from '../utils/mermaidExport';
+import { useNotificationStore } from '../store/NotificationStore';
 import type { FlowchartDirection } from '../utils/mermaidConfig';
 import { useMermaidStore } from '../store/MermaidStore';
 import { useChatStore } from '../store/ChatStore';
@@ -114,6 +131,9 @@ const MermaidViewer: React.FC = () => {
   const [renameDraft, setRenameDraft] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; name: string } | null>(null);
   const [layoutAnchor, setLayoutAnchor] = useState<HTMLElement | null>(null);
+  const [exportAnchor, setExportAnchor] = useState<HTMLElement | null>(null);
+  const previewRef = useRef<HTMLDivElement>(null);
+  const theme = useTheme();
 
   // The model is the app-wide one, chosen in the page header like in the chat views.
   const selectedModel = useChatStore((state) => state.selectedModel);
@@ -206,6 +226,33 @@ const MermaidViewer: React.FC = () => {
     if (!revertPoint) return;
     updateDefinition(revertPoint.diagramId, revertPoint.previous);
     setRevertPoint(null);
+  };
+
+  // A chosen background is painted behind the diagram; otherwise the preview
+  // shows the app's own page colour, and an export is painted with that.
+  const chosenBackground = activeDiagram?.config?.background;
+  const exportBackground = chosenBackground
+    ? MERMAID_BACKGROUND_COLORS[chosenBackground]
+    : theme.palette.background.default;
+
+  const exportDiagram = async (format: 'copy' | 'png' | 'svg'): Promise<void> => {
+    setExportAnchor(null);
+    const { addNotification } = useNotificationStore.getState();
+    try {
+      const svg = previewRef.current?.querySelector<SVGSVGElement>('[data-testid="pan-zoom-content"] svg');
+      if (!svg || !activeDiagram) throw new Error('There is no rendered diagram to export yet.');
+      const exported = buildExportSvg(svg, exportBackground);
+      if (format === 'svg') {
+        downloadBlob(svgBlob(exported), exportFileName(activeDiagram.name, 'svg'));
+      } else if (format === 'png') {
+        downloadBlob(await svgToPngBlob(exported), exportFileName(activeDiagram.name, 'png'));
+      } else {
+        await copyPngToClipboard(svgToPngBlob(exported));
+        addNotification('Diagram copied as an image', undefined, 'success');
+      }
+    } catch (error) {
+      addNotification('Could not export the diagram', error instanceof Error ? error.message : String(error), 'error');
+    }
   };
 
   const toggleEditor = (): void => {
@@ -403,6 +450,17 @@ const MermaidViewer: React.FC = () => {
           sx={{ ml: 'auto', textTransform: 'none' }}>
           Layout
         </Button>
+        <Button
+          size="small"
+          color="inherit"
+          startIcon={<FileDownloadOutlinedIcon />}
+          aria-label="Export diagram"
+          aria-haspopup="menu"
+          disabled={!definition}
+          onClick={(event): void => setExportAnchor(event.currentTarget)}
+          sx={{ textTransform: 'none' }}>
+          Export
+        </Button>
       </Stack>
 
       <Box
@@ -441,8 +499,10 @@ const MermaidViewer: React.FC = () => {
         )}
 
         <Box
+          ref={previewRef}
           data-testid="mermaid-preview"
           sx={{
+            bgcolor: definition && chosenBackground ? MERMAID_BACKGROUND_COLORS[chosenBackground] : undefined,
             position: 'relative',
             border: 1,
             borderColor: 'divider',
@@ -486,6 +546,52 @@ const MermaidViewer: React.FC = () => {
           }}
         />
       </Popover>
+
+      <Menu
+        open={exportAnchor !== null}
+        anchorEl={exportAnchor}
+        onClose={(): void => setExportAnchor(null)}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+        transformOrigin={{ vertical: 'top', horizontal: 'right' }}>
+        {canCopyImage() && (
+          <MenuItem
+            onClick={(): void => {
+              void exportDiagram('copy');
+            }}>
+            <ListItemIcon>
+              <ContentCopyIcon fontSize="small" />
+            </ListItemIcon>
+            <ListItemText
+              primary="Copy as image"
+              secondary="Paste into Word, slides or mail"
+            />
+          </MenuItem>
+        )}
+        <MenuItem
+          onClick={(): void => {
+            void exportDiagram('png');
+          }}>
+          <ListItemIcon>
+            <ImageOutlinedIcon fontSize="small" />
+          </ListItemIcon>
+          <ListItemText
+            primary="Download PNG"
+            secondary="An image for documents"
+          />
+        </MenuItem>
+        <MenuItem
+          onClick={(): void => {
+            void exportDiagram('svg');
+          }}>
+          <ListItemIcon>
+            <PolylineOutlinedIcon fontSize="small" />
+          </ListItemIcon>
+          <ListItemText
+            primary="Download SVG"
+            secondary="Scalable, for browsers and the web"
+          />
+        </MenuItem>
+      </Menu>
 
       <Dialog
         open={renameDraft !== null}

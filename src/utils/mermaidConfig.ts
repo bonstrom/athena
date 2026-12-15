@@ -1,4 +1,10 @@
-import type { MermaidCurve, MermaidDiagramConfig, MermaidLook, MermaidTheme } from '../database/AthenaDb';
+import type {
+  MermaidBackground,
+  MermaidCurve,
+  MermaidDiagramConfig,
+  MermaidLook,
+  MermaidTheme,
+} from '../database/AthenaDb';
 
 /**
  * Option lists for the viewer's Layout panel, checked against Mermaid 11.17's
@@ -11,6 +17,17 @@ export const MERMAID_LOOKS: readonly { value: MermaidLook; label: string }[] = [
   { value: 'handDrawn', label: 'Hand-drawn' },
   { value: 'neo', label: 'Neo' },
 ];
+
+export const MERMAID_BACKGROUNDS: readonly { value: MermaidBackground; label: string }[] = [
+  { value: 'light', label: 'Light' },
+  { value: 'dark', label: 'Dark' },
+];
+
+/** The colours a chosen background is drawn with, in the preview and in exports. */
+export const MERMAID_BACKGROUND_COLORS: Record<MermaidBackground, string> = {
+  light: '#ffffff',
+  dark: '#1e1e1e',
+};
 
 export const MERMAID_THEMES: readonly { value: MermaidTheme; label: string }[] = [
   { value: 'default', label: 'Default' },
@@ -69,6 +86,7 @@ export function normalizeMermaidConfig(value: unknown): MermaidDiagramConfig | u
   const source = value as Record<string, unknown>;
   const config: MermaidDiagramConfig = {};
   if (isOneOf(MERMAID_LOOKS, source.look)) config.look = source.look;
+  if (isOneOf(MERMAID_BACKGROUNDS, source.background)) config.background = source.background;
   if (isOneOf(MERMAID_THEMES, source.theme)) config.theme = source.theme;
 
   const flowchartSource =
@@ -112,9 +130,12 @@ export function buildMermaidInitializeConfig(
   };
   const safe = normalizeMermaidConfig(config);
   if (!safe) return base;
+  // A chosen background stands in for the app's mode: a light background gets
+  // the light theme even when the app is dark.
+  const automaticTheme: MermaidTheme = (safe.background ?? themeMode) === 'dark' ? 'dark' : 'default';
   return {
     ...base,
-    theme: safe.theme ?? base.theme,
+    theme: safe.theme ?? automaticTheme,
     look: safe.look ?? DEFAULT_LOOK,
     flowchart: {
       curve: safe.flowchart?.curve ?? DEFAULT_CURVE,

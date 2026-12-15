@@ -3,7 +3,10 @@ import type { MermaidDiagramDocument } from '../database/AthenaDb';
 import type { UserChatModel } from '../types/provider';
 import type { GenerateMermaidOptions } from '../services/mermaidAi';
 import { createUserChatModel, renderWithTheme } from '../testUtils';
+import appTheme from '../theme';
 import { ACTIVE_DIAGRAM_KEY, useMermaidStore } from '../store/MermaidStore';
+import { useNotificationStore } from '../store/NotificationStore';
+import type { ExportSvg } from '../utils/mermaidExport';
 import MermaidViewer, {
   EDITOR_HIDDEN_KEY,
   EXAMPLE_DEFINITION,
@@ -25,6 +28,20 @@ jest.mock('mermaid', () => ({
 jest.mock('../store/AuthStore', () => ({
   useAuthStore: (selector: (state: { themeMode: string; currency: string }) => string): string =>
     selector({ themeMode: 'light', currency: 'USD' }),
+}));
+
+// The real file building runs; drawing to a canvas, the clipboard and the download do not exist in jsdom.
+const mockSvgToPngBlob = jest.fn<Promise<Blob>, [ExportSvg]>();
+const mockCopyPng = jest.fn<Promise<void>, [Promise<Blob>]>();
+const mockDownloadBlob = jest.fn<undefined, [Blob, string]>();
+let mockCanCopyImage = true;
+
+jest.mock('../utils/mermaidExport', () => ({
+  ...jest.requireActual<typeof import('../utils/mermaidExport')>('../utils/mermaidExport'),
+  svgToPngBlob: (exported: ExportSvg): Promise<Blob> => mockSvgToPngBlob(exported),
+  copyPngToClipboard: (png: Promise<Blob>): Promise<void> => mockCopyPng(png),
+  downloadBlob: (blob: Blob, filename: string): undefined => mockDownloadBlob(blob, filename),
+  canCopyImage: (): boolean => mockCanCopyImage,
 }));
 
 const mockGenerate = jest.fn<Promise<string>, [GenerateMermaidOptions]>();
@@ -173,6 +190,8 @@ describe('MermaidViewer', () => {
     localStorage.clear();
     mockModels = [fastModel, smartModel];
     mockSelectedModel = fastModel;
+    mockCanCopyImage = true;
+    useNotificationStore.setState({ notifications: [] });
     mockMermaidRender.mockReset();
     mockMermaidRender.mockImplementation(
       (_id: string, definition: string): Promise<{ svg: string }> =>
@@ -248,8 +267,13 @@ describe('MermaidViewer', () => {
     await renderViewer();
     const input = screen.getByLabelText('Mermaid definition');
 
+    fireEvent.change(input, { target: { value: 'graph TD\n  A --> B' } });
+    expect(await screen.findByTestId('rendered')).toBeInTheDocument();
+
     fireEvent.change(input, { target: { value: 'bad' } });
     expect(await screen.findByText('Parse error')).toBeInTheDocument();
+    // The drawing of the earlier definition is gone, so it cannot be exported by mistake.
+    expect(screen.queryByTestId('rendered')).not.toBeInTheDocument();
 
     fireEvent.change(input, { target: { value: 'graph TD\n  A --> B' } });
 
@@ -688,8 +712,40 @@ describe('MermaidViewer', () => {
         });
       });
 
-      await choose(panel, 'Theme', 'Match app');
+      await choose(panel, 'Theme', 'Automatic');
       expect(activeDiagram()?.config).toEqual({ look: 'handDrawn', flowchart: { curve: 'linear' } });
+    });
+
+    it('sets a light or dark background for the preview and the automatic theme', async () => {
+      seed('a', 'Alpha', '2024-01-01T00:00:00.000Z', 'graph TD\n  A --> B');
+      await renderViewer();
+      const preview = screen.getByTestId('mermaid-preview');
+      const appBackground = getComputedStyle(preview).backgroundColor;
+      const panel = await openLayout();
+      const group = within(panel).getByRole('group', { name: 'Background' });
+      expect(within(group).getByRole('button', { name: 'Match app' })).toHaveAttribute('aria-pressed', 'true');
+
+      // The app is in light mode in these tests; a dark background brings the dark theme with it.
+      fireEvent.click(within(group).getByRole('button', { name: 'Dark' }));
+
+      expect(activeDiagram()?.config).toEqual({ background: 'dark' });
+      expect(preview).toHaveStyle({ backgroundColor: '#1e1e1e' });
+      await waitFor(() => {
+        expect(mockMermaidInitialize).toHaveBeenLastCalledWith(expect.objectContaining({ theme: 'dark' }));
+      });
+
+      fireEvent.click(within(group).getByRole('button', { name: 'Light' }));
+
+      expect(activeDiagram()?.config).toEqual({ background: 'light' });
+      expect(preview).toHaveStyle({ backgroundColor: '#ffffff' });
+      await waitFor(() => {
+        expect(mockMermaidInitialize).toHaveBeenLastCalledWith(expect.objectContaining({ theme: 'default' }));
+      });
+
+      fireEvent.click(within(group).getByRole('button', { name: 'Match app' }));
+
+      expect(activeDiagram()?.config).toBeUndefined();
+      expect(getComputedStyle(preview).backgroundColor).toBe(appBackground);
     });
 
     it('updates the spacing sliders', async () => {
@@ -723,7 +779,7 @@ describe('MermaidViewer', () => {
 
       expect(activeDiagram()?.config).toBeUndefined();
       expect(within(panel).getByRole('combobox', { name: 'Look' })).toHaveTextContent('Classic');
-      expect(within(panel).getByRole('combobox', { name: 'Theme' })).toHaveTextContent('Match app');
+      expect(within(panel).getByRole('combobox', { name: 'Theme' })).toHaveTextContent('Automatic');
       expect(within(panel).getByRole('button', { name: 'Reset to defaults' })).toBeDisabled();
     });
 
@@ -736,6 +792,149 @@ describe('MermaidViewer', () => {
       fireEvent.click(within(panel).getByRole('button', { name: 'Bottom-up' }));
 
       expect(activeDiagram()?.definition).toBe('graph BT\n  A --> B');
+    });
+  });
+  describe('Export', () => {
+    const SIZED_SVG = '<svg viewBox="0 0 200 100"><text>diagram</text></svg>';
+    const png = new Blob(['png'], { type: 'image/png' });
+
+    beforeEach(() => {
+      mockMermaidRender.mockImplementation(
+        (id: string): Promise<{ svg: string }> =>
+          Promise.resolve({ svg: SIZED_SVG.replace('<svg', `<svg id="${id}"`) }),
+      );
+      mockSvgToPngBlob.mockImplementation((): Promise<Blob> => Promise.resolve(png));
+      mockCopyPng.mockImplementation(async (pending): Promise<void> => {
+        await pending;
+      });
+    });
+
+    async function renderDiagram(config?: MermaidDiagramDocument['config']): Promise<void> {
+      mockRows.set('a', {
+        id: 'a',
+        name: 'Order: flow',
+        definition: 'graph TD\n  A --> B',
+        createdOn: '2024-01-01T00:00:00.000Z',
+        updatedOn: '2024-01-01T00:00:00.000Z',
+        ...(config ? { config } : {}),
+      });
+      await renderViewer();
+      await waitFor(() => {
+        expect(screen.getByTestId('pan-zoom-content').querySelector('svg')).not.toBeNull();
+      });
+    }
+
+    async function exportAs(item: string): Promise<void> {
+      fireEvent.click(screen.getByRole('button', { name: 'Export diagram' }));
+      fireEvent.click(within(await screen.findByRole('menu')).getByRole('menuitem', { name: new RegExp(item) }));
+      await waitFor(() => {
+        expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+      });
+    }
+
+    function exportedBackground(exported: ExportSvg): string | null | undefined {
+      const root = new DOMParser().parseFromString(exported.markup, 'image/svg+xml').documentElement;
+      return root.querySelector('rect')?.getAttribute('fill');
+    }
+
+    it('downloads a PNG named after the diagram, on the chosen background', async () => {
+      await renderDiagram({ background: 'light' });
+
+      await exportAs('Download PNG');
+
+      await waitFor(() => {
+        expect(mockDownloadBlob).toHaveBeenCalledWith(png, 'Order flow.png');
+      });
+      const exported = mockSvgToPngBlob.mock.calls[0][0];
+      expect(exported).toMatchObject({ width: 200, height: 100 });
+      expect(exportedBackground(exported)).toBe('#ffffff');
+      expect(useNotificationStore.getState().notifications).toEqual([]);
+    });
+
+    it("paints the app's page colour when the background matches the app", async () => {
+      await renderDiagram();
+
+      await exportAs('Download PNG');
+
+      await waitFor(() => {
+        expect(mockDownloadBlob).toHaveBeenCalled();
+      });
+      expect(exportedBackground(mockSvgToPngBlob.mock.calls[0][0])).toBe(appTheme.palette.background.default);
+    });
+
+    it('downloads an SVG file', async () => {
+      await renderDiagram({ background: 'dark' });
+
+      await exportAs('Download SVG');
+
+      expect(mockDownloadBlob).toHaveBeenCalledTimes(1);
+      const [blob, filename] = mockDownloadBlob.mock.calls[0];
+      expect(filename).toBe('Order flow.svg');
+      expect(blob.type).toBe('image/svg+xml;charset=utf-8');
+      expect(mockSvgToPngBlob).not.toHaveBeenCalled();
+    });
+
+    it('copies the diagram as an image and says so', async () => {
+      await renderDiagram({ background: 'light' });
+
+      await exportAs('Copy as image');
+
+      await waitFor(() => {
+        expect(useNotificationStore.getState().notifications).toEqual([
+          expect.objectContaining({ title: 'Diagram copied as an image', severity: 'success' }),
+        ]);
+      });
+      await expect(mockCopyPng.mock.calls[0][0]).resolves.toBe(png);
+      expect(mockDownloadBlob).not.toHaveBeenCalled();
+    });
+
+    it('leaves copying out when the browser cannot copy images', async () => {
+      mockCanCopyImage = false;
+      await renderDiagram();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Export diagram' }));
+      const menu = await screen.findByRole('menu');
+
+      expect(within(menu).queryByRole('menuitem', { name: /Copy as image/ })).not.toBeInTheDocument();
+      expect(within(menu).getByRole('menuitem', { name: /Download PNG/ })).toBeInTheDocument();
+    });
+
+    it('reports a failed export', async () => {
+      await renderDiagram();
+      mockSvgToPngBlob.mockImplementation((): Promise<Blob> => Promise.reject(new Error('No canvas')));
+
+      await exportAs('Download PNG');
+
+      await waitFor(() => {
+        expect(useNotificationStore.getState().notifications).toEqual([
+          expect.objectContaining({ title: 'Could not export the diagram', message: 'No canvas', severity: 'error' }),
+        ]);
+      });
+      expect(mockDownloadBlob).not.toHaveBeenCalled();
+    });
+
+    it('reports that there is nothing to export while the definition is broken', async () => {
+      mockMermaidRender.mockImplementation((): Promise<{ svg: string }> => Promise.reject(new Error('Parse error')));
+      seed('a', 'Alpha', '2024-01-01T00:00:00.000Z', 'bad');
+      await renderViewer();
+      expect(await screen.findByText('Parse error')).toBeInTheDocument();
+
+      await exportAs('Download SVG');
+
+      expect(useNotificationStore.getState().notifications).toEqual([
+        expect.objectContaining({
+          title: 'Could not export the diagram',
+          message: 'There is no rendered diagram to export yet.',
+        }),
+      ]);
+      expect(mockDownloadBlob).not.toHaveBeenCalled();
+    });
+
+    it('is disabled for an empty diagram', async () => {
+      seed('a', 'Alpha', '2024-01-01T00:00:00.000Z', '');
+      await renderViewer();
+
+      expect(screen.getByRole('button', { name: 'Export diagram' })).toBeDisabled();
     });
   });
 });

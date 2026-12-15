@@ -88,6 +88,7 @@ describe('normalizeMermaidConfig', () => {
     expect(
       normalizeMermaidConfig({
         look: 'handDrawn',
+        background: 'light',
         theme: 'forest',
         securityLevel: 'strict',
         startOnLoad: true,
@@ -95,6 +96,7 @@ describe('normalizeMermaidConfig', () => {
       }),
     ).toEqual({
       look: 'handDrawn',
+      background: 'light',
       theme: 'forest',
       flowchart: { curve: 'linear', nodeSpacing: 80, rankSpacing: 30 },
     });
@@ -104,6 +106,7 @@ describe('normalizeMermaidConfig', () => {
     expect(
       normalizeMermaidConfig({
         look: 'sketchy',
+        background: 'transparent',
         theme: 'null',
         flowchart: { curve: 'zigzag', nodeSpacing: 9999, rankSpacing: -5 },
       }),
@@ -141,6 +144,18 @@ describe('buildMermaidInitializeConfig', () => {
       look: 'classic',
       flowchart: { curve: 'basis', nodeSpacing: 90, rankSpacing: 50 },
     });
+  });
+
+  it('picks the automatic theme from a chosen background, not the app mode', () => {
+    expect(buildMermaidInitializeConfig('dark', { background: 'light' })).toMatchObject({ theme: 'default' });
+    expect(buildMermaidInitializeConfig('light', { background: 'dark' })).toMatchObject({ theme: 'dark' });
+    expect(buildMermaidInitializeConfig('dark', { background: 'light', theme: 'forest' })).toMatchObject({
+      theme: 'forest',
+    });
+  });
+
+  it('never passes the background to Mermaid', () => {
+    expect(buildMermaidInitializeConfig('dark', { background: 'light' })).not.toHaveProperty('background');
   });
 
   it('never takes startOnLoad or securityLevel from the config', () => {
