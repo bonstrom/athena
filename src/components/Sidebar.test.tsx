@@ -65,6 +65,20 @@ describe('Sidebar', () => {
     });
   });
 
+  it('navigates to the Mermaid viewer', () => {
+    const navigate: jest.MockedFunction<(path: string) => void> = jest.fn();
+    mockUseNavigate.mockReturnValue(navigate);
+    mockUseUiStore.mockReturnValue({ isMobile: false, closeDrawer: jest.fn() });
+    mockUseTopicStore.mockReturnValue({ createTopic: (): Promise<null> => Promise.resolve(null) });
+    mockUseLogout.mockReturnValue(jest.fn());
+
+    render(<Sidebar />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Mermaid Viewer' }));
+
+    expect(navigate).toHaveBeenCalledWith('/mermaid');
+  });
+
   it('opens logout confirmation and executes logout', () => {
     const logout: jest.MockedFunction<() => void> = jest.fn();
     mockUseNavigate.mockReturnValue(jest.fn());

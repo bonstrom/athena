@@ -160,6 +160,7 @@ export const useAuthStore = create<AuthState>((set) => {
       localStorage.removeItem('fontId');
       localStorage.removeItem('messageRetrievalEnabled');
       localStorage.removeItem('backupInterval');
+      localStorage.removeItem('athena.mermaidViewer.draft');
       localStorage.removeItem('scratchpadRules');
       localStorage.removeItem('llmSuggestionEnabled');
       localStorage.removeItem('replyPredictionEnabled');

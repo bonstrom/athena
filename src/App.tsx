@@ -16,6 +16,7 @@ const Home = React.lazy(() => import('./pages/Home'));
 const Settings = React.lazy(() => import('./pages/Settings'));
 const ChatView = React.lazy(() => import('./pages/ChatView'));
 const PixelArt = React.lazy(() => import('./pages/PixelArt'));
+const MermaidViewer = React.lazy(() => import('./pages/MermaidViewer'));
 
 const RouteFallback: React.FC = () => (
   <Box
@@ -68,6 +69,11 @@ const App: React.FC = () => {
               <Route
                 path="pixel"
                 element={<PixelArt />}
+              />
+
+              <Route
+                path="mermaid"
+                element={<MermaidViewer />}
               />
             </Route>
           </Routes>

@@ -21,6 +21,7 @@ import { TopicList } from './TopicList';
 import { SidebarHeader } from './SiderbarHeader';
 import { GlobalSearch } from './GlobalSearch';
 import { JSX, useState } from 'react';
+import AccountTreeIcon from '@mui/icons-material/AccountTree';
 import AddIcon from '@mui/icons-material/Add';
 import ArrowDropDownIcon from '@mui/icons-material/ArrowDropDown';
 import GridOnIcon from '@mui/icons-material/GridOn';
@@ -205,6 +206,18 @@ export const Sidebar = (): JSX.Element => {
             }}
             sx={{ color: 'text.secondary' }}>
             <GridOnIcon />
+          </IconButton>
+        </Tooltip>
+
+        <Tooltip title="Mermaid Viewer">
+          <IconButton
+            aria-label="Mermaid Viewer"
+            onClick={(): void => {
+              if (isMobile) closeDrawer();
+              void navigate(`/mermaid`);
+            }}
+            sx={{ color: 'text.secondary' }}>
+            <AccountTreeIcon />
           </IconButton>
         </Tooltip>
 

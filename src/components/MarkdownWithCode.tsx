@@ -188,7 +188,7 @@ function hasUnsafeMermaidResource(definition: string): boolean {
   return MERMAID_RESOURCE_TAG.test(normalized) || MERMAID_EXTERNAL_URL.test(normalized);
 }
 
-const MermaidDiagram: React.FC<MermaidProps> = ({ children }) => {
+export const MermaidDiagram: React.FC<MermaidProps> = ({ children }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -247,38 +247,39 @@ const MermaidDiagram: React.FC<MermaidProps> = ({ children }) => {
     };
   }, [children, themeMode]);
 
-  if (error) {
-    return (
-      <Box
-        sx={{
-          my: 1,
-          p: 2,
-          border: '1px solid',
-          borderColor: 'error.main',
-          borderRadius: 1,
-          backgroundColor: 'error.dark',
-          color: 'error.contrastText',
-          fontSize: '0.875rem',
-          fontFamily: 'monospace',
-        }}>
-        {error}
-      </Box>
-    );
-  }
-
+  // The container stays mounted while an error is shown: the effect needs its
+  // ref to render the next definition, so unmounting it would make an error permanent.
   return (
-    <Box
-      ref={containerRef}
-      sx={{
-        my: 2,
-        display: 'flex',
-        justifyContent: 'center',
-        '& svg': {
-          maxWidth: '100%',
-          height: 'auto',
-        },
-      }}
-    />
+    <>
+      {error && (
+        <Box
+          sx={{
+            my: 1,
+            p: 2,
+            border: '1px solid',
+            borderColor: 'error.main',
+            borderRadius: 1,
+            backgroundColor: 'error.dark',
+            color: 'error.contrastText',
+            fontSize: '0.875rem',
+            fontFamily: 'monospace',
+          }}>
+          {error}
+        </Box>
+      )}
+      <Box
+        ref={containerRef}
+        sx={{
+          my: 2,
+          display: error ? 'none' : 'flex',
+          justifyContent: 'center',
+          '& svg': {
+            maxWidth: '100%',
+            height: 'auto',
+          },
+        }}
+      />
+    </>
   );
 };
 
