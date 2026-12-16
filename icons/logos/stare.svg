@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Close-up owl stare">
+  <defs><clipPath id="sc"><rect width="512" height="512" rx="112"/></clipPath></defs>
+  <g clip-path="url(#sc)">
+    <rect width="512" height="512" fill="#c17d11"/>
+    <g fill="#e9b96e" stroke="#111" stroke-width="14">
+      <circle cx="64" cy="520" r="62"/><circle cx="192" cy="520" r="62"/><circle cx="320" cy="520" r="62"/><circle cx="448" cy="520" r="62"/>
+      <circle cx="128" cy="560" r="62" fill="#555753"/><circle cx="256" cy="560" r="62" fill="#555753"/><circle cx="384" cy="560" r="62" fill="#555753"/>
+    </g>
+    <circle cx="146" cy="282" r="100" fill="#fce94f" stroke="#111" stroke-width="16"/>
+    <circle cx="366" cy="282" r="100" fill="#fce94f" stroke="#111" stroke-width="16"/>
+    <circle cx="168" cy="296" r="44" fill="#111"/>
+    <circle cx="344" cy="296" r="44" fill="#111"/>
+    <path d="M-20 -20 H532 V150 Q420 168 256 300 Q92 168 -20 150 Z" fill="#e9b96e" stroke="#111" stroke-width="16" stroke-linejoin="round"/>
+    <path d="M-20 -20 H532 V112 Q420 130 256 262 Q92 130 -20 112 Z" fill="#935c0b" stroke="#111" stroke-width="16" stroke-linejoin="round"/>
+    <polygon points="256,292 218,346 256,420 294,346" fill="#111"/>
+  </g>
+  <rect x="8" y="8" width="496" height="496" rx="104" fill="none" stroke="#111" stroke-width="16"/>
+</svg>

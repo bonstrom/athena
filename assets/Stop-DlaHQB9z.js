@@ -1,0 +1,1 @@
+import{Qn as e,kr as t}from"./index-ET0yY_Gq.js";var n=t(),r=e((0,n.jsx)(`path`,{d:`M6 6h12v12H6z`}),`Stop`);export{r as t};
