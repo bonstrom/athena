@@ -1,6 +1,7 @@
 import { Box, IconButton, Typography } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
 import { useUiStore } from '../store/UiStore';
+import { LogoButton } from './LogoButton';
 import { JSX } from 'react';
 
 export const SidebarHeader = (): JSX.Element => {
@@ -22,14 +23,9 @@ export const SidebarHeader = (): JSX.Element => {
           gap: 1,
           userSelect: 'none',
         }}>
-        <Box
-          component="img"
-          src={`${process.env.PUBLIC_URL ?? ''}/icons/android-chrome-192x192.png`}
+        <LogoButton
+          size={26}
           alt="Athena Icon"
-          sx={{
-            width: 26,
-            height: 26,
-          }}
         />
 
         <Typography

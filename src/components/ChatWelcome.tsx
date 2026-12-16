@@ -5,6 +5,7 @@ import { useAuthStore } from '../store/AuthStore';
 import { useProviderStore } from '../store/ProviderStore';
 import { useTopicStore } from '../store/TopicStore';
 import { usePixelStore } from '../store/PixelStore';
+import { LogoButton } from './LogoButton';
 import { withoutSpriteChats } from '../utils/spriteChats';
 import ModeBadge from './ModeBadge';
 
@@ -42,11 +43,9 @@ const ChatWelcome: React.FC<ChatWelcomeProps> = ({ showRecentTopics = false }) =
         overflow: 'hidden',
       }}>
       <Box sx={{ mb: 2 }}>
-        <Box
-          component="img"
-          src={`${process.env.PUBLIC_URL ?? ''}/icons/android-chrome-192x192.png`}
+        <LogoButton
+          size={88}
           alt="Athena Logo"
-          sx={{ width: 88, height: 88, display: 'block' }}
         />
       </Box>
       <Typography

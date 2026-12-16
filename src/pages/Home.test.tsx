@@ -6,6 +6,7 @@ import { useTopicStore } from '../store/TopicStore';
 import { useChatStore } from '../store/ChatStore';
 import { useProviderStore } from '../store/ProviderStore';
 import { usePixelStore } from '../store/PixelStore';
+import { useLogoStore } from '../store/LogoStore';
 import { createDocument } from '../pixel/ops';
 import { createTopic as createTopicFixture, renderWithTheme, selectorize } from '../testUtils';
 
@@ -105,6 +106,23 @@ describe('Home page', () => {
     selectorize(mockUseProviderStore, { hasAnyApiKey: (): boolean => true });
     renderWithTheme(<Home />);
     expect(getComputedStyle(screen.getByAltText('Athena Logo')).filter).not.toContain('drop-shadow');
+  });
+
+  it('switches the welcome logo with the swap effect when it is clicked', () => {
+    selectorize(mockUseProviderStore, { hasAnyApiKey: (): boolean => true });
+    localStorage.removeItem('athena_logo');
+    useLogoStore.setState({ logoId: 'classic' });
+    render(<Home />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Change logo' }));
+
+    const logo = screen.getByAltText('Athena Logo');
+    expect(logo).toHaveAttribute('src', '/icons/logos/stare.svg');
+    expect(getComputedStyle(logo).animation).toContain('logoSwap');
+    expect(localStorage.getItem('athena_logo')).toBe('stare');
+
+    useLogoStore.setState({ logoId: 'classic' });
+    localStorage.removeItem('athena_logo');
   });
 
   it('does not show the setup prompt when an API key is available', () => {

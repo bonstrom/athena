@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="35 69 442 442" role="img" aria-label="Happy owl with raised wings and a smile">
+  <g stroke="#0d2b30" stroke-width="14" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M150 330 Q36 270 44 120 Q110 190 190 230 Z" fill="#147885"/>
+    <path d="M362 330 Q476 270 468 120 Q402 190 322 230 Z" fill="#147885"/>
+    <polygon points="150,196 132,108 220,150" fill="#1b9aaa"/>
+    <polygon points="362,196 380,108 292,150" fill="#1b9aaa"/>
+    <ellipse cx="256" cy="304" rx="150" ry="168" fill="#1b9aaa"/>
+    <circle cx="200" cy="264" r="68" fill="#fff3d6" stroke="none"/>
+    <circle cx="312" cy="264" r="68" fill="#fff3d6" stroke="none"/>
+    <path d="M166 274 Q200 228 234 274" fill="none" stroke-width="16"/>
+    <path d="M278 274 Q312 228 346 274" fill="none" stroke-width="16"/>
+    <path d="M234 300 Q256 356 278 300 Z" fill="#c2402a" stroke-width="10"/>
+    <polygon points="230,294 282,294 256,318" fill="#ff7a3d" stroke-width="10"/>
+    <path d="M206 390 q25 20 50 0 q25 20 50 0 M231 424 q25 20 50 0" fill="none" stroke="#fff3d6" stroke-width="10"/>
+  </g>
+  <circle cx="160" cy="308" r="16" fill="#ff9aa2"/>
+  <circle cx="352" cy="308" r="16" fill="#ff9aa2"/>
+</svg>
