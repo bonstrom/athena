@@ -111,7 +111,7 @@ describe('trackOperationUsage', () => {
     await trackOperationUsage({
       topicId: 'topic-1',
       operationType: 'reply_prediction',
-      apiModelId: 'gpt-6.1-sol',
+      apiModelId: 'gpt-6.2-sol',
       promptTokens: 12,
       completionTokens: 4,
       totalCost: 0.001,
@@ -121,7 +121,7 @@ describe('trackOperationUsage', () => {
       expect.objectContaining({
         topicId: 'topic-1',
         operationType: 'reply_prediction',
-        model: 'gpt-6.1-sol',
+        model: 'gpt-6.2-sol',
         providerId: 'builtin-openai',
         providerName: 'OpenAI',
       }),
@@ -146,7 +146,7 @@ describe('trackOperationUsage', () => {
     const error = new Error('request failed');
     await expect(
       trackOperationFailure(
-        { topicId: 'topic-1', operationType: 'curator_course', apiModelId: 'gpt-6.1-sol' },
+        { topicId: 'topic-1', operationType: 'curator_course', apiModelId: 'gpt-6.2-sol' },
         Promise.reject(error),
       ),
     ).rejects.toBe(error);

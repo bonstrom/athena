@@ -189,6 +189,7 @@ describe('DEFAULT_MODELS', () => {
     if (!flash) {
       throw new Error('Expected flash to be defined');
     }
+    expect(flash.apiModelId).toBe('deepseek-flash');
     expect(flash.input).toBe(0.15);
     expect(flash.cachedInput).toBe(0.003);
     expect(flash.output).toBe(0.6);
@@ -207,5 +208,22 @@ describe('DEFAULT_MODELS', () => {
     expect(pro.output).toBe(1.98);
     expect(pro.supportsVision).toBe(false);
     expect(pro.contextWindow).toBe(1_000_000);
+  });
+
+  it('ships GPT-6.2 Sol and MiniMax M4 and no longer ships their predecessors or ZAI GLM 5.2', () => {
+    const ids = DEFAULT_MODELS.map((m) => m.apiModelId);
+    expect(ids).toEqual(expect.arrayContaining(['gpt-6.2-sol', 'MiniMax-M4']));
+    expect(ids).not.toEqual(expect.arrayContaining(['gpt-6.1-sol']));
+    expect(ids).not.toEqual(expect.arrayContaining(['MiniMax-M3']));
+    expect(ids).not.toEqual(expect.arrayContaining(['zai-glm-5-2']));
+  });
+
+  it.each([
+    ['mistral-5-flash', 0.21, 0.025, 0.6, 1_000_000],
+    ['mistral-large-4-0', 0.7, 0.07, 2.1, 1_000_000],
+    ['mistral-small-2603', 0.15, 0.15, 0.6, 256_000],
+  ])('ships Mistral model %s with its pricing and context', (apiModelId, input, cachedInput, output, contextWindow) => {
+    const model = DEFAULT_MODELS.find((m) => m.apiModelId === apiModelId);
+    expect(model).toMatchObject({ providerId: 'builtin-mistral', input, cachedInput, output, contextWindow });
   });
 });

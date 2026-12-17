@@ -40,7 +40,7 @@ const system = (content: string): LlmMessage => ({ role: 'system', content });
 const user = (content: string): LlmMessage => ({ role: 'user', content });
 const asst = (content: string): LlmMessage => ({ role: 'assistant', content });
 
-describe.each(['gpt-6.1-sol', 'gpt-6.1-terra'])('%s Responses API', (apiModelId) => {
+describe.each(['gpt-6.2-sol', 'gpt-6.1-terra'])('%s Responses API', (apiModelId) => {
   const model = createUserChatModel({
     apiModelId,
     supportsTools: true,
@@ -1763,7 +1763,7 @@ describe('buildPayload — reasoning_effort and tools', () => {
 
   it('omits function tools when disabled for Sol and keeps a supported Responses effort', async () => {
     const model = createUserChatModel({
-      apiModelId: 'gpt-6.1-sol',
+      apiModelId: 'gpt-6.2-sol',
       supportsTools: false,
       reasoningEffort: 'high',
       streaming: true,
@@ -1828,9 +1828,9 @@ describe('buildPayload — reasoning_effort and tools', () => {
     expect(body.input).toBeUndefined();
   });
 
-  it('clamps reasoning_effort "none" to a supported level for GPT-6.1 Sol without tools', async () => {
+  it('clamps reasoning_effort "none" to a supported level for GPT-6.2 Sol without tools', async () => {
     const model = createUserChatModel({
-      apiModelId: 'gpt-6.1-sol',
+      apiModelId: 'gpt-6.2-sol',
       reasoningEffort: 'none',
       streaming: true,
     });

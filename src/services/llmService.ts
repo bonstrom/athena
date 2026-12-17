@@ -760,7 +760,7 @@ const AnthropicAdapter: IMessageAdapter = {
 
 function usesResponsesApi(provider: LlmProvider, model: ChatModel): boolean {
   if (provider.messageFormat !== 'openai') return false;
-  if (model.apiModelId === 'gpt-6.1-sol') return true;
+  if (model.apiModelId === 'gpt-6.2-sol') return true;
   if (model.apiModelId !== 'gpt-6.1-terra') return false;
   try {
     // Compatible gateways may support Chat Completions but not Responses.

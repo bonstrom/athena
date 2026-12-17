@@ -156,14 +156,18 @@ function initStore(): Pick<ProviderState, 'providers' | 'models'> {
 
     // Migration: DeepSeek V4
     const selected = safeGetItem(STORAGE_KEY_SELECTED_MODEL);
-    if (selected === 'builtin-deepseek-chat') {
+    if (selected === 'builtin-gpt-6-1-sol') {
+      safeSetItem(STORAGE_KEY_SELECTED_MODEL, 'builtin-gpt-6-2-sol');
+    } else if (selected === 'builtin-minimax-m3') {
+      safeSetItem(STORAGE_KEY_SELECTED_MODEL, 'builtin-minimax-m4');
+    } else if (selected === 'builtin-deepseek-chat') {
       safeSetItem(STORAGE_KEY_SELECTED_MODEL, 'builtin-deepseek-v4-flash');
     } else if (selected === 'builtin-deepseek-reasoner') {
       safeSetItem(STORAGE_KEY_SELECTED_MODEL, 'builtin-deepseek-v4-pro');
     } else if (selected === 'builtin-gemini-3-flash') {
       safeSetItem(STORAGE_KEY_SELECTED_MODEL, 'builtin-gemini-3-7-flash');
     } else if (selected === 'builtin-gpt-5-6-sol') {
-      safeSetItem(STORAGE_KEY_SELECTED_MODEL, 'builtin-gpt-6-1-sol');
+      safeSetItem(STORAGE_KEY_SELECTED_MODEL, 'builtin-gpt-6-2-sol');
     } else if (selected === 'builtin-gpt-5-6-terra') {
       safeSetItem(STORAGE_KEY_SELECTED_MODEL, 'builtin-gpt-6-1-terra');
     } else if (selected === 'builtin-gpt-5-6-luna') {
@@ -194,6 +198,10 @@ function initStore(): Pick<ProviderState, 'providers' | 'models'> {
 
       if (m.label !== def.label) {
         next.label = def.label;
+        updated = true;
+      }
+      if (m.apiModelId !== def.apiModelId) {
+        next.apiModelId = def.apiModelId;
         updated = true;
       }
       if (m.input !== def.input) {

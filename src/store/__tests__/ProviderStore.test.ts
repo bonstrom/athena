@@ -81,11 +81,11 @@ describe('ProviderStore', () => {
       'athena_models',
       JSON.stringify(initial.models.filter((model) => model.id !== 'builtin-gpt-6-1-terra')),
     );
-    localStorage.setItem('athena_selected_model', 'builtin-gpt-6-1-sol');
+    localStorage.setItem('athena_selected_model', 'builtin-gpt-6-2-sol');
 
     const updated = loadProviderStore().getState();
     expect(updated.models.find((model) => model.id === 'builtin-gpt-6-1-terra')?.apiModelId).toBe('gpt-6.1-terra');
-    expect(localStorage.getItem('athena_selected_model')).toBe('builtin-gpt-6-1-sol');
+    expect(localStorage.getItem('athena_selected_model')).toBe('builtin-gpt-6-2-sol');
   });
 
   it('recovers from corrupt storage by re-seeding defaults', () => {
@@ -232,7 +232,7 @@ describe('ProviderStore selectors', () => {
   it('getModelById returns existing model', () => {
     const model = store.getState().getModelById('builtin-deepseek-v4-flash');
     expect(model).toBeDefined();
-    expect(model?.label).toBe('DeepSeek V4.1 Flash');
+    expect(model?.label).toBe('DeepSeek V4.1 Flash 1214');
   });
 
   it('getModelById returns undefined for nonexistent model', () => {
@@ -535,8 +535,9 @@ describe('ProviderStore migrations', () => {
 
   it.each([
     ['builtin-gpt-5-6-terra', 'builtin-gpt-6-1-terra'],
-    ['builtin-gpt-5-6-sol', 'builtin-gpt-6-1-sol'],
+    ['builtin-gpt-5-6-sol', 'builtin-gpt-6-2-sol'],
     ['builtin-gpt-5-6-luna', 'builtin-gpt-6-luna'],
+    ['builtin-gpt-6-1-sol', 'builtin-gpt-6-2-sol'],
   ])('migrates the %s selection key to %s', (stored, expected) => {
     seedProvider('builtin-openai');
     localStorage.setItem('athena_selected_model', stored);
@@ -545,6 +546,26 @@ describe('ProviderStore migrations', () => {
 
     expect(localStorage.getItem('athena_selected_model')).toBe(expected);
     expect(store.getState().models.some((m) => m.id === expected)).toBe(true);
+  });
+
+  it('migrates the MiniMax M3 selection key to M4 and drops M3', () => {
+    seedProvider('builtin-minimax');
+    localStorage.setItem('athena_selected_model', 'builtin-minimax-m3');
+
+    const store = loadProviderStore();
+    expect(localStorage.getItem('athena_selected_model')).toBe('builtin-minimax-m4');
+    expect(store.getState().models.some((m) => m.id === 'builtin-minimax-m4')).toBe(true);
+    expect(store.getState().models.some((m) => m.id === 'builtin-minimax-m3')).toBe(false);
+  });
+
+  it('removes the retired ZAI GLM 5.2 built-in model from storage', () => {
+    seedProvider('builtin-openai');
+    const initial = loadProviderStore().getState();
+    const glm: UserChatModel = { ...initial.models[0], id: 'builtin-zai-glm-5-2', apiModelId: 'zai-glm-5-2' };
+    localStorage.setItem('athena_models', JSON.stringify([...initial.models, glm]));
+
+    const store = loadProviderStore();
+    expect(store.getState().models.some((m) => m.id === 'builtin-zai-glm-5-2')).toBe(false);
   });
 
   it('updates built-in model properties from new defaults', () => {
@@ -597,7 +618,8 @@ describe('ProviderStore migrations', () => {
     if (updated) {
       expect(updated.input).not.toBe(99);
       expect(updated.contextWindow).not.toBe(999);
-      expect(updated.label).toBe('DeepSeek V4.1 Flash');
+      expect(updated.label).toBe('DeepSeek V4.1 Flash 1214');
+      expect(updated.apiModelId).toBe('deepseek-flash');
       expect(updated.supportsVision).toBe(true);
     }
   });
@@ -887,7 +909,7 @@ describe('ProviderStore migrations', () => {
       .map((m) => m.id);
 
     const deepseekIdx = builtinIds.indexOf('builtin-deepseek-v4-flash');
-    const gptIdx = builtinIds.indexOf('builtin-gpt-6-1-sol');
+    const gptIdx = builtinIds.indexOf('builtin-gpt-6-2-sol');
     expect(deepseekIdx).toBeLessThan(gptIdx);
   });
 
